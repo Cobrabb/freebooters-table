@@ -152,17 +152,21 @@ data/                # SQLite (gitignored contents)
 | `npm run build` | Compile to `dist/` |
 | `npm start` | Run compiled server |
 | `npm run typecheck` | `tsc --noEmit` |
+| `npm run fly:deploy-ref -- <ref>` | Deploy a git ref to Fly (temp worktree; local tree unchanged) |
+| `npm run fly:merge-and-deploy -- <pr#>` | Merge PR onto main (if mergeable), then deploy main |
 
 ## Production (Fly.io)
 
+App name and config: `fly.toml` (`freebooters-table`). Volume `freebooters_data` → `/app/data`.
+
+**CI:** pushes to `main` run `.github/workflows/deploy-fly.yml` on free public GitHub Actions runners (`flyctl deploy --remote-only`). Jacob must set repo secret **`FLY_API_TOKEN`** (Settings → Secrets → Actions; `fly tokens create deploy -a freebooters-table`). Manual / rollback deploys: Actions → Deploy Fly → Run workflow → optional `ref`.
+
+**Local / agent:**
+
 ```bash
-export FLY_API_TOKEN="$FLY_KEY"   # Cursor Cloud secret name is FLY_KEY
-fly deploy --app freebooters-table --remote-only
+export FLY_API_TOKEN="$FLY_KEY"   # Cursor Cloud secret name is FLY_KEY; Actions uses FLY_API_TOKEN
+npm run fly:deploy-ref -- <branch|tag|sha>   # rollback without changing your checkout
+# npm run fly:merge-and-deploy -- <pr#>      # only with Jacob's explicit merge OK
 ```
 
-Rollback: `fly releases --app freebooters-table` then `fly releases rollback`. Volume `freebooters_data` mounts at `/app/data`.
-
-## Next slices
-
-1. Evening feature deploys onto the live Fly app  
-2. Local multi-browser acceptance polish
+Also: `fly releases --app freebooters-table` / `fly releases rollback`.
