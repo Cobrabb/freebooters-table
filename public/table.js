@@ -1133,12 +1133,6 @@ export function createTableShell({
       btn.addEventListener("click", () => onRollRequest?.(`1d${sides}`));
       diceTray.append(btn);
     }
-    const twoD6 = document.createElement("button");
-    twoD6.type = "button";
-    twoD6.className = "die-btn die-btn-wide die-btn-shape die-d6";
-    twoD6.textContent = "2d6";
-    twoD6.addEventListener("click", () => onRollRequest?.("2d6"));
-    diceTray.append(twoD6);
 
     const form = document.createElement("form");
     form.className = "dice-custom";
