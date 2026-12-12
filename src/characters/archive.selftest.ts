@@ -11,7 +11,9 @@ import {
   getCharacter,
   listCharacters,
   markCharacterDead,
+  restoreDeadCharacter,
   setCharacterArchived,
+  setInheritanceClaimed,
   transferSeatOwnership,
   updateCharacter,
 } from "./store.js";
@@ -82,12 +84,12 @@ const claimed = claimInheritance(db, doomed.id, ownerA);
 assert.equal(claimed.ok, true);
 assert.equal(findInheritanceOffer(db, ownerA), null);
 
-// Dead freebooters stay archived — judge cannot unarchive them
-const deadRestore = setCharacterArchived(db, doomed.id, ownerA, false, {
+// Dead freebooters stay archived via normal unarchive
+const deadUnarchive = setCharacterArchived(db, doomed.id, ownerA, false, {
   asJudge: true,
 });
-assert.equal(deadRestore.ok, false);
-if (!deadRestore.ok) assert.equal(deadRestore.error, "dead");
+assert.equal(deadUnarchive.ok, false);
+if (!deadUnarchive.ok) assert.equal(deadUnarchive.error, "dead");
 const stillDead = getCharacter(db, doomed.id);
 assert.equal(stillDead?.dead, true);
 assert.equal(stillDead?.archived, true);
@@ -97,6 +99,39 @@ const listed = listCharacters(db).find((c) => c.id === doomed.id);
 assert.ok(listed);
 assert.equal(listed?.dead, true);
 assert.equal(listed?.archived, true);
+
+// Non-judge cannot restore dead
+const playerRestore = restoreDeadCharacter(db, doomed.id);
+assert.equal(playerRestore.ok, false);
+if (!playerRestore.ok) assert.equal(playerRestore.error, "judge_required");
+
+// Judge can toggle inheritance claimed (mistake fix)
+const unclaim = setInheritanceClaimed(db, doomed.id, false, { asJudge: true });
+assert.equal(unclaim.ok, true);
+if (unclaim.ok) assert.equal(unclaim.character.inheritanceClaimed, false);
+assert.ok(findInheritanceOffer(db, ownerA));
+
+const reclaim = setInheritanceClaimed(db, doomed.id, true, { asJudge: true });
+assert.equal(reclaim.ok, true);
+if (reclaim.ok) assert.equal(reclaim.character.inheritanceClaimed, true);
+assert.equal(findInheritanceOffer(db, ownerA), null);
+
+// Judge restore: un-dead + unarchive
+const revived = restoreDeadCharacter(db, doomed.id, { asJudge: true });
+assert.equal(revived.ok, true);
+if (revived.ok) {
+  assert.equal(revived.character.dead, false);
+  assert.equal(revived.character.archived, false);
+  assert.equal(revived.character.inheritanceClaimed, false);
+}
+const revivedListed = listCharacters(db).find((c) => c.id === doomed.id);
+assert.equal(revivedListed?.dead, false);
+assert.equal(revivedListed?.archived, false);
+
+// Restore on living sheet fails
+const livingRestore = restoreDeadCharacter(db, living.id, { asJudge: true });
+assert.equal(livingRestore.ok, false);
+if (!livingRestore.ok) assert.equal(livingRestore.error, "not_dead");
 
 // Dead with 0 stash auto-claims
 const zero = createCharacter(db, ownerA, "Zero", "Ada");

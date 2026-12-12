@@ -263,7 +263,7 @@ export function setCharacterArchived(
   if (!archived && !opts.asJudge) {
     return { ok: false, error: "judge_required" };
   }
-  // Dead freebooters stay in the archived list — cannot be restored.
+  // Dead freebooters stay archived via normal unarchive — use restoreDeadCharacter.
   if (!archived && existing.dead) {
     return { ok: false, error: "dead" };
   }
@@ -299,6 +299,90 @@ export function setCharacterArchived(
         existing.revision,
       ).changes;
   }
+
+  if (changes === 0) {
+    const latest = getCharacter(db, id);
+    if (!latest) return { ok: false, error: "not_found" };
+    return conflictResult(latest);
+  }
+
+  return { ok: true, character: getCharacter(db, id)! };
+}
+
+/**
+ * Judge-only: clear dead + archived so a freebooter can return to the active roster.
+ * Resets inheritance_claimed so a later death can offer stash again.
+ */
+export function restoreDeadCharacter(
+  db: AppDatabase,
+  id: string,
+  opts: CharacterWriteOpts = {},
+): CharacterWriteResult {
+  if (!opts.asJudge) {
+    return { ok: false, error: "judge_required" };
+  }
+  const existing = getCharacter(db, id);
+  if (!existing) return { ok: false, error: "not_found" };
+  if (!existing.dead) {
+    return { ok: false, error: "not_dead" };
+  }
+  const check = assertExpectedRevision(
+    existing.revision,
+    opts.expectedRevision,
+    { require: opts.requireRevision === true },
+  );
+  if (!check.ok) return conflictResult(existing);
+
+  const now = new Date().toISOString();
+  const revision = nextRevision(existing.revision);
+  const changes = db
+    .prepare(
+      `UPDATE characters
+       SET archived = 0, dead = 0, inheritance_claimed = 0, updated_at = ?, revision = ?
+       WHERE id = ? AND revision = ?`,
+    )
+    .run(now, revision, id, existing.revision).changes;
+
+  if (changes === 0) {
+    const latest = getCharacter(db, id);
+    if (!latest) return { ok: false, error: "not_found" };
+    return conflictResult(latest);
+  }
+
+  return { ok: true, character: getCharacter(db, id)! };
+}
+
+/** Judge: toggle inheritance_claimed on a dead freebooter (debug / mistake fix). */
+export function setInheritanceClaimed(
+  db: AppDatabase,
+  id: string,
+  claimed: boolean,
+  opts: CharacterWriteOpts = {},
+): CharacterWriteResult {
+  if (!opts.asJudge) {
+    return { ok: false, error: "judge_required" };
+  }
+  const existing = getCharacter(db, id);
+  if (!existing) return { ok: false, error: "not_found" };
+  if (!existing.dead) {
+    return { ok: false, error: "not_dead" };
+  }
+  const check = assertExpectedRevision(
+    existing.revision,
+    opts.expectedRevision,
+    { require: opts.requireRevision === true },
+  );
+  if (!check.ok) return conflictResult(existing);
+
+  const now = new Date().toISOString();
+  const revision = nextRevision(existing.revision);
+  const changes = db
+    .prepare(
+      `UPDATE characters
+       SET inheritance_claimed = ?, updated_at = ?, revision = ?
+       WHERE id = ? AND revision = ?`,
+    )
+    .run(claimed ? 1 : 0, now, revision, id, existing.revision).changes;
 
   if (changes === 0) {
     const latest = getCharacter(db, id);

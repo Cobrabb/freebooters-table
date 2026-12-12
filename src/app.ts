@@ -18,7 +18,10 @@ import {
   createChargenRouter,
   type ChargenEventSink,
 } from "./chargen/routes.js";
-import { createJudgeRouter } from "./judge/routes.js";
+import {
+  createJudgeRouter,
+  type JudgeEventSink,
+} from "./judge/routes.js";
 import {
   createSuggestionsRouter,
   type SuggestionEventSink,
@@ -31,7 +34,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export function createApp(
   env: AppEnv,
   db: AppDatabase,
-  events: CharacterEventSink & ChargenEventSink & SuggestionEventSink = {},
+  events: CharacterEventSink &
+    ChargenEventSink &
+    SuggestionEventSink &
+    JudgeEventSink = {},
 ) {
   const app = express();
   const limiter = new PinRateLimiter(
@@ -91,7 +97,7 @@ export function createApp(
   api.use("/characters", createCharacterRouter(env, db, events));
   api.use("/chargen", createChargenRouter(env, db, events));
   api.use("/suggestions", createSuggestionsRouter(env, db, events));
-  api.use("/judge", createJudgeRouter(env, db));
+  api.use("/judge", createJudgeRouter(env, db, events));
   api.use("/playbooks", createPlaybookRouter(env, db));
   app.use("/api", api);
 

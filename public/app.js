@@ -217,6 +217,64 @@ async function archiveCharacter(id, archived) {
   await refreshCharacters();
 }
 
+async function restoreCharacter(id) {
+  const open = table.getOpenCharacter?.(id);
+  const expectedRevision = open?.revision;
+  const res = await fetch(`/api/characters/${id}/restore`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...(expectedRevision != null ? { expectedRevision } : {}),
+    }),
+  });
+  if (res.status === 403) {
+    setWsStatus("Restore requires judge", "err");
+    return;
+  }
+  if (res.status === 409) {
+    const data = await res.json().catch(() => ({}));
+    if (data.character) {
+      table.applyCharacterUpdate(data.character, { soft: true });
+    }
+    setWsStatus("Restore conflict — refreshed", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Restore failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json().catch(() => ({}));
+  if (data.character) {
+    table.applyCharacterUpdate(data.character, { soft: true });
+  }
+  await refreshCharacters();
+}
+
+async function editPlayer(payload) {
+  const res = await fetch("/api/judge/player", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (res.status === 403) {
+    setWsStatus("Player edit requires judge", "err");
+    throw new Error("judge_required");
+  }
+  if (!res.ok) {
+    setWsStatus(`Player edit failed (${res.status})`, "err");
+    throw new Error("player_edit_failed");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (Array.isArray(data.characters)) {
+    for (const character of data.characters) {
+      table.applyCharacterUpdate(character, { soft: true });
+    }
+  }
+  await refreshCharacters();
+}
+
 async function takeoverSeat(fromOwnerId, toOwnerId, toOwnerName) {
   const res = await fetch("/api/judge/takeover-seat", {
     method: "POST",
@@ -462,8 +520,10 @@ const table = createTableShell({
   onPeepCharacter: peepCharacter,
   onPatchCharacter: patchCharacter,
   onArchiveCharacter: archiveCharacter,
+  onRestoreCharacter: restoreCharacter,
   onDeleteCharacter: deleteCharacter,
   onTakeoverSeat: takeoverSeat,
+  onEditPlayer: editPlayer,
   onDownloadBackup: downloadBackup,
   onClearSuggestions: clearSuggestions,
   onRemoveSuggestion: removeSuggestion,
