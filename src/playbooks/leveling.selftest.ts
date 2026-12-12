@@ -53,6 +53,7 @@ assert.equal(even.result.summary.luckHealed, 0); // already at max
 assert.equal(even.result.summary.hitDieRoll, 5);
 assert.equal(even.result.summary.hpGained, 5); // 5 + CON 0
 assert.equal(even.result.document.hp_max, 5);
+assert.equal(even.result.document.hp, 5); // current rises with max
 assert.equal(even.result.document.ability_marks.strength, 1);
 assert.equal(even.result.document.ability_marks.constitution, 1);
 
@@ -99,7 +100,7 @@ const again = applyLevelUp(
 );
 assert.equal(again.ok, false);
 
-// Mark ability fills to raise max
+// Mark ability fills to raise max (perm + temp always +1)
 let marked = emptyDocument("Marks");
 for (let i = 0; i < 4; i++) marked = markAbility(marked, "dexterity");
 assert.equal(marked.ability_marks.dexterity, 4);
@@ -109,7 +110,26 @@ assert.equal(marked.ability_marks.dexterity, 0);
 assert.equal(marked.dexterity_max, 11);
 assert.equal(marked.dexterity, 11);
 
-// Player can set mark count directly (toggle anytime)
+// Burned temp still rises by 1 when the track fills
+let burned = mergeDocument(emptyDocument("Burned"), {
+  strength: 7,
+  strength_max: 10,
+  ability_marks: {
+    strength: 4,
+    constitution: 0,
+    dexterity: 0,
+    intelligence: 0,
+    wisdom: 0,
+    charisma: 0,
+    luck: 0,
+  },
+});
+burned = markAbility(burned, "strength");
+assert.equal(burned.ability_marks.strength, 0);
+assert.equal(burned.strength_max, 11);
+assert.equal(burned.strength, 8);
+
+// Player can set mark count directly (Mark button posts current+1)
 let toggled = emptyDocument("Toggle");
 toggled = setAbilityMarkCount(toggled, "wisdom", 3);
 assert.equal(toggled.ability_marks.wisdom, 3);
