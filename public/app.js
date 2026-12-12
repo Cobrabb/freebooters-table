@@ -166,14 +166,48 @@ async function archiveCharacter(id, archived) {
     body: JSON.stringify({ archived }),
   });
   if (res.status === 403) {
-    setWsStatus("Archive rejected — not your character", "err");
+    const data = await res.json().catch(() => ({}));
+    setWsStatus(
+      data.error === "judge_required"
+        ? "Unarchive requires judge"
+        : "Archive rejected — not your character",
+      "err",
+    );
     return;
   }
   if (!res.ok) {
     setWsStatus(`Archive failed (${res.status})`, "err");
     return;
   }
+  const data = await res.json().catch(() => ({}));
+  // Soft roster update — do not remount an open sheet.
+  if (data.character) {
+    table.applyCharacterUpdate(data.character);
+  }
   await refreshCharacters();
+}
+
+async function takeoverSeat(fromOwnerId, toOwnerId, toOwnerName) {
+  const res = await fetch("/api/judge/takeover-seat", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fromOwnerId, toOwnerId, toOwnerName }),
+  });
+  if (res.status === 403) {
+    setWsStatus("Seat transfer rejected — judge PIN required", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Seat transfer failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json().catch(() => ({}));
+  await refreshCharacters();
+  setWsStatus(
+    `Transferred ${data.moved ?? 0} sheet(s) to ${toOwnerName || "player"}`,
+    "ok",
+  );
 }
 
 async function deleteCharacter(id, name) {
@@ -388,6 +422,7 @@ const table = createTableShell({
   onPatchCharacter: patchCharacter,
   onArchiveCharacter: archiveCharacter,
   onDeleteCharacter: deleteCharacter,
+  onTakeoverSeat: takeoverSeat,
   onDownloadBackup: downloadBackup,
   onClearSuggestions: clearSuggestions,
   onRemoveSuggestion: removeSuggestion,

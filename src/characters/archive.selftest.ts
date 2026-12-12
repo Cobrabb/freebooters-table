@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { openDatabase } from "../db/client.js";
+import type { AppEnv } from "../config/env.js";
+import {
+  claimInheritance,
+  createCharacter,
+  findInheritanceOffer,
+  getCharacter,
+  markCharacterDead,
+  setCharacterArchived,
+  transferSeatOwnership,
+  updateCharacter,
+} from "./store.js";
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ft-archive-"));
+const dbPath = path.join(tmpDir, "test.db");
+const env = {
+  databasePath: dbPath,
+  dataDir: tmpDir,
+} as unknown as AppEnv;
+
+const db = openDatabase(env);
+
+const ownerA = "player_aaaaaaaaaaaaaaaa";
+const ownerB = "player_bbbbbbbbbbbbbbbb";
+
+const living = createCharacter(db, ownerA, "Alive", "Ada");
+assert.equal(living.archived, false);
+assert.equal(living.dead, false);
+
+const archived = setCharacterArchived(db, living.id, ownerA, true);
+assert.equal(archived.ok, true);
+
+// Owner cannot unarchive
+const ownerRestore = setCharacterArchived(db, living.id, ownerA, false);
+assert.equal(ownerRestore.ok, false);
+if (!ownerRestore.ok) assert.equal(ownerRestore.error, "judge_required");
+
+// Judge can unarchive
+const judgeRestore = setCharacterArchived(db, living.id, ownerA, false, {
+  asJudge: true,
+});
+assert.equal(judgeRestore.ok, true);
+if (judgeRestore.ok) assert.equal(judgeRestore.character.archived, false);
+
+// Stash then die → inheritance offer
+const doomed = createCharacter(db, ownerA, "Doomed", "Ada");
+const stashed = updateCharacter(db, doomed.id, ownerA, {
+  silver_in_stash: 5,
+  silver_on_hand: 0,
+});
+assert.equal(stashed.ok, true);
+
+assert.equal(findInheritanceOffer(db, ownerA), null);
+
+const dead = markCharacterDead(db, doomed.id, ownerA);
+assert.equal(dead.ok, true);
+if (dead.ok) {
+  assert.equal(dead.character.dead, true);
+  assert.equal(dead.character.archived, true);
+  assert.equal(dead.character.inheritanceClaimed, false);
+}
+
+const offer = findInheritanceOffer(db, ownerA);
+assert.ok(offer);
+assert.equal(offer?.characterId, doomed.id);
+assert.equal(offer?.stash, 5);
+
+const claimed = claimInheritance(db, doomed.id, ownerA);
+assert.equal(claimed.ok, true);
+assert.equal(findInheritanceOffer(db, ownerA), null);
+
+// Dead with 0 stash auto-claims
+const zero = createCharacter(db, ownerA, "Zero", "Ada");
+const zeroDead = markCharacterDead(db, zero.id, ownerA);
+assert.equal(zeroDead.ok, true);
+if (zeroDead.ok) {
+  assert.equal(zeroDead.character.dead, true);
+  assert.equal(zeroDead.character.inheritanceClaimed, true);
+}
+assert.equal(findInheritanceOffer(db, ownerA), null);
+
+// Seat takeover moves ownership
+const seatChar = createCharacter(db, ownerA, "Seat", "Ada");
+const moved = transferSeatOwnership(db, ownerA, ownerB, "Bea");
+assert.equal(moved.ok, true);
+if (moved.ok) assert.ok(moved.moved >= 1);
+
+const after = getCharacter(db, seatChar.id);
+assert.equal(after?.ownerId, ownerB);
+assert.equal(after?.ownerName, "Bea");
+
+db.close();
+fs.rmSync(tmpDir, { recursive: true, force: true });
+
+console.log("archive.selftest: ok");

@@ -10,6 +10,7 @@ import {
 } from "./tables.js";
 
 export type ChargenStepId =
+  | "inherit"
   | "class"
   | "heritage"
   | "abilities"
@@ -27,7 +28,7 @@ export type ChargenStepId =
   | "name"
   | "done";
 
-export const STEP_ORDER: ChargenStepId[] = [
+export const STEP_ORDER_CORE: ChargenStepId[] = [
   "class",
   "heritage",
   "abilities",
@@ -45,6 +46,26 @@ export const STEP_ORDER: ChargenStepId[] = [
   "name",
   "done",
 ];
+
+/** @deprecated use stepOrder(state) — kept for callers that ignore inheritance. */
+export const STEP_ORDER: ChargenStepId[] = STEP_ORDER_CORE;
+
+export type InheritanceOffer = {
+  characterId: string;
+  name: string;
+  stash: number;
+};
+
+export type InheritanceChoice = InheritanceOffer & {
+  choice: "xp" | "silver";
+};
+
+export function stepOrder(state: ChargenState): ChargenStepId[] {
+  if (state.inheritanceOffer || state.inheritance || state.current === "inherit") {
+    return ["inherit", ...STEP_ORDER_CORE];
+  }
+  return STEP_ORDER_CORE;
+}
 
 export type LockedRoll = {
   formula: string;
@@ -84,15 +105,33 @@ export type ChargenState = {
   gear?: { items: Array<{ description: string; weight: number; tags: string; uses: number | null }>; rolls: LockedRoll[] };
   silver?: { roll: LockedRoll; total: number };
   name?: string;
+  /** Present when chargen starts after a dead freebooter with unclaimed stash. */
+  inheritanceOffer?: InheritanceOffer;
+  /** Resolved inheritance choice (applied on commit). */
+  inheritance?: InheritanceChoice;
   lockedSteps: Partial<Record<ChargenStepId, true>>;
 };
 
-export function emptyChargenState(): ChargenState {
+export function emptyChargenState(
+  inheritanceOffer?: InheritanceOffer | null,
+): ChargenState {
+  if (inheritanceOffer && inheritanceOffer.stash >= 1) {
+    return {
+      current: "inherit",
+      inheritanceOffer: {
+        characterId: inheritanceOffer.characterId,
+        name: inheritanceOffer.name.slice(0, 64),
+        stash: Math.max(0, Math.min(100, Math.floor(inheritanceOffer.stash))),
+      },
+      lockedSteps: {},
+    };
+  }
   return { current: "class", lockedSteps: {} };
 }
 
 /** Human titles for history rows (step name, not dice). */
 export const STEP_TITLES: Record<ChargenStepId, string> = {
+  inherit: "Inheritance",
   class: "Class",
   heritage: "Heritage",
   abilities: "Ability scores",
@@ -138,6 +177,13 @@ function formatStepResult(
   state: ChargenState,
 ): string | null {
   switch (id) {
+    case "inherit": {
+      if (!state.inheritance) return null;
+      if (state.inheritance.choice === "xp") {
+        return `${state.inheritance.stash} XP from ${state.inheritance.name}`;
+      }
+      return `${state.inheritance.stash * 10} sp from ${state.inheritance.name}`;
+    }
     case "class":
       return state.class ?? null;
     case "heritage":
@@ -242,8 +288,9 @@ function formatStepResult(
  * completed steps newest-first. Results are compact choices/scores — no dice.
  */
 export function decisionHistory(state: ChargenState): DecisionHistoryEntry[] {
+  const order = stepOrder(state);
   const current = state.current;
-  const currentIdx = STEP_ORDER.indexOf(current);
+  const currentIdx = order.indexOf(current);
   const entries: DecisionHistoryEntry[] = [];
 
   if (current !== "done") {
@@ -263,7 +310,7 @@ export function decisionHistory(state: ChargenState): DecisionHistoryEntry[] {
   }
 
   for (let i = currentIdx - 1; i >= 0; i -= 1) {
-    const id = STEP_ORDER[i]!;
+    const id = order[i]!;
     if (id === "done") continue;
     const result = formatStepResult(id, state);
     if (result === null) continue;
@@ -322,6 +369,25 @@ export function stepView(state: ChargenState): StepView {
   const id = state.current;
   const locked = !!state.lockedSteps[id];
   switch (id) {
+    case "inherit": {
+      const offer = state.inheritanceOffer;
+      const stash = offer?.stash ?? 0;
+      return {
+        id,
+        title: "Inheritance",
+        mode: "choose",
+        locked,
+        options: {
+          characterId: offer?.characterId,
+          name: offer?.name,
+          stash,
+          xp: stash,
+          silver: stash * 10,
+          choices: ["xp", "silver"],
+        },
+        summary: state.inheritance,
+      };
+    }
     case "class":
       return {
         id,
@@ -522,8 +588,9 @@ function classMoveOptions(state: ChargenState) {
 }
 
 function advance(state: ChargenState): void {
-  const idx = STEP_ORDER.indexOf(state.current);
-  state.current = STEP_ORDER[Math.min(idx + 1, STEP_ORDER.length - 1)]!;
+  const order = stepOrder(state);
+  const idx = order.indexOf(state.current);
+  state.current = order[Math.min(idx + 1, order.length - 1)]!;
 }
 
 function applyClass(state: ChargenState, cls: string): void {
@@ -559,6 +626,24 @@ export function chooseStep(
   const step = state.current;
   if (state.lockedSteps[step] && step !== "swap" && step !== "name") {
     throw new Error("step_locked");
+  }
+
+  if (step === "inherit") {
+    const offer = state.inheritanceOffer;
+    if (!offer || offer.stash < 1) throw new Error("no_inheritance");
+    const choice = String(payload.choice || "");
+    if (choice !== "xp" && choice !== "silver") {
+      throw new Error("invalid_choice");
+    }
+    state.inheritance = {
+      characterId: offer.characterId,
+      name: offer.name,
+      stash: offer.stash,
+      choice,
+    };
+    state.lockedSteps.inherit = true;
+    advance(state);
+    return state;
   }
 
   if (step === "class") {
@@ -1246,5 +1331,11 @@ export function buildCharacterDocument(state: ChargenState): CharacterDocument {
   doc.gear = state.gear?.items ?? [];
   doc.carried = doc.gear.reduce((s, g) => s + (Number(g.weight) || 0), 0);
   doc.silver_on_hand = state.silver?.total ?? 0;
+  if (state.inheritance?.choice === "silver") {
+    doc.silver_on_hand += state.inheritance.stash * 10;
+  }
+  if (state.inheritance?.choice === "xp") {
+    doc.xp = Math.max(0, Math.min(300, state.inheritance.stash));
+  }
   return doc;
 }

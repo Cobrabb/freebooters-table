@@ -29,6 +29,7 @@ export function createTableShell({
   onDownloadBackup,
   onClearSuggestions,
   onRemoveSuggestion,
+  onTakeoverSeat,
   getIsJudge,
   onOpenSuggestions,
   onCreateSuggestion,
@@ -205,6 +206,10 @@ export function createTableShell({
         const body = document.createElement("div");
         body.className = "player-sheets";
 
+        const groupControls = document.createElement("div");
+        groupControls.className = "player-group-controls";
+        let hasGroupControls = false;
+
         if (archivedCount > 0) {
           const toggle = document.createElement("button");
           toggle.type = "button";
@@ -220,8 +225,63 @@ export function createTableShell({
             }
             renderCharacters();
           });
-          body.append(toggle);
+          groupControls.append(toggle);
+          hasGroupControls = true;
         }
+
+        // Judge: give a connected player the disconnected seat (cookie clear).
+        if (isJudge && !group.connected && group.ownerId) {
+          const connectedSeats = presenceRaw
+            .filter(
+              (p) =>
+                p.playerId &&
+                p.playerId !== group.ownerId &&
+                p.displayName,
+            )
+            .map((p) => ({
+              playerId: p.playerId,
+              name: p.displayName,
+            }));
+          // Dedupe by playerId
+          const seen = new Set();
+          const options = [];
+          for (const seat of connectedSeats) {
+            if (seen.has(seat.playerId)) continue;
+            seen.add(seat.playerId);
+            options.push(seat);
+          }
+          if (options.length > 0) {
+            const takeoverBtn = document.createElement("button");
+            takeoverBtn.type = "button";
+            takeoverBtn.className = "ghost-btn";
+            takeoverBtn.textContent = "Transfer seat…";
+            takeoverBtn.addEventListener("click", () => {
+              const labels = options
+                .map((o, i) => `${i + 1}. ${o.name}`)
+                .join("\n");
+              const pick = window.prompt(
+                `Transfer this offline seat to which connected player?\n${labels}\n\nEnter number:`,
+                "1",
+              );
+              if (pick == null) return;
+              const idx = Math.floor(Number(pick)) - 1;
+              const target = options[idx];
+              if (!target) return;
+              if (
+                !window.confirm(
+                  `Give ${group.name}'s sheets to ${target.name}?`,
+                )
+              ) {
+                return;
+              }
+              onTakeoverSeat?.(group.ownerId, target.playerId, target.name);
+            });
+            groupControls.append(takeoverBtn);
+            hasGroupControls = true;
+          }
+        }
+
+        if (hasGroupControls) body.append(groupControls);
 
         const visible = sortSheets(
           group.characters.filter((c) => showArchived || !c.archived),
@@ -239,7 +299,7 @@ export function createTableShell({
           const canEditLabel = !!(c.canEdit || c.ownedByMe || isJudge);
           meta.querySelector("span").textContent = `Lv ${c.level} ${c.class}${
             c.ownedByMe ? " · yours" : canEditLabel && isJudge ? " · judge edit" : ""
-          }${c.archived ? " · archived" : ""}`;
+          }${c.dead ? " · dead" : c.archived ? " · archived" : ""}`;
 
           const actions = document.createElement("div");
           actions.className = "character-actions";
@@ -251,15 +311,28 @@ export function createTableShell({
           peep.addEventListener("click", () => onPeepCharacter?.(c.id));
           actions.append(peep);
 
-          if (c.ownedByMe || isJudge) {
+          if (!c.archived && (c.ownedByMe || isJudge)) {
             const archiveBtn = document.createElement("button");
             archiveBtn.type = "button";
             archiveBtn.className = "ghost-btn";
-            archiveBtn.textContent = c.archived ? "Restore" : "Archive";
-            archiveBtn.addEventListener("click", () =>
-              onArchiveCharacter?.(c.id, !c.archived),
-            );
+            archiveBtn.textContent = "Archive";
+            archiveBtn.addEventListener("click", () => {
+              if (!window.confirm("Are you sure?")) return;
+              onArchiveCharacter?.(c.id, true);
+            });
             actions.append(archiveBtn);
+          }
+
+          // Judge-only unarchive
+          if (c.archived && isJudge) {
+            const restoreBtn = document.createElement("button");
+            restoreBtn.type = "button";
+            restoreBtn.className = "ghost-btn";
+            restoreBtn.textContent = "Unarchive";
+            restoreBtn.addEventListener("click", () =>
+              onArchiveCharacter?.(c.id, false),
+            );
+            actions.append(restoreBtn);
           }
 
           if (isJudge) {
@@ -435,6 +508,14 @@ export function createTableShell({
         // Update tab title only — remounting the sheet would steal focus mid-edit.
         renderTabChrome();
         onPatchCharacter?.(doc.characterId, nextDoc);
+      },
+      onMarkedDead(character) {
+        // Soft close tab — do not remount the sheet; roster updates in place.
+        const tab = openTabs.find(
+          (t) => t.kind === "character" && t.characterId === character.id,
+        );
+        if (tab) closeTab(tab.id);
+        applyCharacterUpdate(character);
       },
     });
   }
@@ -622,6 +703,11 @@ export function createTableShell({
           level: character.level ?? characters[idx].level,
           archived:
             character.archived ?? characters[idx].archived,
+          dead: character.dead ?? characters[idx].dead,
+          inheritanceClaimed:
+            character.inheritanceClaimed ??
+            characters[idx].inheritanceClaimed,
+          stash: character.stash ?? characters[idx].stash,
           ownerName: character.ownerName ?? characters[idx].ownerName,
           updatedAt: character.updatedAt,
         };
