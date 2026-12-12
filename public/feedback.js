@@ -28,8 +28,7 @@ export function renderFeedbackBoard({
 
   const header = document.createElement("header");
   header.className = "feedback-header";
-  header.innerHTML = `<h2>Suggestions</h2>
-    <p class="feedback-lede">Short notes for the table. +1 cards you agree with.</p>`;
+  header.innerHTML = `<h2>Feedback</h2>`;
 
   const form = document.createElement("form");
   form.className = "feedback-compose";

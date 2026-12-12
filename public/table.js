@@ -36,7 +36,6 @@ export function createTableShell({
   onUpvoteSuggestion,
 }) {
   const presenceList = root.querySelector("#presence-list");
-  const presenceNote = root.querySelector("#presence-note");
   const characterList = root.querySelector("#character-list");
   const tabList = root.querySelector("#tab-list");
   const tabBudget = root.querySelector("#tab-budget");
@@ -78,12 +77,6 @@ export function createTableShell({
   }
 
   function renderPresence() {
-    if (presenceNote) {
-      presenceNote.textContent =
-        people.length === 0
-          ? "Connecting to the table…"
-          : "Live presence — join, leave, and rename sync over WebSocket.";
-    }
     presenceList.replaceChildren(
       ...people.map((p) => {
         const li = document.createElement("li");
@@ -529,7 +522,7 @@ export function createTableShell({
       {
         id: FEEDBACK_TAB_ID,
         kind: "feedback",
-        title: "Suggestions",
+        title: "Feedback",
       },
     ];
     activeId = FEEDBACK_TAB_ID;
