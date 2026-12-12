@@ -4,7 +4,7 @@ Shared multiplayer game table for **Freebooters on the Frontier** (2e Basic Rule
 
 Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite**, static frontend.
 
-**Local-first:** develop and validate on localhost. Cheap PaaS deploy (Fly.io / Railway) comes only after local multi-browser acceptance.
+**Local-first:** develop and validate on localhost. **Production:** [https://freebooters-table.fly.dev/](https://freebooters-table.fly.dev/) (Fly.io `iad`; see `fly.toml`).
 
 ## Status
 
@@ -22,7 +22,7 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 - **Judge powers:** edit/archive/delete any sheet, download SQLite backup, remove / mass-clear suggestions
 - One-command local run via `npm` or Docker Compose
 
-Not yet: local multi-browser acceptance gate, PaaS deploy.
+Not yet: local multi-browser acceptance gate (prod host already live for game night).
 
 ## Quick start (npm)
 
@@ -153,7 +153,16 @@ data/                # SQLite (gitignored contents)
 | `npm start` | Run compiled server |
 | `npm run typecheck` | `tsc --noEmit` |
 
+## Production (Fly.io)
+
+```bash
+export FLY_API_TOKEN="$FLY_KEY"   # Cursor Cloud secret name is FLY_KEY
+fly deploy --app freebooters-table --remote-only
+```
+
+Rollback: `fly releases --app freebooters-table` then `fly releases rollback`. Volume `freebooters_data` mounts at `/app/data`.
+
 ## Next slices
 
-1. **feedback-cards** (create/+1 UI on top of `suggestions` schema)  
-2. **local-acceptance** then **paas-deploy**
+1. Evening feature deploys onto the live Fly app  
+2. Local multi-browser acceptance polish

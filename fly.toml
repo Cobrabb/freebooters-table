@@ -1,0 +1,39 @@
+# Fly.io production config for Freebooters Table
+# App: freebooters-table — SQLite on persistent volume at /app/data
+
+app = "freebooters-table"
+primary_region = "iad"
+
+[build]
+
+[env]
+  HOST = "0.0.0.0"
+  PORT = "3000"
+  DATA_DIR = "/app/data"
+  DATABASE_PATH = "/app/data/app.db"
+  NODE_ENV = "production"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [[http_service.checks]]
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "30s"
+    method = "GET"
+    path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+  cpus = 1
+
+[mounts]
+  source = "freebooters_data"
+  destination = "/app/data"
+  initial_size = "1gb"
