@@ -34,12 +34,12 @@ npm install
 npm run dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Enter player PIN `123456` (default) or judge PIN `787878` to reach the table. Health (public): [http://127.0.0.1:3000/health](http://127.0.0.1:3000/health).
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Enter player PIN `665544` (default) or judge PIN `787878` to reach the table. Health (public): [http://127.0.0.1:3000/health](http://127.0.0.1:3000/health).
 
 ### View the table + characters (two browsers)
 
 1. `npm run dev` → open `http://127.0.0.1:3000` in **two** browsers (or one normal + one private window)
-2. Unlock both with the site PIN (default `123456`); set different display names
+2. Unlock both with the site PIN (default `665544`); set different display names
 3. In browser A: **Create character**, edit silver/gear on the sheet (auto-saves)
 4. In browser B: characters nest under player disclosure menus (connected first) — **Peep** opens on *B’s* table only; owners can **Archive** / restore
 5. Dice still land on both tables when either player rolls — try tray shortcuts or a custom formula like `3d6+1`
@@ -58,7 +58,7 @@ Unlock with PIN, then retry with the session cookie:
 
 ```bash
 curl -s -c /tmp/ft-cookies -H 'Content-Type: application/json' \
-  -d '{"pin":"123456"}' http://127.0.0.1:3000/auth/pin
+  -d '{"pin":"665544"}' http://127.0.0.1:3000/auth/pin
 curl -s -b /tmp/ft-cookies http://127.0.0.1:3000/api/ping
 # → {"ok":true,"pong":true,"sessionId":"…","role":"player","isJudge":false}
 
@@ -114,7 +114,7 @@ Routes: `GET /api/suggestions`, judge `DELETE /api/suggestions/:id`, judge `DELE
 | `HOST` | `127.0.0.1` | Bind address (`0.0.0.0` inside Docker) |
 | `DATA_DIR` | `./data` | Data directory |
 | `DATABASE_PATH` | `./data/app.db` | SQLite file |
-| `SITE_PIN` | `123456` | Player PIN, 6 digits (or set `SITE_PIN_HASH`) |
+| `SITE_PIN` | `665544` | Player PIN, 6 digits (or set `SITE_PIN_HASH`) |
 | `JUDGE_PIN` | `787878` | Judge PIN, 6 digits (or set `JUDGE_PIN_HASH`) |
 | `SESSION_SECRET` | (dev placeholder) | Signs session cookies |
 | `SESSION_TTL_SEC` | `604800` | Cookie / DB session lifetime |
