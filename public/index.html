@@ -63,39 +63,76 @@
 
       <div class="table-layout">
         <aside class="presence-panel" aria-label="Table side panel">
-          <h2>At the table</h2>
-          <p id="presence-note" class="panel-note">Connecting…</p>
-          <ul id="presence-list" class="presence-list"></ul>
+          <details class="side-section" open data-section="presence">
+            <summary class="side-carrot">
+              <span class="carrot" aria-hidden="true"></span>
+              <span class="side-carrot-label">At the Table</span>
+            </summary>
+            <div class="side-section-body">
+              <p id="presence-note" class="panel-note">Connecting…</p>
+              <ul id="presence-list" class="presence-list"></ul>
+            </div>
+          </details>
 
-          <h2 class="feed-heading">Suggestions</h2>
-          <p class="panel-note">
-            Short notes for the table — +1 cards you agree with.
-          </p>
-          <button type="button" id="open-feedback" class="ghost-btn">
-            Open suggestions
-          </button>
-
-          <h2 class="feed-heading">Recent rolls</h2>
-          <ol id="roll-feed" class="roll-feed" aria-live="polite"></ol>
-
-          <h2 class="feed-heading">Characters</h2>
-          <p class="panel-note">
-            Sheets nest under each player. Peep opens on <em>your</em> table
-            only; owners can edit or archive. Judges can edit, archive, or
-            permanently delete any sheet.
-          </p>
-          <button type="button" id="create-character" class="ghost-btn">
-            Create character (chargen)
-          </button>
-          <ul id="character-list" class="character-list"></ul>
-
-          <div id="judge-panel" class="judge-panel" hidden>
-            <h2 class="feed-heading">Judge tools</h2>
-            <p class="panel-note">
-              Backup the SQLite DB, or mass-clear suggestions. Delete a single
-              suggestion from the Suggestions tab (Delete on each card).
-            </p>
+          <div class="side-section side-section-static">
+            <h2 class="side-static-heading">Suggestions</h2>
+            <div class="side-section-body">
+              <p class="panel-note">
+                Short notes for the table — +1 cards you agree with.
+              </p>
+              <button type="button" id="open-feedback" class="ghost-btn">
+                Open suggestions
+              </button>
+            </div>
           </div>
+
+          <details class="side-section" open data-section="rolls">
+            <summary class="side-carrot">
+              <span class="carrot" aria-hidden="true"></span>
+              <span class="side-carrot-label">Recent Rolls</span>
+            </summary>
+            <div class="side-section-body">
+              <ol id="roll-feed" class="roll-feed" aria-live="polite"></ol>
+            </div>
+          </details>
+
+          <details class="side-section" open data-section="characters">
+            <summary class="side-carrot">
+              <span class="carrot" aria-hidden="true"></span>
+              <span class="side-carrot-label">Characters</span>
+            </summary>
+            <div class="side-section-body">
+              <p class="panel-note">
+                Sheets nest under each player. Peep opens on <em>your</em> table
+                only; owners can edit or archive. Judges can edit, archive, or
+                permanently delete any sheet.
+              </p>
+              <button type="button" id="create-character" class="ghost-btn">
+                Create character (chargen)
+              </button>
+              <ul id="character-list" class="character-list"></ul>
+            </div>
+          </details>
+
+          <details
+            id="judge-panel"
+            class="side-section judge-panel"
+            open
+            data-section="judge"
+            hidden
+          >
+            <summary class="side-carrot">
+              <span class="carrot" aria-hidden="true"></span>
+              <span class="side-carrot-label">Judge Tools</span>
+            </summary>
+            <div class="side-section-body">
+              <p class="panel-note">
+                Backup the SQLite DB, or mass-clear suggestions. Remove a single
+                suggestion from the feedback board
+                (<code>DELETE /api/suggestions/:id</code>).
+              </p>
+            </div>
+          </details>
         </aside>
 
         <div class="table-main">
