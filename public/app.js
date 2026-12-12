@@ -41,12 +41,9 @@ function writeNameCookie(name) {
   ].join("; ");
 }
 
-/** Reject empty names and the old "judge" default (case-insensitive). */
+/** Non-empty trimmed name. "Judge" is allowed if chosen — only the HTML default was banned. */
 function isUsableDisplayName(name) {
-  const cleaned = String(name ?? "").trim().slice(0, 32);
-  if (!cleaned) return false;
-  if (cleaned.toLowerCase() === "judge") return false;
-  return true;
+  return Boolean(String(name ?? "").trim().slice(0, 32));
 }
 
 function readStoredDisplayName() {
@@ -87,7 +84,11 @@ function setDisplayName(name) {
   return cleaned;
 }
 
-/** Prompt until the player picks a usable display name (never "judge"). */
+/**
+ * Ask once for a display name when none is stored.
+ * Never block the UI: cancel / empty leaves the topbar input focused.
+ * Does not invent a "Judge" default (Slice J); intentional "Judge" is fine.
+ */
 function ensureDisplayName() {
   let name = getDisplayName();
   if (isUsableDisplayName(name)) {
@@ -96,13 +97,12 @@ function ensureDisplayName() {
   if (displayNameInput instanceof HTMLInputElement) {
     displayNameInput.value = "";
   }
-  while (true) {
-    const entered = window.prompt("Choose a display name for the table", "");
-    if (entered === null) continue;
-    if (isUsableDisplayName(entered)) {
-      return setDisplayName(entered);
-    }
+  const entered = window.prompt("Choose a display name for the table", "");
+  if (entered !== null && isUsableDisplayName(entered)) {
+    return setDisplayName(entered);
   }
+  displayNameInput?.focus?.();
+  return getDisplayName();
 }
 
 async function refreshCharacters() {
@@ -566,8 +566,12 @@ displayNameInput?.addEventListener("change", () => {
       ? displayNameInput.value.trim()
       : "";
   if (!isUsableDisplayName(raw)) {
-    const restored = ensureDisplayName();
-    socketClient?.rename(restored);
+    // Empty edit: restore cookie if any; never re-trap with a prompt loop.
+    const stored = readStoredDisplayName();
+    if (stored && displayNameInput instanceof HTMLInputElement) {
+      displayNameInput.value = stored;
+      socketClient?.rename(stored);
+    }
     table.refreshPresence();
     return;
   }
