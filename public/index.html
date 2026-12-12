@@ -52,11 +52,14 @@
               id="display-name"
               type="text"
               maxlength="32"
-              value="Judge"
+              value=""
               aria-label="Your display name"
             />
           </label>
           <p id="ws-status" class="ws-status" aria-live="polite"></p>
+          <button type="button" id="open-feedback" class="ghost-btn">
+            Feedback
+          </button>
           <button type="button" id="logout" class="ghost-btn">Leave</button>
         </div>
       </header>
@@ -69,22 +72,9 @@
               <span class="side-carrot-label">At the Table</span>
             </summary>
             <div class="side-section-body">
-              <p id="presence-note" class="panel-note">Connecting…</p>
               <ul id="presence-list" class="presence-list"></ul>
             </div>
           </details>
-
-          <div class="side-section side-section-static">
-            <h2 class="side-static-heading">Suggestions</h2>
-            <div class="side-section-body">
-              <p class="panel-note">
-                Short notes for the table — +1 cards you agree with.
-              </p>
-              <button type="button" id="open-feedback" class="ghost-btn">
-                Open suggestions
-              </button>
-            </div>
-          </div>
 
           <details class="side-section" open data-section="rolls">
             <summary class="side-carrot">
@@ -102,13 +92,8 @@
               <span class="side-carrot-label">Characters</span>
             </summary>
             <div class="side-section-body">
-              <p class="panel-note">
-                Sheets nest under each player. Peep opens on <em>your</em> table
-                only; owners can edit or archive. Judges can edit, archive, or
-                permanently delete any sheet.
-              </p>
               <button type="button" id="create-character" class="ghost-btn">
-                Create character (chargen)
+                Create character
               </button>
               <ul id="character-list" class="character-list"></ul>
             </div>
@@ -127,8 +112,8 @@
             </summary>
             <div class="side-section-body">
               <p class="panel-note">
-                Backup the SQLite DB, or mass-clear suggestions. Delete a single
-                suggestion from the Suggestions tab (Delete on each card).
+                Backup the SQLite DB, or mass-clear feedback. Delete a single
+                note from Feedback (Delete on each card).
               </p>
             </div>
           </details>
