@@ -57,6 +57,8 @@ export type TableRealtimeHub = {
   broadcastCharacter: (payload: unknown) => void;
   broadcastSuggestion: (payload: unknown) => void;
   broadcastRoll: (event: Omit<RollEvent, "id" | "timestamp">) => void;
+  /** Judge: update live presence displayName for an ft_player id. */
+  setPlayerDisplayName: (playerId: string, displayName: string) => boolean;
 };
 
 /**
@@ -293,6 +295,24 @@ export function attachTableRealtime(
         recentRolls.length = ROLL_FEED_LIMIT;
       }
       broadcast({ type: "roll", ...event });
+    },
+    setPlayerDisplayName(playerId: string, displayName: string) {
+      const name = cleanName(displayName);
+      if (!playerId || !name) return false;
+      let changed = false;
+      for (const client of clients.values()) {
+        if (client.playerId !== playerId) continue;
+        if (client.displayName === name) continue;
+        client.displayName = name;
+        changed = true;
+        broadcast({
+          type: "presence.rename",
+          id: client.id,
+          displayName: name,
+          people: presenceSnapshot(),
+        });
+      }
+      return changed;
     },
   };
 }
