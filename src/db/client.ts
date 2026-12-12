@@ -59,9 +59,31 @@ function migrate(db: AppDatabase): void {
     );
   }
 
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS feedback (
+      id TEXT PRIMARY KEY NOT NULL,
+      author_id TEXT NOT NULL,
+      author_name TEXT NOT NULL,
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS feedback_votes (
+      feedback_id TEXT NOT NULL,
+      voter_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (feedback_id, voter_id),
+      FOREIGN KEY (feedback_id) REFERENCES feedback(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS feedback_created_at_idx
+      ON feedback (created_at);
+  `);
+
   const upsertSchema = db.prepare(
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "4" });
+  upsertSchema.run({ key: "schema_version", value: "5" });
 }
