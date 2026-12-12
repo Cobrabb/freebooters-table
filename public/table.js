@@ -277,7 +277,7 @@ export function createTableShell({
     renderCharacters();
   }
 
-  function renderTabs() {
+  function renderTabChrome() {
     const max = tabCapacity();
     tabBudget.textContent = `${openTabs.length} / ${max} tabs`;
     if (createBtn) createBtn.disabled = false;
@@ -311,7 +311,10 @@ export function createTableShell({
         return tab;
       }),
     );
+  }
 
+  function renderTabs() {
+    renderTabChrome();
     renderSurface();
   }
 
@@ -336,9 +339,14 @@ export function createTableShell({
       readOnly: !doc.ownedByMe,
       onChange(nextDoc) {
         if (!doc.ownedByMe) return;
-        doc.character = { ...doc.character, document: nextDoc, name: nextDoc.character_name };
+        doc.character = {
+          ...doc.character,
+          document: nextDoc,
+          name: nextDoc.character_name,
+        };
         doc.title = nextDoc.character_name || doc.title;
-        renderTabs();
+        // Update tab title only — remounting the sheet would steal focus mid-edit.
+        renderTabChrome();
         onPatchCharacter?.(doc.characterId, nextDoc);
       },
     });
@@ -417,8 +425,16 @@ export function createTableShell({
       document: character.document ?? tab.character.document,
     };
     tab.title = character.name || tab.title;
-    if (tab.id === activeId) renderSurface();
-    else renderTabs();
+    if (tab.id === activeId) {
+      // Owner already has live edits in the mounted sheet; remounting drops focus.
+      if (tab.ownedByMe && sheetView) {
+        renderTabChrome();
+        return;
+      }
+      renderSurface();
+    } else {
+      renderTabChrome();
+    }
   }
 
   function enforceCapacity() {

@@ -1,5 +1,7 @@
 /**
- * App-bound Freebooters sheet (adapted from assets/template).
+ * App-bound Freebooters sheet — modern desktop layout (not Roll20 CSS).
+ * Single-sheet frame is width-capped so a future dual side-by-side view can
+ * place two `.ft-sheet` roots without fields stretching forever.
  */
 
 const CLASSES = ["Cleric", "Fighter", "Magic User", "Thief"];
@@ -20,7 +22,8 @@ function el(tag, attrs = {}, children = []) {
   for (const [k, v] of Object.entries(attrs)) {
     if (k === "className") node.className = v;
     else if (k === "text") node.textContent = v;
-    else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (k.startsWith("on") && typeof v === "function")
+      node.addEventListener(k.slice(2).toLowerCase(), v);
     else if (v !== undefined && v !== null) node.setAttribute(k, String(v));
   }
   for (const child of children) {
@@ -30,31 +33,29 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
-function field(label, input) {
-  return el("label", { className: "ft-field" }, [
+function field(label, input, extraClass = "") {
+  return el("label", { className: `ft-field ${extraClass}`.trim() }, [
     el("span", { className: "ft-label", text: label }),
     input,
   ]);
 }
 
-export function renderCharacterSheet({
-  mount,
-  character,
-  readOnly,
-  onChange,
-}) {
+function section(title, bodyClass, children) {
+  return el("section", { className: `ft-section ${bodyClass}`.trim() }, [
+    el("header", { className: "ft-section-head" }, [
+      el("h2", { className: "ft-section-title", text: title }),
+    ]),
+    el("div", { className: "ft-section-body" }, children),
+  ]);
+}
+
+export function renderCharacterSheet({ mount, character, readOnly, onChange }) {
   mount.replaceChildren();
   const doc = structuredClone(character.document);
   let saveTimer = 0;
 
   const root = el("div", {
-    className: `ft-sheet sheet-col ${readOnly ? "ft-readonly" : ""}`,
-  });
-  const banner = el("p", {
-    className: "ft-sheet-banner",
-    text: readOnly
-      ? "Viewing read-only (not your character). Edits are disabled."
-      : "You own this sheet — changes save automatically.",
+    className: `ft-sheet ${readOnly ? "ft-readonly" : ""}`,
   });
 
   function scheduleSave() {
@@ -84,7 +85,18 @@ export function renderCharacterSheet({
     input.disabled = readOnly;
     input.addEventListener("input", () => {
       doc[key] = Number(input.value);
-      if (["strength", "constitution", "dexterity", "intelligence", "wisdom", "charisma", "luck", "capacity_mod"].includes(key)) {
+      if (
+        [
+          "strength",
+          "constitution",
+          "dexterity",
+          "intelligence",
+          "wisdom",
+          "charisma",
+          "luck",
+          "capacity_mod",
+        ].includes(key)
+      ) {
         refreshDerived();
       }
       scheduleSave();
@@ -103,8 +115,16 @@ export function renderCharacterSheet({
   }
 
   const modSpans = {};
-  const capacityInput = el("input", { type: "number", disabled: "true" });
-  const carriedInput = el("input", { type: "number", disabled: "true" });
+  const capacityInput = el("input", {
+    type: "number",
+    className: "ft-input ft-input-num",
+    disabled: "true",
+  });
+  const carriedInput = el("input", {
+    type: "number",
+    className: "ft-input ft-input-num",
+    disabled: "true",
+  });
 
   function refreshDerived() {
     for (const [abil, modKey] of [
@@ -129,7 +149,7 @@ export function renderCharacterSheet({
     carriedInput.value = String(doc.carried);
   }
 
-  const classSelect = el("select");
+  const classSelect = el("select", { className: "ft-input ft-input-select" });
   for (const c of CLASSES) {
     classSelect.append(el("option", { value: c, text: c }));
   }
@@ -140,61 +160,167 @@ export function renderCharacterSheet({
     scheduleSave();
   });
 
-  const titleBar = el("div", { className: "sheet-row sheet-black sheet-pad sheet-title-bar" }, [
-    el("div", { className: "sheet-row sheet-pad sheet-title" }, [
-      el("h1", { text: "Level" }),
-      bindNumber("level", el("input", { type: "number", min: "1", max: "20" })),
-      classSelect,
+  const nameInput = bindText(
+    "character_name",
+    el("input", {
+      type: "text",
+      className: "ft-input ft-input-name",
+      maxlength: "64",
+      placeholder: "Character name",
+      "aria-label": "Character name",
+    }),
+  );
+
+  const banner = el("p", {
+    className: "ft-sheet-banner",
+    text: readOnly
+      ? "Read-only — not your character."
+      : "You own this sheet — changes save automatically.",
+  });
+
+  // 1. Identity
+  const identity = el("header", { className: "ft-identity" }, [
+    el("div", { className: "ft-identity-main" }, [
+      el("p", { className: "ft-sheet-kicker", text: "Freebooters on the Frontier" }),
+      nameInput,
     ]),
-    el("div", { className: "sheet-pad" }, [
-      el("h1", {}, [
-        el("a", {
-          href: "https://goo.gl/MhWaoi",
-          target: "_blank",
-          rel: "noreferrer",
-          text: "Freebooters on the Frontier",
-        }),
-      ]),
+    el("div", { className: "ft-identity-meta" }, [
+      field(
+        "Level",
+        bindNumber(
+          "level",
+          el("input", {
+            type: "number",
+            className: "ft-input ft-input-num",
+            min: "1",
+            max: "20",
+          }),
+        ),
+        "ft-field-compact",
+      ),
+      field("Class", classSelect, "ft-field-class"),
+    ]),
+    banner,
+  ]);
+
+  // 2. Vitals (combat-facing)
+  const vitals = section("Vitals", "ft-section-vitals", [
+    el("div", { className: "ft-vitals-grid" }, [
+      field(
+        "HP",
+        bindNumber(
+          "hp",
+          el("input", { type: "number", className: "ft-input ft-input-num" }),
+        ),
+        "ft-field-stat",
+      ),
+      field(
+        "HP max",
+        bindNumber(
+          "hp_max",
+          el("input", { type: "number", className: "ft-input ft-input-num" }),
+        ),
+        "ft-field-stat",
+      ),
+      field(
+        "Armor",
+        bindNumber(
+          "armor",
+          el("input", { type: "number", className: "ft-input ft-input-num" }),
+        ),
+        "ft-field-stat",
+      ),
+      field(
+        "XP",
+        bindNumber(
+          "xp",
+          el("input", {
+            type: "number",
+            className: "ft-input ft-input-num",
+            min: "0",
+            max: "200",
+          }),
+        ),
+        "ft-field-stat",
+      ),
     ]),
   ]);
 
-  const nameRow = el("div", { className: "ft-name-row sheet-pad" }, [
-    field(
-      "Character name",
-      bindText("character_name", el("input", { type: "text", maxlength: "64" })),
-    ),
+  function abilityBlock(label, scoreKey, modKey) {
+    const mod = el("span", {
+      className: "ft-mod",
+      text: String(doc[modKey] ?? 0),
+    });
+    modSpans[modKey] = mod;
+    return el("div", { className: "ft-ability" }, [
+      el("span", { className: "ft-ability-name", text: label }),
+      bindNumber(
+        scoreKey,
+        el("input", {
+          type: "number",
+          className: "ft-input ft-input-num",
+          min: "3",
+          max: "18",
+        }),
+      ),
+      el("span", { className: "ft-mod-wrap" }, [
+        el("span", { className: "ft-mod-label", text: "mod" }),
+        mod,
+      ]),
+    ]);
+  }
+
+  // 3. Abilities
+  const abilities = section("Abilities", "ft-section-abilities", [
+    el("div", { className: "ft-abilities" }, [
+      abilityBlock("STR", "strength", "STR"),
+      abilityBlock("CON", "constitution", "CON"),
+      abilityBlock("DEX", "dexterity", "DEX"),
+      abilityBlock("INT", "intelligence", "INT"),
+      abilityBlock("WIS", "wisdom", "WIS"),
+      abilityBlock("CHA", "charisma", "CHA"),
+      abilityBlock("Luck", "luck", "LUC"),
+    ]),
+  ]);
+
+  // 4. Persona
+  const persona = section("Persona", "ft-section-persona", [
+    el("div", { className: "ft-persona-grid" }, [
+      field(
+        "Appearance",
+        bindText(
+          "appearance",
+          el("textarea", {
+            className: "ft-input ft-textarea",
+            rows: "3",
+          }),
+        ),
+      ),
+      field(
+        "Traits",
+        bindText(
+          "traits",
+          el("textarea", { className: "ft-input ft-textarea", rows: "3" }),
+        ),
+      ),
+      field(
+        "Heritage",
+        bindText(
+          "heritage",
+          el("textarea", { className: "ft-input ft-textarea", rows: "3" }),
+        ),
+      ),
+      field(
+        "Alignment",
+        bindText(
+          "alignment",
+          el("textarea", { className: "ft-input ft-textarea", rows: "3" }),
+        ),
+      ),
+    ]),
   ]);
 
   const gearList = el("div", { className: "ft-gear-list" });
-
-  function renderGear() {
-    gearList.replaceChildren();
-    (doc.gear || []).forEach((item, index) => {
-      const row = el("div", { className: "ft-gear-row" }, [
-        bindGearField(index, "description", el("input", { type: "text", placeholder: "item description" })),
-        el("span", { text: "wt." }),
-        bindGearField(index, "weight", el("input", { type: "number" })),
-        bindGearField(index, "tags", el("input", { type: "text", placeholder: "tags" })),
-        el("span", { text: "uses" }),
-        bindGearField(index, "uses", el("input", { type: "number" })),
-      ]);
-      if (!readOnly) {
-        const remove = el("button", {
-          type: "button",
-          className: "ghost-btn",
-          text: "×",
-          onClick: () => {
-            doc.gear.splice(index, 1);
-            renderGear();
-            refreshDerived();
-            scheduleSave();
-          },
-        });
-        row.append(remove);
-      }
-      gearList.append(row);
-    });
-  }
 
   function bindGearField(index, key, input) {
     const item = doc.gear[index];
@@ -203,7 +329,8 @@ export function renderCharacterSheet({
     input.disabled = readOnly;
     input.addEventListener("input", () => {
       if (key === "weight" || key === "uses") {
-        const n = input.value === "" ? (key === "uses" ? null : 0) : Number(input.value);
+        const n =
+          input.value === "" ? (key === "uses" ? null : 0) : Number(input.value);
         doc.gear[index][key] = n;
       } else {
         doc.gear[index][key] = input.value;
@@ -214,11 +341,72 @@ export function renderCharacterSheet({
     return input;
   }
 
+  function renderGear() {
+    gearList.replaceChildren();
+    (doc.gear || []).forEach((item, index) => {
+      const row = el("div", { className: "ft-gear-row" }, [
+        bindGearField(
+          index,
+          "description",
+          el("input", {
+            type: "text",
+            className: "ft-input ft-gear-desc",
+            placeholder: "Item",
+          }),
+        ),
+        el("span", { className: "ft-gear-unit", text: "wt" }),
+        bindGearField(
+          index,
+          "weight",
+          el("input", {
+            type: "number",
+            className: "ft-input ft-input-num",
+          }),
+        ),
+        bindGearField(
+          index,
+          "tags",
+          el("input", {
+            type: "text",
+            className: "ft-input ft-gear-tags",
+            placeholder: "tags",
+          }),
+        ),
+        el("span", { className: "ft-gear-unit", text: "uses" }),
+        bindGearField(
+          index,
+          "uses",
+          el("input", {
+            type: "number",
+            className: "ft-input ft-input-num",
+          }),
+        ),
+      ]);
+      if (!readOnly) {
+        row.append(
+          el("button", {
+            type: "button",
+            className: "ghost-btn ft-gear-remove",
+            text: "×",
+            "aria-label": "Remove gear",
+            onClick: () => {
+              doc.gear.splice(index, 1);
+              renderGear();
+              refreshDerived();
+              scheduleSave();
+            },
+          }),
+        );
+      }
+      gearList.append(row);
+    });
+  }
+
   renderGear();
 
   const addGear = el("button", {
     type: "button",
-    className: "ghost-btn",
+    className: "ghost-btn ft-add-gear",
     text: "Add gear",
     onClick: () => {
       if (readOnly) return;
@@ -229,96 +417,70 @@ export function renderCharacterSheet({
   });
   if (readOnly) addGear.disabled = true;
 
-  const booty = el("div", { className: "sheet-col sheet-booty sheet-border sheet-pad" }, [
-    el("div", { className: "sheet-row" }, [
-      el("div", { className: "sheet-pad", style: "flex:2" }, [
-        el("span", { className: "sheet-h2", text: "Gear" }),
-        gearList,
-        addGear,
-      ]),
-      el("div", { className: "sheet-col sheet-center sheet-pad" }, [
-        el("span", { className: "sheet-h2", text: "Silver on Hand" }),
-        el("div", { className: "sheet-sack" }, [
-          bindNumber("silver_on_hand", el("input", { type: "number", min: "0" })),
-        ]),
-        el("span", { className: "sheet-h2", text: "Silver in Stash" }),
-        el("span", {
-          className: "sheet-h3",
-          text: "(1 circle = 100sp = 1XP) — enter circles 0–100",
-        }),
+  // 5. Gear & load
+  const gear = section("Gear & load", "ft-section-gear", [
+    gearList,
+    addGear,
+    el("div", { className: "ft-load-row" }, [
+      field(
+        "Load mod",
+        bindNumber(
+          "capacity_mod",
+          el("input", { type: "number", className: "ft-input ft-input-num" }),
+        ),
+        "ft-field-stat",
+      ),
+      field("Capacity", capacityInput, "ft-field-stat"),
+      field("Carried", carriedInput, "ft-field-stat"),
+    ]),
+    el("p", {
+      className: "ft-hint",
+      text: "Capacity = STR mod + Load. Over capacity (up to 2×) is −1 ongoing; you cannot carry more than 2×.",
+    }),
+  ]);
+
+  // 6. Treasure
+  const treasure = section("Treasure", "ft-section-treasure", [
+    el("div", { className: "ft-treasure-grid" }, [
+      field(
+        "Silver on hand",
+        bindNumber(
+          "silver_on_hand",
+          el("input", {
+            type: "number",
+            className: "ft-input ft-input-num ft-input-silver",
+            min: "0",
+          }),
+        ),
+        "ft-field-stat",
+      ),
+      field(
+        "Stash circles",
         bindNumber(
           "silver_in_stash",
-          el("input", { type: "number", min: "0", max: "100" }),
+          el("input", {
+            type: "number",
+            className: "ft-input ft-input-num ft-input-silver",
+            min: "0",
+            max: "100",
+          }),
         ),
-      ]),
-    ]),
-    el("div", { className: "sheet-row sheet-pad" }, [
-      field(
-        "Load (capacity mod)",
-        bindNumber("capacity_mod", el("input", { type: "number" })),
+        "ft-field-stat",
       ),
-      field("Capacity (STR+Load)", capacityInput),
-      field("Carried", carriedInput),
     ]),
+    el("p", {
+      className: "ft-hint",
+      text: "1 stash circle = 100 sp = 1 XP (enter 0–100).",
+    }),
   ]);
 
-  const notes = el("div", { className: "sheet-row sheet-pad" }, [
-    field("Appearance", bindText("appearance", el("textarea", { className: "sheet-notes", rows: "4" }))),
-    field("Traits", bindText("traits", el("textarea", { className: "sheet-notes", rows: "4" }))),
-    field("Heritage", bindText("heritage", el("textarea", { className: "sheet-notes", rows: "4" }))),
-    field("Alignment", bindText("alignment", el("textarea", { className: "sheet-notes", rows: "4" }))),
-  ]);
-
-  function abilityBlock(label, scoreKey, modKey) {
-    const mod = el("span", {
-      className: "sheet-readonly-field",
-      text: String(doc[modKey] ?? 0),
-    });
-    modSpans[modKey] = mod;
-    return el("div", { className: "ft-ability" }, [
-      el("span", { className: "sheet-h2", text: label }),
-      bindNumber(scoreKey, el("input", { type: "number", min: "3", max: "18" })),
-      el("span", { text: "mod " }),
-      mod,
-    ]);
-  }
-
-  const combat = el("div", { className: "sheet-row sheet-pad" }, [
-    field("Armor", bindNumber("armor", el("input", { type: "number" }))),
-    field("HP", bindNumber("hp", el("input", { type: "number" }))),
-    field("HP max", bindNumber("hp_max", el("input", { type: "number" }))),
-    field("XP", bindNumber("xp", el("input", { type: "number", min: "0", max: "200" }))),
-  ]);
-
-  const abilities = el("div", { className: "ft-abilities sheet-pad" }, [
-    abilityBlock("STR", "strength", "STR"),
-    abilityBlock("CON", "constitution", "CON"),
-    abilityBlock("DEX", "dexterity", "DEX"),
-    abilityBlock("INT", "intelligence", "INT"),
-    abilityBlock("WIS", "wisdom", "WIS"),
-    abilityBlock("CHA", "charisma", "CHA"),
-    abilityBlock("Luck", "luck", "LUC"),
-  ]);
-
-  root.append(
-    banner,
-    titleBar,
-    el("hr"),
-    nameRow,
-    booty,
-    el("hr"),
-    notes,
-    el("hr"),
-    combat,
-    abilities,
-  );
+  root.append(identity, vitals, abilities, persona, gear, treasure);
   mount.append(root);
   refreshDerived();
 
   return {
     applyDocument(nextDoc) {
       Object.assign(doc, nextDoc);
-      // Full re-render keeps UI simple when remote updates arrive.
       renderCharacterSheet({
         mount,
         character: { ...character, document: doc },
