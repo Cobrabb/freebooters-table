@@ -31,11 +31,22 @@ function migrate(db: AppDatabase): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY NOT NULL,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      last_seen_at TEXT NOT NULL,
+      ip TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS sessions_expires_at_idx
+      ON sessions (expires_at);
   `);
 
   const upsertSchema = db.prepare(
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "1" });
+  upsertSchema.run({ key: "schema_version", value: "2" });
 }

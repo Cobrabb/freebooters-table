@@ -2,21 +2,19 @@
 
 Shared multiplayer game table for **Freebooters on the Frontier** (2e Basic Rules playtest).
 
-Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket** (scaffold), **SQLite**, static frontend.
+Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite**, static frontend.
 
 **Local-first:** develop and validate on localhost. Cheap PaaS deploy (Fly.io / Railway) comes only after local multi-browser acceptance.
 
-## Status (scaffold-local)
+## Status
 
-This slice provides:
+**Done:** `scaffold-local`, `pin-session`
 
-- App layout ready to grow into REST + WebSocket + SQLite + static UI
-- SQLite file under `./data/app.db` (gitignored)
-- Env-based `SITE_PIN` config stub (auth/session **not** enforced yet)
+- Node/TS app with SQLite under `./data/app.db` (gitignored)
+- 6-digit PIN auth: scrypt-hashed PIN, rate limits, HttpOnly session cookie
+- REST under `/api/*` and WebSocket `/ws` require a valid session
 - One-command local run via `npm` or Docker Compose
-- Minimal health/placeholder page at `/`
-
-Not in this slice: PIN sessions, table UI, dice, sheets, or chargen.
+- Minimal PIN unlock page at `/` (table UI / dice / sheets / chargen come later)
 
 ## Quick start (npm)
 
@@ -28,14 +26,27 @@ npm install
 npm run dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Health JSON: [http://127.0.0.1:3000/health](http://127.0.0.1:3000/health).
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Health (public): [http://127.0.0.1:3000/health](http://127.0.0.1:3000/health).
 
-Production-ish local run:
+## Verify PIN session locally
+
+Unauthorized gated API:
 
 ```bash
-npm run build
-npm start
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3000/api/ping
+# → 401
 ```
+
+Unlock with PIN, then retry with the session cookie:
+
+```bash
+curl -s -c /tmp/ft-cookies -H 'Content-Type: application/json' \
+  -d '{"pin":"123456"}' http://127.0.0.1:3000/auth/pin
+curl -s -b /tmp/ft-cookies http://127.0.0.1:3000/api/ping
+# → {"ok":true,"pong":true,"sessionId":"…"}
+```
+
+WebSocket `/ws` rejects upgrades without that cookie (401) and accepts with it.
 
 ## Quick start (Docker Compose)
 
@@ -46,6 +57,20 @@ docker compose up --build
 
 App binds to `127.0.0.1:3000` on the host. SQLite persists in `./data`.
 
+## Auth model
+
+| Piece | Behavior |
+|---|---|
+| `SITE_PIN` | 6 digits; hashed with **scrypt** at boot (plaintext discarded) |
+| `SITE_PIN_HASH` | Optional precomputed `scrypt$…` hash instead of plaintext PIN |
+| `POST /auth/pin` | Validates PIN; sets **HttpOnly** `ft_session` cookie (`Secure` in production) |
+| Rate limit | Failed PIN attempts per IP → 429 + `Retry-After` after threshold |
+| `GET /auth/me`, `/api/*` | Require session |
+| `GET /ws` | WebSocket upgrade requires session cookie |
+| `GET /health`, static `/` | Public |
+
+Never log the PIN. Clubhouse lock + rate limits — not bank-grade auth.
+
 ## Environment
 
 | Variable | Default | Notes |
@@ -54,27 +79,28 @@ App binds to `127.0.0.1:3000` on the host. SQLite persists in `./data`.
 | `HOST` | `127.0.0.1` | Bind address (`0.0.0.0` inside Docker) |
 | `DATA_DIR` | `./data` | Data directory |
 | `DATABASE_PATH` | `./data/app.db` | SQLite file |
-| `SITE_PIN` | `123456` | Must be **6 digits**. Loaded and validated at boot; **request auth is next slice** |
-| `SESSION_SECRET` | (dev placeholder) | Reserved for signed session cookies |
+| `SITE_PIN` | `123456` | 6 digits (or set `SITE_PIN_HASH`) |
+| `SESSION_SECRET` | (dev placeholder) | Signs session cookies |
+| `SESSION_TTL_SEC` | `604800` | Cookie / DB session lifetime |
+| `PIN_MAX_FAILURES` | `5` | Failures before lockout |
+| `PIN_WINDOW_MS` | `900000` | Failure window |
+| `PIN_LOCKOUT_MS` | `900000` | Lockout duration |
 
 See `.env.example`. Do not commit `.env` or `*.db`.
-
-### PIN stub (intentional)
-
-`SITE_PIN` is required config so later auth work has a single place to read from. The scaffold does **not** gate pages or APIs. Wrong/missing shape fails process start; correct PIN is not checked on HTTP yet.
 
 ## Layout
 
 ```
 src/
-  config/env.ts      # env + SITE_PIN parsing
-  db/client.ts       # SQLite open + minimal schema
-  ws/placeholder.ts  # /ws upgrade stub
-  app.ts             # Express + /health + static
-  index.ts           # process entry
-public/              # placeholder UI
-assets/template/     # Roll20 Freebooters.html/css for later sheet-adapt
-vendor/              # FotF2e Basic Rules PDF reference
+  auth/              # PIN hash, rate limit, sessions, routes, middleware
+  config/env.ts
+  db/client.ts       # SQLite + sessions table
+  ws/placeholder.ts  # gated /ws
+  app.ts
+  index.ts
+public/              # PIN unlock placeholder
+assets/template/     # Roll20 sheet for later sheet-adapt
+vendor/              # FotF2e Basic Rules PDF
 data/                # SQLite (gitignored contents)
 ```
 
@@ -89,8 +115,7 @@ data/                # SQLite (gitignored contents)
 
 ## Next slices
 
-1. **pin-session** — hash PIN, rate limits, HttpOnly cookie, gate REST + WebSocket  
-2. **table-shell** — blank table, presence chrome, tabs  
-3. **realtime-presence-dice** — shared dice + presence  
-4. **sheet-adapt** / **chargen-flow** — character sheet + Basic Rules creation  
-5. **local-acceptance** then **paas-deploy**
+1. **table-shell** — blank table, presence chrome, tabs  
+2. **realtime-presence-dice** — shared dice + presence  
+3. **sheet-adapt** / **chargen-flow**  
+4. **local-acceptance** then **paas-deploy**
