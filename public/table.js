@@ -320,11 +320,12 @@ export function createTableShell({
     panel.hidden = !isJudge;
     if (!isJudge) return;
 
-    let tools = panel.querySelector(".judge-tools");
+    const body = panel.querySelector(".side-section-body") || panel;
+    let tools = body.querySelector(".judge-tools");
     if (!tools) {
       tools = document.createElement("div");
       tools.className = "judge-tools";
-      panel.append(tools);
+      body.append(tools);
     }
     tools.replaceChildren();
 
