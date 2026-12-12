@@ -18,7 +18,7 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 - **Custom dice expressions** (e.g. `3d7 + -1`): any face size 2–1000, numeric modifiers; polyhedral shapes for standard dice, square for weird faces
 - **Character sheets** adapted from the Roll20 Freebooters template: SQLite JSON, owner edit / others read-only, treasure/gear/stash persist, peep opens on *your* table only
 - Guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls)
-- **Suggestions** tab: RetroTool-style note cards with +1 votes, SQLite + live WS updates (judge remove/clear reserved for judge slice)
+- **Suggestions** tab: RetroTool-style note cards with +1 votes via `/api/suggestions` + `suggestions` / `suggestion_votes` tables, live WS updates (judge `DELETE` remove/clear reserved for judge slice)
 - One-command local run via `npm` or Docker Compose
 
 Not yet: local multi-browser acceptance gate, PaaS deploy.

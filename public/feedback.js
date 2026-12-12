@@ -71,7 +71,7 @@ export function renderFeedbackBoard({ mount, items, onCreate, onUpvote }) {
     vote.innerHTML = `<span class="feedback-vote-mark" aria-hidden="true">+1</span>
       <span class="feedback-vote-count"></span>`;
     vote.querySelector(".feedback-vote-count").textContent = String(
-      item.votes ?? 0,
+      item.plusCount ?? item.votes ?? 0,
     );
     if (!item.ownedByMe) {
       vote.addEventListener("click", () => onUpvote?.(item.id));
@@ -83,7 +83,9 @@ export function renderFeedbackBoard({ mount, items, onCreate, onUpvote }) {
   }
 
   const sorted = [...(items ?? [])].sort((a, b) => {
-    const voteDiff = (b.votes || 0) - (a.votes || 0);
+    const av = a.plusCount ?? a.votes ?? 0;
+    const bv = b.plusCount ?? b.votes ?? 0;
+    const voteDiff = bv - av;
     if (voteDiff !== 0) return voteDiff;
     return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
   });
