@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { randomInt } from "node:crypto";
 import type { AppDatabase } from "../db/client.js";
 import type { AppEnv } from "../config/env.js";
 import {
@@ -7,6 +8,16 @@ import {
   type AuthedRequest,
 } from "../auth/middleware.js";
 import { resolvePlayerId } from "../auth/player.js";
+import {
+  applyLevelUp,
+  availableAdvancedMoves,
+  canLevelUp,
+  levelUpKind,
+  MARKABLE_ABILITIES,
+  type LevelUpChoices,
+  type MarkableAbility,
+  xpThreshold,
+} from "../playbooks/leveling.js";
 import {
   createCharacter,
   deleteCharacter,
@@ -87,6 +98,121 @@ export function createCharacterRouter(
         ownedByMe: true,
         canEdit: true,
       },
+    });
+  });
+
+  router.get("/:id/level-up", (req: AuthedRequest, res) => {
+    const id = String(req.params.id);
+    const character = getCharacter(db, id);
+    if (!character) {
+      res.status(404).json({ ok: false, error: "not_found" });
+      return;
+    }
+    const doc = character.document;
+    const threshold = xpThreshold(doc.level);
+    const eligible = canLevelUp(doc);
+    const nextLevel = doc.level + 1;
+    const kind = eligible ? levelUpKind(nextLevel) : null;
+    res.json({
+      ok: true,
+      level: doc.level,
+      xp: doc.xp,
+      threshold,
+      eligible,
+      nextLevel: eligible ? nextLevel : null,
+      kind,
+      markableAbilities: MARKABLE_ABILITIES,
+      moves: availableAdvancedMoves(doc, eligible ? nextLevel : doc.level),
+      advancedMoves: doc.advanced_moves || [],
+    });
+  });
+
+  router.post("/:id/level-up", (req: AuthedRequest, res) => {
+    const playerId = resolvePlayerId(req, res, env);
+    const asJudge = isJudgeSession(req.session);
+    const id = String(req.params.id);
+    const character = getCharacter(db, id);
+    if (!character) {
+      res.status(404).json({ ok: false, error: "not_found" });
+      return;
+    }
+    if (character.ownerId !== playerId && !asJudge) {
+      res.status(403).json({ ok: false, error: "forbidden" });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const kind = body.kind === "even" || body.kind === "odd" ? body.kind : null;
+    if (!kind) {
+      res.status(400).json({ ok: false, error: "bad_choices" });
+      return;
+    }
+
+    let choices: LevelUpChoices;
+    if (kind === "even") {
+      const abilities = Array.isArray(body.abilities)
+        ? body.abilities.map(String)
+        : [];
+      if (abilities.length !== 2) {
+        res.status(400).json({ ok: false, error: "bad_choices" });
+        return;
+      }
+      choices = {
+        kind: "even",
+        abilities: abilities as [MarkableAbility, MarkableAbility],
+      };
+    } else {
+      const moveId = typeof body.moveId === "string" ? body.moveId : "";
+      if (!moveId) {
+        res.status(400).json({ ok: false, error: "bad_choices" });
+        return;
+      }
+      choices = { kind: "odd", moveId };
+    }
+
+    const applied = applyLevelUp(character.document, choices, {
+      rollDie: (sides) => randomInt(1, sides + 1),
+    });
+    if (!applied.ok) {
+      res.status(400).json({ ok: false, error: applied.error });
+      return;
+    }
+
+    const result = updateCharacter(
+      db,
+      id,
+      playerId,
+      applied.result.document as unknown as Record<string, unknown>,
+      { asJudge },
+    );
+    if (!result.ok) {
+      const status =
+        result.error === "not_found"
+          ? 404
+          : result.error === "forbidden"
+            ? 403
+            : 400;
+      res.status(status).json({ ok: false, error: result.error });
+      return;
+    }
+
+    const ownedByMe = result.character.ownerId === playerId;
+    events.broadcastCharacter?.({
+      type: "character.updated",
+      character: {
+        ...summaryPayload(result.character),
+        document: result.character.document,
+      },
+    });
+
+    res.json({
+      ok: true,
+      character: {
+        ...result.character,
+        ownedByMe,
+        canEdit: ownedByMe || asJudge,
+      },
+      levelUp: applied.result.summary,
     });
   });
 

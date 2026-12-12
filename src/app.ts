@@ -23,6 +23,7 @@ import {
   createSuggestionsRouter,
   type SuggestionEventSink,
 } from "./suggestions/routes.js";
+import { createPlaybookRouter } from "./playbooks/routes.js";
 import { resolvePlayerId } from "./auth/player.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -91,6 +92,7 @@ export function createApp(
   api.use("/chargen", createChargenRouter(env, db, events));
   api.use("/suggestions", createSuggestionsRouter(env, db, events));
   api.use("/judge", createJudgeRouter(env, db));
+  api.use("/playbooks", createPlaybookRouter(env, db));
   app.use("/api", api);
 
   const publicDir = path.resolve(__dirname, "../public");
