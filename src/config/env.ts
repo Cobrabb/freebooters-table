@@ -75,7 +75,7 @@ export const env = {
   dataDir,
   databasePath,
   /** scrypt hash only — plaintext player PIN is not retained after boot. */
-  sitePinHash: resolvePinHash("SITE_PIN_HASH", "SITE_PIN", "123456"),
+  sitePinHash: resolvePinHash("SITE_PIN_HASH", "SITE_PIN", "665544"),
   /** scrypt hash only — plaintext judge PIN is not retained after boot. */
   judgePinHash: resolvePinHash("JUDGE_PIN_HASH", "JUDGE_PIN", "787878"),
   sessionSecret,
