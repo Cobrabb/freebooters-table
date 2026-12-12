@@ -5,6 +5,16 @@ export type GearItem = {
   uses: number | null;
 };
 
+export type AbilityMarks = {
+  strength: number;
+  constitution: number;
+  dexterity: number;
+  intelligence: number;
+  wisdom: number;
+  charisma: number;
+  luck: number;
+};
+
 /** App-bound Freebooters sheet document (Roll20 attr_* mapped without prefix). */
 export type CharacterDocument = {
   character_name: string;
@@ -31,6 +41,18 @@ export type CharacterDocument = {
   wisdom: number;
   charisma: number;
   luck: number;
+  /** Permanent maxima; current scores may be lower when burned. */
+  strength_max: number;
+  constitution_max: number;
+  dexterity_max: number;
+  intelligence_max: number;
+  wisdom_max: number;
+  charisma_max: number;
+  luck_max: number;
+  /** Circles marked toward raising each ability max (0–5). */
+  ability_marks: AbilityMarks;
+  /** Advanced Move ids taken from the class playbook. */
+  advanced_moves: string[];
   STR: number;
   CON: number;
   DEX: number;
@@ -49,6 +71,18 @@ export function abilityMod(score: number): number {
   if (s <= 15) return 1;
   if (s <= 17) return 2;
   return 3;
+}
+
+function emptyMarks(): AbilityMarks {
+  return {
+    strength: 0,
+    constitution: 0,
+    dexterity: 0,
+    intelligence: 0,
+    wisdom: 0,
+    charisma: 0,
+    luck: 0,
+  };
 }
 
 export function emptyDocument(name = "Unnamed Freebooter"): CharacterDocument {
@@ -79,6 +113,15 @@ export function emptyDocument(name = "Unnamed Freebooter"): CharacterDocument {
     wisdom: base,
     charisma: base,
     luck: base,
+    strength_max: base,
+    constitution_max: base,
+    dexterity_max: base,
+    intelligence_max: base,
+    wisdom_max: base,
+    charisma_max: base,
+    luck_max: base,
+    ability_marks: emptyMarks(),
+    advanced_moves: [],
     STR: mod,
     CON: mod,
     DEX: mod,
@@ -117,6 +160,44 @@ function normalizeGear(raw: unknown): GearItem[] {
   });
 }
 
+function normalizeMarks(raw: unknown, fallback: AbilityMarks): AbilityMarks {
+  const src =
+    raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const out = emptyMarks();
+  for (const key of Object.keys(out) as Array<keyof AbilityMarks>) {
+    out[key] = Math.max(
+      0,
+      Math.min(5, Math.floor(asNumber(src[key], fallback[key] ?? 0))),
+    );
+  }
+  return out;
+}
+
+function normalizeMoveIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const id = item.trim().slice(0, 64);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+const SCORE_KEYS = [
+  "strength",
+  "constitution",
+  "dexterity",
+  "intelligence",
+  "wisdom",
+  "charisma",
+  "luck",
+] as const;
+
 /** Deep-merge patch onto base; recompute mods/capacity/carried. */
 export function mergeDocument(
   base: CharacterDocument,
@@ -125,11 +206,31 @@ export function mergeDocument(
   const next: CharacterDocument = {
     ...base,
     ...Object.fromEntries(
-      Object.entries(patch).filter(([key]) => key in base && key !== "gear"),
+      Object.entries(patch).filter(
+        ([key]) =>
+          key in base &&
+          key !== "gear" &&
+          key !== "ability_marks" &&
+          key !== "advanced_moves",
+      ),
     ),
   } as CharacterDocument;
 
   if ("gear" in patch) next.gear = normalizeGear(patch.gear);
+  if ("ability_marks" in patch) {
+    next.ability_marks = normalizeMarks(patch.ability_marks, base.ability_marks);
+  } else if (!next.ability_marks) {
+    next.ability_marks = emptyMarks();
+  } else {
+    next.ability_marks = normalizeMarks(next.ability_marks, emptyMarks());
+  }
+  if ("advanced_moves" in patch) {
+    next.advanced_moves = normalizeMoveIds(patch.advanced_moves);
+  } else if (!Array.isArray(next.advanced_moves)) {
+    next.advanced_moves = [];
+  } else {
+    next.advanced_moves = normalizeMoveIds(next.advanced_moves);
+  }
 
   next.character_name = asString(next.character_name, base.character_name).slice(
     0,
@@ -142,7 +243,7 @@ export function mergeDocument(
     0,
     Math.min(100, Math.floor(asNumber(next.silver_in_stash, 0))),
   );
-  next.xp = Math.max(0, Math.min(200, Math.floor(asNumber(next.xp, 0))));
+  next.xp = Math.max(0, Math.min(300, Math.floor(asNumber(next.xp, 0))));
   next.capacity_mod = asNumber(next.capacity_mod, 2);
   next.armor = asNumber(next.armor, 0);
   next.hp = asNumber(next.hp, 0);
@@ -152,16 +253,15 @@ export function mergeDocument(
   next.heritage = asString(next.heritage).slice(0, 2000);
   next.alignment = asString(next.alignment).slice(0, 2000);
 
-  for (const key of [
-    "strength",
-    "constitution",
-    "dexterity",
-    "intelligence",
-    "wisdom",
-    "charisma",
-    "luck",
-  ] as const) {
-    next[key] = Math.max(3, Math.min(18, asNumber(next[key], 10)));
+  for (const key of SCORE_KEYS) {
+    const maxKey = `${key}_max` as const;
+    const scoreFallback = asNumber(next[key], 10);
+    let max = asNumber(next[maxKey], scoreFallback);
+    max = Math.max(3, Math.min(18, Math.floor(max)));
+    let current = Math.max(3, Math.min(18, Math.floor(scoreFallback)));
+    if (current > max) max = current;
+    next[maxKey] = max;
+    next[key] = Math.min(max, current);
   }
 
   next.STR = abilityMod(next.strength);

@@ -6,6 +6,25 @@
 
 const CLASSES = ["Cleric", "Fighter", "Magic User", "Thief"];
 
+const MARKABLE = [
+  "strength",
+  "constitution",
+  "dexterity",
+  "intelligence",
+  "wisdom",
+  "charisma",
+];
+
+const ABILITY_LABELS = {
+  strength: "STR",
+  constitution: "CON",
+  dexterity: "DEX",
+  intelligence: "INT",
+  wisdom: "WIS",
+  charisma: "CHA",
+  luck: "Luck",
+};
+
 function abilityMod(score) {
   const s = Math.max(3, Math.min(18, Math.floor(Number(score) || 10)));
   if (s <= 3) return -3;
@@ -15,6 +34,31 @@ function abilityMod(score) {
   if (s <= 15) return 1;
   if (s <= 17) return 2;
   return 3;
+}
+
+function xpThreshold(level) {
+  return 5 + 5 * Math.max(1, Math.floor(Number(level) || 1));
+}
+
+function ensureLevelingFields(doc) {
+  if (!doc.ability_marks || typeof doc.ability_marks !== "object") {
+    doc.ability_marks = {
+      strength: 0,
+      constitution: 0,
+      dexterity: 0,
+      intelligence: 0,
+      wisdom: 0,
+      charisma: 0,
+      luck: 0,
+    };
+  }
+  if (!Array.isArray(doc.advanced_moves)) doc.advanced_moves = [];
+  for (const key of [...MARKABLE, "luck"]) {
+    const maxKey = `${key}_max`;
+    if (doc[maxKey] == null || !Number.isFinite(Number(doc[maxKey]))) {
+      doc[maxKey] = Number(doc[key]) || 10;
+    }
+  }
 }
 
 function el(tag, attrs = {}, children = []) {
@@ -58,7 +102,9 @@ export function renderCharacterSheet({
 }) {
   mount.replaceChildren();
   const doc = structuredClone(character.document);
+  ensureLevelingFields(doc);
   let saveTimer = 0;
+  let levelUpBusy = false;
 
   const root = el("div", {
     className: `ft-sheet ${readOnly ? "ft-readonly" : ""}`,
@@ -71,6 +117,7 @@ export function renderCharacterSheet({
   }
 
   function collect() {
+    ensureLevelingFields(doc);
     doc.carried = (doc.gear || []).reduce(
       (sum, g) => sum + (Number(g.weight) || 0),
       0,
@@ -84,6 +131,18 @@ export function renderCharacterSheet({
     doc.LUC = abilityMod(doc.luck);
     doc.capacity = doc.STR + Number(doc.capacity_mod || 0);
     return doc;
+  }
+
+  function remount(nextDoc) {
+    window.clearTimeout(saveTimer);
+    Object.assign(doc, nextDoc);
+    renderCharacterSheet({
+      mount,
+      character: { ...character, document: doc },
+      readOnly,
+      judgeMode,
+      onChange,
+    });
   }
 
   function bindNumber(key, input) {
@@ -163,7 +222,8 @@ export function renderCharacterSheet({
   classSelect.disabled = readOnly;
   classSelect.addEventListener("change", () => {
     doc.class = classSelect.value;
-    scheduleSave();
+    onChange?.(collect());
+    remount(doc);
   });
 
   const nameInput = bindText(
@@ -211,6 +271,36 @@ export function renderCharacterSheet({
     banner,
   ]);
 
+  const threshold = xpThreshold(doc.level);
+  const canLevel = Number(doc.xp) > threshold && Number(doc.level) < 20;
+  const xpHint = el("p", {
+    className: "ft-hint ft-xp-hint",
+    text: canLevel
+      ? `XP ${doc.xp} — ready to Level Up (threshold ${threshold}).`
+      : `XP ${doc.xp} / need more than ${threshold} to level (5 + 5×level).`,
+  });
+
+  const markXpBtn = el("button", {
+    type: "button",
+    className: "ghost-btn",
+    text: "+1 XP",
+    onClick: () => {
+      if (readOnly) return;
+      doc.xp = Math.min(300, Math.floor(Number(doc.xp) || 0) + 1);
+      remount(doc);
+      onChange?.(collect());
+    },
+  });
+  if (readOnly) markXpBtn.disabled = true;
+
+  const levelUpBtn = el("button", {
+    type: "button",
+            className: "ft-btn ft-level-up-btn",
+    text: "Level Up",
+    onClick: () => openLevelUpPanel(),
+  });
+  if (readOnly || !canLevel) levelUpBtn.disabled = true;
+
   // 2. Vitals (combat-facing)
   const vitals = section("Vitals", "ft-section-vitals", [
     el("div", { className: "ft-vitals-grid" }, [
@@ -246,13 +336,34 @@ export function renderCharacterSheet({
             type: "number",
             className: "ft-input ft-input-num",
             min: "0",
-            max: "200",
+            max: "300",
           }),
         ),
         "ft-field-stat",
       ),
     ]),
+    el("div", { className: "ft-xp-actions" }, [markXpBtn, levelUpBtn, xpHint]),
   ]);
+
+  function marksRow(scoreKey) {
+    const marks = Math.max(
+      0,
+      Math.min(5, Math.floor(Number(doc.ability_marks?.[scoreKey]) || 0)),
+    );
+    const row = el("div", {
+      className: "ft-marks",
+      title: `${marks}/5 marks toward raising max`,
+    });
+    for (let i = 1; i <= 5; i++) {
+      row.append(
+        el("span", {
+          className: `ft-mark ${i <= marks ? "is-on" : ""}`,
+          text: i <= marks ? "●" : "○",
+        }),
+      );
+    }
+    return row;
+  }
 
   function abilityBlock(label, scoreKey, modKey) {
     const mod = el("span", {
@@ -260,8 +371,11 @@ export function renderCharacterSheet({
       text: String(doc[modKey] ?? 0),
     });
     modSpans[modKey] = mod;
+    const maxKey = `${scoreKey}_max`;
+    const maxVal = Number(doc[maxKey] ?? doc[scoreKey] ?? 10);
     return el("div", { className: "ft-ability" }, [
       el("span", { className: "ft-ability-name", text: label }),
+      marksRow(scoreKey),
       bindNumber(
         scoreKey,
         el("input", {
@@ -271,6 +385,10 @@ export function renderCharacterSheet({
           max: "18",
         }),
       ),
+      el("span", {
+        className: "ft-ability-max",
+        text: `max ${maxVal}`,
+      }),
       el("span", { className: "ft-mod-wrap" }, [
         el("span", { className: "ft-mod-label", text: "mod" }),
         mod,
@@ -289,7 +407,281 @@ export function renderCharacterSheet({
       abilityBlock("CHA", "charisma", "CHA"),
       abilityBlock("Luck", "luck", "LUC"),
     ]),
+    el("p", {
+      className: "ft-hint",
+      text: "Marks fill toward raising an ability’s max (5 marks → +1 max). Level Up to an even level marks 2 abilities (not Luck).",
+    }),
   ]);
+
+  const movesList = el("div", { className: "ft-moves-list" });
+  const movesStatus = el("p", {
+    className: "ft-hint",
+    text: "Loading playbook moves…",
+  });
+
+  async function loadMovesCatalog() {
+    try {
+      const res = await fetch(
+        `/api/playbooks/moves?class=${encodeURIComponent(doc.class || "")}`,
+        { credentials: "same-origin" },
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const taken = new Set(doc.advanced_moves || []);
+      movesList.replaceChildren();
+      const moves = data.moves || [];
+      if (!moves.length) {
+        movesStatus.textContent = "No Advanced Moves for this class.";
+        return;
+      }
+      movesStatus.textContent = taken.size
+        ? `Taken ${taken.size}: choose more when you Level Up to an odd level (3, 5, 7…).`
+        : "Choose one when you Level Up to an odd level (3, 5, 7…).";
+      for (const move of moves) {
+        const owned = taken.has(move.id);
+        movesList.append(
+          el("details", { className: `ft-move ${owned ? "is-taken" : ""}` }, [
+            el("summary", {}, [
+              el("span", {
+                className: "ft-move-name",
+                text: owned ? `✓ ${move.name}` : move.name,
+              }),
+              move.prerequisite
+                ? el("span", {
+                    className: "ft-move-prereq",
+                    text: formatPrereq(move.prerequisite),
+                  })
+                : null,
+            ]),
+            el("p", { className: "ft-move-text", text: move.text }),
+          ]),
+        );
+      }
+    } catch (err) {
+      movesStatus.textContent = `Could not load moves: ${
+        err instanceof Error ? err.message : String(err)
+      }`;
+    }
+  }
+
+  function formatPrereq(pre) {
+    const bits = [];
+    if (pre.minLevel) bits.push(`lv ${pre.minLevel}+`);
+    if (pre.minMod) {
+      for (const [k, v] of Object.entries(pre.minMod)) {
+        bits.push(`${ABILITY_LABELS[k] || k} +${v}`);
+      }
+    }
+    if (pre.alignments?.length) bits.push(pre.alignments.join("/"));
+    return bits.length ? `[${bits.join("; ")}]` : "";
+  }
+
+  const advancedMoves = section("Advanced Moves", "ft-section-moves", [
+    movesStatus,
+    movesList,
+  ]);
+  void loadMovesCatalog();
+
+  const levelUpPanel = el("div", {
+    className: "ft-level-up-panel",
+    hidden: "true",
+  });
+
+  async function openLevelUpPanel() {
+    if (readOnly || levelUpBusy) return;
+    levelUpPanel.hidden = false;
+    levelUpPanel.replaceChildren(
+      el("p", { className: "ft-hint", text: "Checking Level Up…" }),
+    );
+    try {
+      const res = await fetch(`/api/characters/${character.id}/level-up`, {
+        credentials: "same-origin",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.eligible) {
+        levelUpPanel.replaceChildren(
+          el("p", {
+            className: "ft-hint",
+            text: data.error
+              ? `Cannot level up (${data.error}).`
+              : `Need XP greater than ${data.threshold ?? threshold}.`,
+          }),
+          el("button", {
+            type: "button",
+            className: "ghost-btn",
+            text: "Close",
+            onClick: () => {
+              levelUpPanel.hidden = true;
+            },
+          }),
+        );
+        return;
+      }
+      renderLevelUpForm(data);
+    } catch (err) {
+      levelUpPanel.replaceChildren(
+        el("p", {
+          className: "ft-hint",
+          text: `Level Up failed: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        }),
+      );
+    }
+  }
+
+  function renderLevelUpForm(data) {
+    const nextLevel = data.nextLevel;
+    const kind = data.kind;
+    const title = el("h3", {
+      className: "ft-level-up-title",
+      text: `Level Up → ${nextLevel} (${kind})`,
+    });
+    const blurb = el("p", {
+      className: "ft-hint",
+      text:
+        kind === "even"
+          ? "Mark 2 different abilities (not Luck). Max HP increases by hit die + CON (min 1). You also regain 1 burned Luck."
+          : "Choose a new Advanced Move from your playbook. You also regain 1 burned Luck.",
+    });
+
+    const formBody = el("div", { className: "ft-level-up-form" });
+    /** @type {string[]} */
+    let selectedAbilities = [];
+    /** @type {string | null} */
+    let selectedMove = null;
+
+    if (kind === "even") {
+      for (const key of data.markableAbilities || MARKABLE) {
+        const box = el("label", { className: "ft-level-up-option" }, [
+          el("input", {
+            type: "checkbox",
+            value: key,
+            onChange: (ev) => {
+              const checked = ev.target.checked;
+              if (checked) {
+                if (selectedAbilities.length >= 2) {
+                  ev.target.checked = false;
+                  return;
+                }
+                selectedAbilities = [...selectedAbilities, key];
+              } else {
+                selectedAbilities = selectedAbilities.filter((a) => a !== key);
+              }
+            },
+          }),
+          el("span", { text: ABILITY_LABELS[key] || key }),
+        ]);
+        formBody.append(box);
+      }
+    } else {
+      const moves = (data.moves || []).filter((m) => m.eligible);
+      if (!moves.length) {
+        formBody.append(
+          el("p", {
+            className: "ft-hint",
+            text: "No eligible Advanced Moves (check prerequisites / already taken).",
+          }),
+        );
+      }
+      for (const move of moves) {
+        formBody.append(
+          el("label", { className: "ft-level-up-option ft-level-up-move" }, [
+            el("input", {
+              type: "radio",
+              name: "ft-adv-move",
+              value: move.id,
+              onChange: () => {
+                selectedMove = move.id;
+              },
+            }),
+            el("span", {}, [
+              el("strong", { text: move.name }),
+              el("span", {
+                className: "ft-move-text",
+                text: ` — ${move.text.slice(0, 140)}${
+                  move.text.length > 140 ? "…" : ""
+                }`,
+              }),
+            ]),
+          ]),
+        );
+      }
+    }
+
+    const errLine = el("p", { className: "ft-hint ft-level-up-err", text: "" });
+    const confirm = el("button", {
+      type: "button",
+      className: "ft-btn",
+      text: "Confirm Level Up",
+      onClick: async () => {
+        if (levelUpBusy) return;
+        errLine.textContent = "";
+        /** @type {Record<string, unknown>} */
+        let body;
+        if (kind === "even") {
+          if (selectedAbilities.length !== 2) {
+            errLine.textContent = "Pick exactly 2 different abilities.";
+            return;
+          }
+          body = { kind: "even", abilities: selectedAbilities };
+        } else {
+          if (!selectedMove) {
+            errLine.textContent = "Pick an Advanced Move.";
+            return;
+          }
+          body = { kind: "odd", moveId: selectedMove };
+        }
+        levelUpBusy = true;
+        confirm.disabled = true;
+        try {
+          const res = await fetch(`/api/characters/${character.id}/level-up`, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          const payload = await res.json();
+          if (!res.ok) {
+            errLine.textContent = `Failed: ${payload.error || res.status}`;
+            levelUpBusy = false;
+            confirm.disabled = false;
+            return;
+          }
+          const next = payload.character?.document;
+          if (next) {
+            Object.assign(doc, next);
+            ensureLevelingFields(doc);
+            onChange?.(collect());
+            remount(doc);
+          }
+        } catch (err) {
+          errLine.textContent = `Failed: ${
+            err instanceof Error ? err.message : String(err)
+          }`;
+          levelUpBusy = false;
+          confirm.disabled = false;
+        }
+      },
+    });
+
+    const cancel = el("button", {
+      type: "button",
+      className: "ghost-btn",
+      text: "Cancel",
+      onClick: () => {
+        levelUpPanel.hidden = true;
+      },
+    });
+
+    levelUpPanel.replaceChildren(
+      title,
+      blurb,
+      formBody,
+      errLine,
+      el("div", { className: "ft-xp-actions" }, [confirm, cancel]),
+    );
+  }
 
   // 4. Persona
   const persona = section("Persona", "ft-section-persona", [
@@ -482,19 +874,23 @@ export function renderCharacterSheet({
     }),
   ]);
 
-  root.append(identity, vitals, abilities, persona, gear, treasure);
+  root.append(
+    identity,
+    vitals,
+    levelUpPanel,
+    abilities,
+    advancedMoves,
+    persona,
+    gear,
+    treasure,
+  );
   mount.append(root);
   refreshDerived();
 
   return {
     applyDocument(nextDoc) {
       Object.assign(doc, nextDoc);
-      renderCharacterSheet({
-        mount,
-        character: { ...character, document: doc },
-        readOnly,
-        onChange,
-      });
+      remount(doc);
     },
     destroy() {
       window.clearTimeout(saveTimer);

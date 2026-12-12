@@ -1,0 +1,327 @@
+import { abilityMod } from "../characters/document.js";
+import type { CharacterDocument } from "../characters/document.js";
+import {
+  advancedMovesForClass,
+  getAdvancedMove,
+  hitDieForClass,
+  type AbilityScoreKey,
+  type MarkableAbility,
+} from "./advancedMoves.js";
+
+export type { MarkableAbility, AbilityScoreKey };
+
+export const MARKABLE_ABILITIES: MarkableAbility[] = [
+  "strength",
+  "constitution",
+  "dexterity",
+  "intelligence",
+  "wisdom",
+  "charisma",
+];
+
+export const ABILITY_SCORE_KEYS: AbilityScoreKey[] = [
+  ...MARKABLE_ABILITIES,
+  "luck",
+];
+
+/** Circles under each ability before the max rises (playbook / Roll20 sheet). */
+export const ABILITY_MARK_CAPACITY = 5;
+
+/** XP needed to exceed before Level Up is legal: 5 + (5 × current level). */
+export function xpThreshold(level: number): number {
+  const lv = Math.max(1, Math.floor(level));
+  return 5 + 5 * lv;
+}
+
+export function canLevelUp(doc: CharacterDocument): boolean {
+  return doc.xp > xpThreshold(doc.level) && doc.level < 20;
+}
+
+export function levelUpKind(
+  newLevel: number,
+): "even" | "odd" {
+  return newLevel % 2 === 0 ? "even" : "odd";
+}
+
+function scoreKeyMax(key: AbilityScoreKey): keyof CharacterDocument {
+  return `${key}_max` as keyof CharacterDocument;
+}
+
+export function getAbilityMax(
+  doc: CharacterDocument,
+  key: AbilityScoreKey,
+): number {
+  const maxKey = scoreKeyMax(key);
+  const raw = doc[maxKey];
+  const max = typeof raw === "number" ? raw : Number(raw);
+  if (Number.isFinite(max)) return Math.max(3, Math.min(18, Math.floor(max)));
+  return Math.max(3, Math.min(18, Math.floor(doc[key])));
+}
+
+export function getAbilityMarks(
+  doc: CharacterDocument,
+  key: AbilityScoreKey,
+): number {
+  const marks = doc.ability_marks?.[key];
+  return Math.max(0, Math.min(ABILITY_MARK_CAPACITY, Math.floor(Number(marks) || 0)));
+}
+
+/** Mark one circle under an ability; on the 5th mark, raise max by 1 and clear marks. */
+export function markAbility(
+  doc: CharacterDocument,
+  key: AbilityScoreKey,
+): CharacterDocument {
+  const next = structuredClone(doc);
+  ensureAbilityMaxes(next);
+  const marksKey = key;
+  const currentMarks = getAbilityMarks(next, marksKey);
+  const nextMarks = currentMarks + 1;
+  if (!next.ability_marks) next.ability_marks = emptyMarks();
+  if (nextMarks >= ABILITY_MARK_CAPACITY) {
+    const maxKey = scoreKeyMax(key);
+    const oldMax = getAbilityMax(next, key);
+    const newMax = Math.min(18, oldMax + 1);
+    (next as Record<string, unknown>)[maxKey] = newMax;
+    next.ability_marks[marksKey] = 0;
+    // If current sat at the old max, raise current with the max.
+    if (next[key] >= oldMax) {
+      next[key] = newMax;
+    }
+  } else {
+    next.ability_marks[marksKey] = nextMarks;
+  }
+  return recomputeMods(next);
+}
+
+function emptyMarks(): CharacterDocument["ability_marks"] {
+  return {
+    strength: 0,
+    constitution: 0,
+    dexterity: 0,
+    intelligence: 0,
+    wisdom: 0,
+    charisma: 0,
+    luck: 0,
+  };
+}
+
+export function ensureAbilityMaxes(doc: CharacterDocument): void {
+  if (!doc.ability_marks) doc.ability_marks = emptyMarks();
+  for (const key of ABILITY_SCORE_KEYS) {
+    const maxKey = scoreKeyMax(key);
+    const existing = doc[maxKey];
+    if (typeof existing !== "number" || !Number.isFinite(existing)) {
+      (doc as Record<string, unknown>)[maxKey] = Math.max(
+        3,
+        Math.min(18, Math.floor(doc[key])),
+      );
+    }
+    const max = getAbilityMax(doc, key);
+    (doc as Record<string, unknown>)[maxKey] = max;
+    doc[key] = Math.max(3, Math.min(max, Math.floor(doc[key])));
+    doc.ability_marks[key] = getAbilityMarks(doc, key);
+  }
+}
+
+function recomputeMods(doc: CharacterDocument): CharacterDocument {
+  doc.STR = abilityMod(doc.strength);
+  doc.CON = abilityMod(doc.constitution);
+  doc.DEX = abilityMod(doc.dexterity);
+  doc.INT = abilityMod(doc.intelligence);
+  doc.WIS = abilityMod(doc.wisdom);
+  doc.CHA = abilityMod(doc.charisma);
+  doc.LUC = abilityMod(doc.luck);
+  doc.capacity = doc.STR + doc.capacity_mod;
+  return doc;
+}
+
+/** Heal burned Luck toward max (Lucky Dog: 1d6 instead of 1). */
+export function regainBurnedLuck(
+  doc: CharacterDocument,
+  amount: number,
+): { doc: CharacterDocument; healed: number } {
+  const next = structuredClone(doc);
+  ensureAbilityMaxes(next);
+  const max = getAbilityMax(next, "luck");
+  const before = next.luck;
+  next.luck = Math.min(max, next.luck + Math.max(0, Math.floor(amount)));
+  return { doc: recomputeMods(next), healed: next.luck - before };
+}
+
+export function alignmentAllows(
+  alignment: string,
+  allowed: string[] | undefined,
+): boolean {
+  if (!allowed || allowed.length === 0) return true;
+  const a = alignment.toLowerCase();
+  return allowed.some((opt) => a.includes(opt.toLowerCase()));
+}
+
+export function moveEligible(
+  doc: CharacterDocument,
+  moveId: string,
+  atLevel: number,
+): { ok: true } | { ok: false; error: string } {
+  const move = getAdvancedMove(moveId);
+  if (!move) return { ok: false, error: "unknown_move" };
+  const cls = advancedMovesForClass(doc.class);
+  if (!cls.some((m) => m.id === moveId)) {
+    return { ok: false, error: "move_not_in_playbook" };
+  }
+  if ((doc.advanced_moves || []).includes(moveId)) {
+    return { ok: false, error: "move_already_taken" };
+  }
+  const pre = move.prerequisite;
+  if (!pre) return { ok: true };
+  if (pre.minLevel && atLevel < pre.minLevel) {
+    return { ok: false, error: "level_too_low" };
+  }
+  if (pre.minMod) {
+    for (const [abil, need] of Object.entries(pre.minMod) as Array<
+      [AbilityScoreKey, number]
+    >) {
+      if (abilityMod(doc[abil]) < need) {
+        return { ok: false, error: "mod_too_low" };
+      }
+    }
+  }
+  if (!alignmentAllows(doc.alignment, pre.alignments)) {
+    return { ok: false, error: "alignment_mismatch" };
+  }
+  return { ok: true };
+}
+
+export type LevelUpChoices =
+  | {
+      kind: "even";
+      abilities: [MarkableAbility, MarkableAbility];
+    }
+  | {
+      kind: "odd";
+      moveId: string;
+    };
+
+export type LevelUpResult = {
+  document: CharacterDocument;
+  summary: {
+    fromLevel: number;
+    toLevel: number;
+    kind: "even" | "odd";
+    luckHealed: number;
+    hpGained?: number;
+    hitDieRoll?: number;
+    markedAbilities?: MarkableAbility[];
+    moveId?: string;
+  };
+};
+
+export type LevelUpError =
+  | "xp_insufficient"
+  | "max_level"
+  | "bad_choices"
+  | "abilities_must_differ"
+  | "luck_not_allowed"
+  | "unknown_ability"
+  | "unknown_move"
+  | "move_not_in_playbook"
+  | "move_already_taken"
+  | "level_too_low"
+  | "mod_too_low"
+  | "alignment_mismatch";
+
+/**
+ * Apply Level Up when XP > 5+(5×level) and the player has time to reflect.
+ * 1) level +1
+ * 2) regain burned Luck (1, or 1d6 with Lucky Dog)
+ * 3) even: mark 2 different abilities (not Luck); max HP += HD + CON (min 1)
+ * 4) odd: choose a new Advanced Move
+ */
+export function applyLevelUp(
+  doc: CharacterDocument,
+  choices: LevelUpChoices,
+  rng: { rollDie: (sides: number) => number },
+): { ok: true; result: LevelUpResult } | { ok: false; error: LevelUpError } {
+  if (doc.level >= 20) return { ok: false, error: "max_level" };
+  if (!canLevelUp(doc)) return { ok: false, error: "xp_insufficient" };
+
+  const fromLevel = doc.level;
+  const toLevel = fromLevel + 1;
+  const kind = levelUpKind(toLevel);
+  if (choices.kind !== kind) return { ok: false, error: "bad_choices" };
+
+  let next = structuredClone(doc);
+  ensureAbilityMaxes(next);
+  if (!Array.isArray(next.advanced_moves)) next.advanced_moves = [];
+
+  next.level = toLevel;
+
+  const luckyDog = next.advanced_moves.includes("lucky_dog");
+  const luckAmount = luckyDog ? rng.rollDie(6) : 1;
+  const luckResult = regainBurnedLuck(next, luckAmount);
+  next = luckResult.doc;
+  const luckHealed = luckResult.healed;
+
+  const summary: LevelUpResult["summary"] = {
+    fromLevel,
+    toLevel,
+    kind,
+    luckHealed,
+  };
+
+  if (kind === "even") {
+    if (choices.kind !== "even") return { ok: false, error: "bad_choices" };
+    const [a, b] = choices.abilities;
+    if (a === b) return { ok: false, error: "abilities_must_differ" };
+    if (!MARKABLE_ABILITIES.includes(a) || !MARKABLE_ABILITIES.includes(b)) {
+      return { ok: false, error: "unknown_ability" };
+    }
+    next = markAbility(next, a);
+    next = markAbility(next, b);
+    summary.markedAbilities = [a, b];
+
+    const sides = hitDieForClass(next.class);
+    const hitDieRoll = rng.rollDie(sides);
+    const conMod = abilityMod(next.constitution);
+    const hpGained = Math.max(1, hitDieRoll + conMod);
+    next.hp_max = Math.max(0, next.hp_max + hpGained);
+    summary.hitDieRoll = hitDieRoll;
+    summary.hpGained = hpGained;
+  } else {
+    if (choices.kind !== "odd") return { ok: false, error: "bad_choices" };
+    const eligible = moveEligible(next, choices.moveId, toLevel);
+    if (!eligible.ok) {
+      return { ok: false, error: eligible.error as LevelUpError };
+    }
+    next.advanced_moves = [...next.advanced_moves, choices.moveId];
+    summary.moveId = choices.moveId;
+  }
+
+  next = recomputeMods(next);
+  return { ok: true, result: { document: next, summary } };
+}
+
+export function availableAdvancedMoves(
+  doc: CharacterDocument,
+  atLevel = doc.level,
+): Array<
+  ReturnType<typeof advancedMovesForClass>[number] & {
+    eligible: boolean;
+    reason?: string;
+  }
+> {
+  const taken = new Set(doc.advanced_moves || []);
+  return advancedMovesForClass(doc.class).map((m) => {
+    if (taken.has(m.id)) {
+      return { ...m, eligible: false, reason: "already_taken" };
+    }
+    const check = moveEligible(
+      { ...doc, advanced_moves: doc.advanced_moves || [] },
+      m.id,
+      atLevel,
+    );
+    if (!check.ok) {
+      return { ...m, eligible: false, reason: check.error };
+    }
+    return { ...m, eligible: true };
+  });
+}
