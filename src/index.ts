@@ -8,16 +8,14 @@ const db = openDatabase(env);
 const app = createApp(env, db);
 const server = createServer(app);
 
-attachPlaceholderWebSocket(server);
+attachPlaceholderWebSocket(server, env, db);
 
 server.listen(env.port, env.host, () => {
   console.log(
     `Freebooters table listening on http://${env.host}:${env.port}`,
   );
   console.log(`SQLite: ${env.databasePath}`);
-  console.log(
-    "SITE_PIN is configured (auth/session not enforced yet — see README).",
-  );
+  console.log("PIN session auth enabled (hashed SITE_PIN; HttpOnly cookie).");
 });
 
 function shutdown(signal: string) {

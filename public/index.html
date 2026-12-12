@@ -11,9 +11,29 @@
       <p class="eyebrow">Freebooters on the Frontier</p>
       <h1>Freebooters Table</h1>
       <p class="lede">
-        Local scaffold is up. PIN sessions, the shared table, dice, and sheets
-        land in later slices.
+        Enter the shared 6-digit site PIN to unlock the table. Game UI, dice, and
+        sheets arrive in later slices.
       </p>
+
+      <form id="pin-form" class="pin-form" autocomplete="one-time-code">
+        <label for="pin">Site PIN</label>
+        <div class="pin-row">
+          <input
+            id="pin"
+            name="pin"
+            type="password"
+            inputmode="numeric"
+            pattern="\d{6}"
+            maxlength="6"
+            minlength="6"
+            required
+            placeholder="••••••"
+          />
+          <button type="submit">Unlock</button>
+        </div>
+      </form>
+
+      <p id="auth" class="status" aria-live="polite">Checking session…</p>
       <p id="status" class="status" aria-live="polite">Checking health…</p>
     </main>
     <script src="/app.js" defer></script>

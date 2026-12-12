@@ -1,6 +1,5 @@
 :root {
   --ink: #0f1a17;
-  --fog: #d7e4dc;
   --moss: #1f3d32;
   --leaf: #3f7a5c;
   --muted: #4a5c54;
@@ -58,6 +57,48 @@ h1 {
   font-size: 1.05rem;
   line-height: 1.5;
   max-width: 32rem;
+}
+
+.pin-form {
+  margin: 0 0 1.25rem;
+  max-width: 22rem;
+}
+
+.pin-form label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--moss);
+}
+
+.pin-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pin-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  background: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  letter-spacing: 0.2em;
+}
+
+.pin-form button {
+  padding: 0.65rem 1rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: var(--moss);
+  color: #f4faf6;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pin-form button:hover {
+  background: #163028;
 }
 
 .status {
