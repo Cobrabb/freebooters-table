@@ -1,13 +1,17 @@
 /**
  * RetroTool-style suggestion cards: short notes + +1 on others.
+ * Compose and edits require an explicit Save — no click-outside dismiss.
  */
 
 /**
  * @param {{
  *   mount: HTMLElement;
  *   items: any[];
+ *   isJudge?: boolean;
  *   onCreate: (body: string) => void | Promise<void>;
  *   onUpvote: (id: string) => void | Promise<void>;
+ *   onEdit?: (id: string, body: string) => void | Promise<void>;
+ *   onRemove?: (id: string) => void | Promise<void>;
  * }} opts
  */
 export function renderFeedbackBoard({
@@ -16,6 +20,7 @@ export function renderFeedbackBoard({
   isJudge = false,
   onCreate,
   onUpvote,
+  onEdit,
   onRemove,
 }) {
   const root = document.createElement("div");
@@ -32,7 +37,7 @@ export function renderFeedbackBoard({
     <label class="visually-hidden" for="feedback-body">New suggestion</label>
     <textarea id="feedback-body" name="body" maxlength="280" rows="2"
       placeholder="Add a short suggestion…" required></textarea>
-    <button type="submit" class="ghost-btn feedback-submit">Post</button>
+    <button type="submit" class="ghost-btn feedback-submit">Save</button>
   `;
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -47,6 +52,14 @@ export function renderFeedbackBoard({
   list.className = "feedback-grid";
   list.setAttribute("role", "list");
 
+  /** @type {string | null} */
+  let editingId = null;
+
+  function stopEditing() {
+    editingId = null;
+    remountCards();
+  }
+
   function cardEl(item) {
     const card = document.createElement("article");
     card.className = "feedback-card";
@@ -54,10 +67,7 @@ export function renderFeedbackBoard({
     card.dataset.id = item.id;
     if (item.ownedByMe) card.classList.add("mine");
     if (item.votedByMe) card.classList.add("voted");
-
-    const body = document.createElement("p");
-    body.className = "feedback-card-body";
-    body.textContent = item.body;
+    if (editingId === item.id) card.classList.add("editing");
 
     const meta = document.createElement("div");
     meta.className = "feedback-card-meta";
@@ -65,6 +75,43 @@ export function renderFeedbackBoard({
     const author = document.createElement("span");
     author.className = "feedback-author";
     author.textContent = item.authorName || "Player";
+
+    if (editingId === item.id && item.ownedByMe) {
+      const editor = document.createElement("form");
+      editor.className = "feedback-edit";
+      editor.innerHTML = `
+        <label class="visually-hidden" for="feedback-edit-${item.id}">Edit suggestion</label>
+        <textarea id="feedback-edit-${item.id}" name="body" maxlength="280" rows="3" required></textarea>
+        <div class="feedback-edit-actions">
+          <button type="submit" class="ghost-btn feedback-save">Save</button>
+          <button type="button" class="ghost-btn feedback-cancel">Cancel</button>
+        </div>
+      `;
+      const area = editor.querySelector("textarea");
+      area.value = item.body || "";
+      editor.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const next = (area?.value || "").trim();
+        if (!next) return;
+        editingId = null;
+        void onEdit?.(item.id, next);
+      });
+      editor
+        .querySelector(".feedback-cancel")
+        ?.addEventListener("click", () => stopEditing());
+      // No document click-outside listener — only Save / Cancel leave edit mode.
+      meta.append(author);
+      card.append(editor, meta);
+      queueMicrotask(() => area?.focus());
+      return card;
+    }
+
+    const body = document.createElement("p");
+    body.className = "feedback-card-body";
+    body.textContent = item.body;
+
+    const actions = document.createElement("div");
+    actions.className = "feedback-card-actions";
 
     const vote = document.createElement("button");
     vote.type = "button";
@@ -83,38 +130,60 @@ export function renderFeedbackBoard({
     if (!item.ownedByMe) {
       vote.addEventListener("click", () => onUpvote?.(item.id));
     }
+    actions.append(vote);
 
-    meta.append(author, vote);
+    if (item.ownedByMe) {
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "ghost-btn feedback-edit-btn";
+      edit.textContent = "Edit";
+      edit.title = "Edit your suggestion";
+      edit.addEventListener("click", () => {
+        editingId = item.id;
+        remountCards();
+      });
+      actions.append(edit);
+    }
+
     if (isJudge) {
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "ghost-btn danger-btn feedback-remove";
-      remove.textContent = "Remove";
-      remove.title = "Judge: remove this suggestion";
+      remove.textContent = "Delete";
+      remove.title = "Judge: delete this suggestion";
       remove.addEventListener("click", () => onRemove?.(item.id));
-      meta.append(remove);
+      actions.append(remove);
     }
+
+    meta.append(author, actions);
     card.append(body, meta);
     return card;
   }
 
-  const sorted = [...(items ?? [])].sort((a, b) => {
-    const av = a.plusCount ?? a.votes ?? 0;
-    const bv = b.plusCount ?? b.votes ?? 0;
-    const voteDiff = bv - av;
-    if (voteDiff !== 0) return voteDiff;
-    return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
-  });
+  function sortedItems() {
+    return [...(items ?? [])].sort((a, b) => {
+      const av = a.plusCount ?? a.votes ?? 0;
+      const bv = b.plusCount ?? b.votes ?? 0;
+      const voteDiff = bv - av;
+      if (voteDiff !== 0) return voteDiff;
+      return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+    });
+  }
 
-  if (sorted.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "feedback-empty";
-    empty.textContent = "No suggestions yet — post the first note.";
-    list.append(empty);
-  } else {
+  function remountCards() {
+    list.replaceChildren();
+    const sorted = sortedItems();
+    if (sorted.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "feedback-empty";
+      empty.textContent = "No suggestions yet — save the first note.";
+      list.append(empty);
+      return;
+    }
     list.append(...sorted.map(cardEl));
   }
 
+  remountCards();
   root.append(header, form, list);
   mount.replaceChildren(root);
 

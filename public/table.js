@@ -32,6 +32,7 @@ export function createTableShell({
   getIsJudge,
   onOpenSuggestions,
   onCreateSuggestion,
+  onEditSuggestion,
   onUpvoteSuggestion,
 }) {
   const presenceList = root.querySelector("#presence-list");
@@ -406,6 +407,7 @@ export function createTableShell({
         items: suggestionItems,
         isJudge,
         onCreate: (body) => onCreateSuggestion?.(body),
+        onEdit: (id, body) => onEditSuggestion?.(id, body),
         onUpvote: (id) => onUpvoteSuggestion?.(id),
         onRemove: (id) => onRemoveSuggestion?.(id),
       });

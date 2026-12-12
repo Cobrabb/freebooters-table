@@ -189,21 +189,46 @@ async function clearSuggestions() {
 }
 
 async function removeSuggestion(id) {
-  if (!window.confirm("Remove this suggestion?")) return;
+  if (!window.confirm("Delete this suggestion?")) return;
   const res = await fetch(`/api/suggestions/${id}`, {
     method: "DELETE",
     credentials: "same-origin",
   });
   if (res.status === 403) {
-    setWsStatus("Remove rejected — judge PIN required", "err");
+    setWsStatus("Delete rejected — judge PIN required", "err");
     return;
   }
   if (!res.ok) {
-    setWsStatus(`Remove failed (${res.status})`, "err");
+    setWsStatus(`Delete failed (${res.status})`, "err");
     return;
   }
   table.applySuggestionEvent?.({ type: "suggestion.deleted", suggestionId: id });
-  setWsStatus("Suggestion removed", "ok");
+  setWsStatus("Suggestion deleted", "ok");
+}
+
+async function editSuggestion(id, body) {
+  const res = await fetch(`/api/suggestions/${id}`, {
+    method: "PATCH",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ body }),
+  });
+  if (res.status === 403) {
+    setWsStatus("Edit rejected — not your suggestion", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Edit failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json();
+  if (data.suggestion) {
+    table.applySuggestionEvent({
+      type: "suggestion.updated",
+      suggestion: data.suggestion,
+    });
+  }
+  setWsStatus("Suggestion saved", "ok");
 }
 
 async function patchCharacter(id, document) {
@@ -307,6 +332,7 @@ const table = createTableShell({
     });
   },
   onCreateSuggestion: createSuggestion,
+  onEditSuggestion: editSuggestion,
   onUpvoteSuggestion: upvoteSuggestion,
 });
 

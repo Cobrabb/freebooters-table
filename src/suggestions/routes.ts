@@ -16,6 +16,7 @@ import {
   deleteSuggestion,
   listSuggestions,
   listVotedSuggestionIds,
+  updateSuggestion,
   upvoteSuggestion,
   type SuggestionRow,
 } from "./store.js";
@@ -45,8 +46,8 @@ function publicSuggestion(
 }
 
 /**
- * Player create/+1 + list, plus judge remove / mass-clear on the same paths:
- * DELETE /api/suggestions/:id and DELETE /api/suggestions.
+ * Player create/+1/edit + list, plus judge remove / mass-clear on the same paths:
+ * PATCH /api/suggestions/:id (owner), DELETE /api/suggestions/:id and DELETE /api/suggestions.
  */
 export function createSuggestionsRouter(
   env: AppEnv,
@@ -107,6 +108,41 @@ export function createSuggestionsRouter(
       cleared,
     });
     res.json({ ok: true, cleared });
+  });
+
+  /** Owner: edit own suggestion body. */
+  router.patch("/:id", requireSession(env, db), (req: AuthedRequest, res) => {
+    const playerId = resolvePlayerId(req, res, env);
+    const id = String(req.params.id);
+    const body = cleanSuggestionBody(
+      (req.body as { body?: unknown; text?: unknown })?.body ??
+        (req.body as { text?: unknown })?.text,
+    );
+    if (!body) {
+      res.status(400).json({ ok: false, error: "invalid_body" });
+      return;
+    }
+    const result = updateSuggestion(db, id, playerId, body);
+    if (!result.ok) {
+      const status = result.error === "not_found" ? 404 : 403;
+      res.status(status).json({ ok: false, error: result.error });
+      return;
+    }
+    const votedIds = listVotedSuggestionIds(db, playerId);
+    const payload = publicSuggestion(result.suggestion, playerId, votedIds);
+    events.broadcastSuggestion?.({
+      type: "suggestion.updated",
+      suggestion: {
+        id: result.suggestion.id,
+        authorId: result.suggestion.authorId,
+        authorName: result.suggestion.authorName,
+        body: result.suggestion.body,
+        plusCount: result.suggestion.plusCount,
+        createdAt: result.suggestion.createdAt,
+        updatedAt: result.suggestion.updatedAt,
+      },
+    });
+    res.json({ ok: true, suggestion: payload });
   });
 
   router.post(

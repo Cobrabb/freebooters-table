@@ -1491,6 +1491,49 @@ body {
   align-self: stretch;
 }
 
+.feedback-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  flex: 1;
+}
+
+.feedback-edit textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 4rem;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  background: rgba(255, 255, 255, 0.85);
+  font: inherit;
+  color: var(--ink);
+}
+
+.feedback-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.feedback-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
+}
+
+.feedback-edit-btn,
+.feedback-remove {
+  font-size: 0.75rem;
+  padding: 0.2rem 0.45rem;
+}
+
+.feedback-card.editing {
+  outline: 1px solid rgba(31, 61, 50, 0.45);
+}
+
 .feedback-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
