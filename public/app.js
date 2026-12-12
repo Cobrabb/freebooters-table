@@ -15,6 +15,8 @@ const NAME_KEY = "ft_display_name";
 
 /** @type {ReturnType<typeof connectTableSocket> | null} */
 let socketClient = null;
+/** @type {boolean} */
+let isJudge = false;
 
 function getDisplayName() {
   const fromInput =
@@ -38,6 +40,10 @@ async function refreshCharacters() {
   const res = await fetch("/api/characters", { credentials: "same-origin" });
   if (!res.ok) throw new Error(`characters HTTP ${res.status}`);
   const data = await res.json();
+  if (typeof data.isJudge === "boolean") {
+    isJudge = data.isJudge;
+    table.setJudgeMode(isJudge);
+  }
   table.setCharacters(data.characters ?? []);
   return data;
 }
@@ -101,6 +107,32 @@ async function archiveCharacter(id, archived) {
   await refreshCharacters();
 }
 
+async function deleteCharacter(id, name) {
+  const label = name || "this character";
+  if (
+    !window.confirm(
+      `Permanently delete “${label}”? This cannot be undone.`,
+    )
+  ) {
+    return;
+  }
+  const res = await fetch(`/api/characters/${id}`, {
+    method: "DELETE",
+    credentials: "same-origin",
+  });
+  if (res.status === 403) {
+    setWsStatus("Delete rejected — judge PIN required", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Delete failed (${res.status})`, "err");
+    return;
+  }
+  table.removeCharacter(id);
+  await refreshCharacters();
+  setWsStatus(`Deleted ${label}`, "ok");
+}
+
 async function patchCharacter(id, document) {
   const res = await fetch(`/api/characters/${id}`, {
     method: "PATCH",
@@ -121,6 +153,60 @@ async function patchCharacter(id, document) {
   await refreshCharacters();
 }
 
+async function downloadBackup() {
+  try {
+    const res = await fetch("/api/judge/backup", { credentials: "same-origin" });
+    if (res.status === 403) {
+      setWsStatus("Backup rejected — judge PIN required", "err");
+      return;
+    }
+    if (!res.ok) {
+      setWsStatus(`Backup failed (${res.status})`, "err");
+      return;
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename="([^"]+)"/);
+    const filename = match?.[1] || "freebooters-backup.db";
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    setWsStatus("SQLite backup downloaded", "ok");
+  } catch (err) {
+    setWsStatus(
+      `Backup failed: ${err instanceof Error ? err.message : String(err)}`,
+      "err",
+    );
+  }
+}
+
+async function clearSuggestions() {
+  if (
+    !window.confirm(
+      "Clear all suggestions for the table? This cannot be undone.",
+    )
+  ) {
+    return;
+  }
+  const res = await fetch("/api/suggestions", {
+    method: "DELETE",
+    credentials: "same-origin",
+  });
+  if (res.status === 403) {
+    setWsStatus("Clear rejected — judge PIN required", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Clear failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json().catch(() => ({}));
+  setWsStatus(`Cleared ${data.cleared ?? 0} suggestion(s)`, "ok");
+}
+
 const table = createTableShell({
   root: tableApp,
   getDisplayName,
@@ -132,6 +218,10 @@ const table = createTableShell({
   onPeepCharacter: peepCharacter,
   onPatchCharacter: patchCharacter,
   onArchiveCharacter: archiveCharacter,
+  onDeleteCharacter: deleteCharacter,
+  onDownloadBackup: downloadBackup,
+  onClearSuggestions: clearSuggestions,
+  getIsJudge: () => isJudge,
 });
 
 const chargen = createChargenWizard({
@@ -184,6 +274,19 @@ function startRealtime() {
       if (msg.type === "character.updated" && msg.character) {
         table.applyCharacterUpdate(msg.character);
         refreshCharacters().catch(() => {});
+        return;
+      }
+      if (msg.type === "character.deleted" && msg.characterId) {
+        table.removeCharacter(msg.characterId);
+        refreshCharacters().catch(() => {});
+        return;
+      }
+      if (
+        msg.type === "suggestion.deleted" ||
+        msg.type === "suggestion.cleared"
+      ) {
+        // Feedback UI (Slice B) will refresh; judge tools stay ready.
+        return;
       }
     },
     onWelcome() {},
@@ -215,6 +318,9 @@ async function checkSession() {
   const res = await fetch("/api/ping", { credentials: "same-origin" });
   if (res.status === 401) return false;
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json().catch(() => ({}));
+  isJudge = !!data.isJudge;
+  table.setJudgeMode(isJudge);
   return true;
 }
 
@@ -254,7 +360,12 @@ pinForm?.addEventListener("submit", async (event) => {
       return;
     }
     if (pinInput instanceof HTMLInputElement) pinInput.value = "";
+    isJudge = !!data.isJudge;
+    table.setJudgeMode(isJudge);
     await showTable();
+    if (isJudge) {
+      setWsStatus("Judge session unlocked", "ok");
+    }
   } catch (err) {
     showGate(
       `PIN request failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -274,6 +385,8 @@ logoutBtn?.addEventListener("click", async () => {
   } catch {
     // Still return to the gate if the network blips.
   }
+  isJudge = false;
+  table.setJudgeMode(false);
   showGate("Signed out. Enter the PIN to return.", "ok");
 });
 

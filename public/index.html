@@ -13,11 +13,11 @@
         <p class="eyebrow">Freebooters on the Frontier</p>
         <h1>Freebooters Table</h1>
         <p class="lede">
-          Enter the shared 6-digit site PIN to reach the game table.
+          Enter the 6-digit player PIN or judge PIN to reach the game table.
         </p>
 
         <form id="pin-form" class="pin-form" autocomplete="one-time-code">
-          <label for="pin">Site PIN</label>
+          <label for="pin">Table PIN</label>
           <div class="pin-row">
             <input
               id="pin"
@@ -72,12 +72,22 @@
           <h2 class="feed-heading">Characters</h2>
           <p class="panel-note">
             Sheets nest under each player. Peep opens on <em>your</em> table
-            only; owners can edit or archive.
+            only; owners can edit or archive. Judges can edit, archive, or
+            permanently delete any sheet.
           </p>
           <button type="button" id="create-character" class="ghost-btn">
             Create character (chargen)
           </button>
           <ul id="character-list" class="character-list"></ul>
+
+          <div id="judge-panel" class="judge-panel" hidden>
+            <h2 class="feed-heading">Judge tools</h2>
+            <p class="panel-note">
+              Backup the SQLite DB, or mass-clear suggestions. Remove a single
+              suggestion from the feedback tab once Slice B lands
+              (<code>DELETE /api/suggestions/:id</code>).
+            </p>
+          </div>
         </aside>
 
         <div class="table-main">

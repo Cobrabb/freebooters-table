@@ -11,15 +11,15 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 **Done:** `scaffold-local`, `pin-session`, `table-shell`, `realtime-presence-dice`, `sheet-adapt`
 
 - Node/TS app with SQLite under `./data/app.db` (gitignored)
-- 6-digit PIN auth: scrypt-hashed PIN, rate limits, HttpOnly session cookie
+- 6-digit PIN auth: scrypt-hashed **player** + **judge** PINs, rate limits, HttpOnly session cookie
 - REST under `/api/*` and WebSocket `/ws` require a valid session
 - Post-auth game table shell (blank surface, tabs, presence chrome)
 - Live WebSocket presence + server-authoritative polyhedral dice + roll feed
 - **Custom dice expressions** (e.g. `3d7 + -1`): any face size 2–1000, numeric modifiers; polyhedral shapes for standard dice, square for weird faces
 - **Character sheets** adapted from the Roll20 Freebooters template: SQLite JSON, owner edit / others read-only, treasure/gear/stash persist, peep opens on *your* table only
+- Guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls)
+- **Judge powers:** edit/archive/delete any sheet, download SQLite backup, remove / mass-clear suggestions
 - One-command local run via `npm` or Docker Compose
-
-**Also:** guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls) on the chargen PR / morning mondo branch.
 
 Not yet: local multi-browser acceptance gate, PaaS deploy.
 
@@ -33,7 +33,7 @@ npm install
 npm run dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Enter PIN `123456` (default) to reach the table. Health (public): [http://127.0.0.1:3000/health](http://127.0.0.1:3000/health).
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Enter player PIN `123456` (default) or judge PIN `787878` to reach the table. Health (public): [http://127.0.0.1:3000/health](http://127.0.0.1:3000/health).
 
 ### View the table + characters (two browsers)
 
@@ -59,7 +59,13 @@ Unlock with PIN, then retry with the session cookie:
 curl -s -c /tmp/ft-cookies -H 'Content-Type: application/json' \
   -d '{"pin":"123456"}' http://127.0.0.1:3000/auth/pin
 curl -s -b /tmp/ft-cookies http://127.0.0.1:3000/api/ping
-# → {"ok":true,"pong":true,"sessionId":"…"}
+# → {"ok":true,"pong":true,"sessionId":"…","role":"player","isJudge":false}
+
+# Judge session (powers: any-sheet edit/archive/delete, backup, suggestion moderation)
+curl -s -c /tmp/ft-judge -H 'Content-Type: application/json' \
+  -d '{"pin":"787878"}' http://127.0.0.1:3000/auth/pin
+curl -s -b /tmp/ft-judge http://127.0.0.1:3000/api/ping
+# → {"ok":true,…,"role":"judge","isJudge":true}
 ```
 
 WebSocket `/ws` rejects upgrades without that cookie (401) and accepts with it.
@@ -77,15 +83,27 @@ App binds to `127.0.0.1:3000` on the host. SQLite persists in `./data`.
 
 | Piece | Behavior |
 |---|---|
-| `SITE_PIN` | 6 digits; hashed with **scrypt** at boot (plaintext discarded) |
-| `SITE_PIN_HASH` | Optional precomputed `scrypt$…` hash instead of plaintext PIN |
-| `POST /auth/pin` | Validates PIN; sets **HttpOnly** `ft_session` cookie (`Secure` in production) |
+| `SITE_PIN` | Player PIN (6 digits); hashed with **scrypt** at boot (plaintext discarded) |
+| `SITE_PIN_HASH` | Optional precomputed `scrypt$…` hash instead of plaintext player PIN |
+| `JUDGE_PIN` | Judge PIN (default `787878`); same scrypt treatment |
+| `JUDGE_PIN_HASH` | Optional precomputed judge hash |
+| `POST /auth/pin` | Validates player or judge PIN; sets **HttpOnly** `ft_session` cookie with `role` (`player` \| `judge`) |
 | Rate limit | Failed PIN attempts per IP → 429 + `Retry-After` after threshold |
-| `GET /auth/me`, `/api/*` | Require session |
+| `GET /auth/me`, `/api/*` | Require session; responses include `isJudge` / `role` |
+| Judge powers | Edit/archive/delete any character; `GET /api/judge/backup`; `DELETE /api/suggestions` (+ `/:id`) |
 | `GET /ws` | WebSocket upgrade requires session cookie |
 | `GET /health`, static `/` | Public |
 
-Never log the PIN. Clubhouse lock + rate limits — not bank-grade auth.
+Never log PIN values. Clubhouse lock + rate limits — not bank-grade auth.
+
+### Feedback / suggestions tables (for Slice B alignment)
+
+Schema shipped here so judge moderation works even before the feedback UI:
+
+- `suggestions` — `id`, `author_id`, `author_name`, `body`, `plus_count`, `created_at`, `updated_at`
+- `suggestion_votes` — `(suggestion_id, voter_id)` PK, `created_at`
+
+Routes: `GET /api/suggestions`, judge `DELETE /api/suggestions/:id`, judge `DELETE /api/suggestions` (mass-clear).
 
 ## Environment
 
@@ -95,7 +113,8 @@ Never log the PIN. Clubhouse lock + rate limits — not bank-grade auth.
 | `HOST` | `127.0.0.1` | Bind address (`0.0.0.0` inside Docker) |
 | `DATA_DIR` | `./data` | Data directory |
 | `DATABASE_PATH` | `./data/app.db` | SQLite file |
-| `SITE_PIN` | `123456` | 6 digits (or set `SITE_PIN_HASH`) |
+| `SITE_PIN` | `123456` | Player PIN, 6 digits (or set `SITE_PIN_HASH`) |
+| `JUDGE_PIN` | `787878` | Judge PIN, 6 digits (or set `JUDGE_PIN_HASH`) |
 | `SESSION_SECRET` | (dev placeholder) | Signs session cookies |
 | `SESSION_TTL_SEC` | `604800` | Cookie / DB session lifetime |
 | `PIN_MAX_FAILURES` | `5` | Failures before lockout |
@@ -108,9 +127,11 @@ See `.env.example`. Do not commit `.env` or `*.db`.
 
 ```
 src/
-  auth/              # PIN hash, rate limit, sessions, routes, middleware
+  auth/              # Player + judge PIN hash, rate limit, sessions, routes, middleware
+  judge/             # Judge SQLite backup download
+  suggestions/       # Feedback stubs + judge moderation
   config/env.ts
-  db/client.ts       # SQLite + sessions table
+  db/client.ts       # SQLite + sessions / suggestions schema
   ws/placeholder.ts  # gated /ws
   app.ts
   index.ts
@@ -133,5 +154,5 @@ data/                # SQLite (gitignored contents)
 
 ## Next slices
 
-1. **chargen-flow**  
+1. **feedback-cards** (create/+1 UI on top of `suggestions` schema)  
 2. **local-acceptance** then **paas-deploy**

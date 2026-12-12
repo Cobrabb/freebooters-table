@@ -41,6 +41,7 @@ export function renderCharacterSheet({
   mount,
   character,
   readOnly,
+  judgeMode = false,
   onChange,
 }) {
   mount.replaceChildren();
@@ -54,7 +55,9 @@ export function renderCharacterSheet({
     className: "ft-sheet-banner",
     text: readOnly
       ? "Viewing read-only (not your character). Edits are disabled."
-      : "You own this sheet — changes save automatically.",
+      : judgeMode
+        ? "Judge mode — you can edit any sheet. Changes save automatically."
+        : "You own this sheet — changes save automatically.",
   });
 
   function scheduleSave() {
