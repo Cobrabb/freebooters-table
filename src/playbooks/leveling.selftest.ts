@@ -196,4 +196,69 @@ assert.equal(judged.result.summary.xpSpent, 10);
 assert.equal(judged.result.document.xp, 0); // 3 − 10 clamped
 assert.equal(canLevelUp(mergeDocument(emptyDocument("StillPoor"), { xp: 3 })), false);
 
+// Favor Weapon retake stacks a new choice (not gear / not advanced_moves)
+let fighter = mergeDocument(emptyDocument("Blade"), {
+  class: "Fighter",
+  level: 2,
+  xp: 20,
+  favored_weapons: ["sword"],
+});
+const favorAgain = applyLevelUp(
+  fighter,
+  { kind: "odd", moveId: "favor_weapon", choice: "spear" },
+  { rollDie: () => 1 },
+);
+assert.equal(favorAgain.ok, true);
+if (!favorAgain.ok) throw new Error("favor retake failed");
+assert.deepEqual(favorAgain.result.document.favored_weapons, ["sword", "spear"]);
+assert.equal(favorAgain.result.summary.choice, "spear");
+assert.ok(
+  !(favorAgain.result.document.advanced_moves || []).includes("favor_weapon"),
+);
+
+// Missing / illegal choice rejected
+fighter = mergeDocument(emptyDocument("NoPick"), {
+  class: "Fighter",
+  level: 2,
+  xp: 20,
+  favored_weapons: ["sword"],
+});
+assert.equal(
+  applyLevelUp(
+    fighter,
+    { kind: "odd", moveId: "favor_weapon" },
+    { rollDie: () => 1 },
+  ).ok,
+  false,
+);
+assert.equal(
+  applyLevelUp(
+    fighter,
+    { kind: "odd", moveId: "favor_weapon", choice: "sword" },
+    { rollDie: () => 1 },
+  ).ok,
+  false,
+);
+
+// Tricks of the Trade stacks expertise
+let thief = mergeDocument(emptyDocument("Sneak"), {
+  class: "Thief",
+  level: 2,
+  xp: 20,
+  expertise: ["Stealth"],
+});
+const tricksAgain = applyLevelUp(
+  thief,
+  { kind: "odd", moveId: "tricks_of_the_trade", choice: "Locks" },
+  { rollDie: () => 1 },
+);
+assert.equal(tricksAgain.ok, true);
+if (!tricksAgain.ok) throw new Error("tricks retake failed");
+assert.deepEqual(tricksAgain.result.document.expertise, ["Stealth", "Locks"]);
+assert.ok(
+  !(tricksAgain.result.document.advanced_moves || []).includes(
+    "tricks_of_the_trade",
+  ),
+);
+
 console.log("leveling.selftest: ok");

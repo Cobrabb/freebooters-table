@@ -6,6 +6,53 @@
 import type { PlaybookClass } from "./advancedMoves.js";
 import { normalizePlaybookClass } from "./advancedMoves.js";
 import { chargenTables } from "../chargen/tables.js";
+import {
+  MAX_EXPERTISE,
+  MAX_FAVORED_WEAPONS,
+} from "../characters/document.js";
+
+/** Starting moves that can be taken again on odd level-ups with a fresh choice. */
+export const CHOICE_BACKED_MOVE_IDS = [
+  "favor_weapon",
+  "tricks_of_the_trade",
+] as const;
+
+export type ChoiceBackedMoveId = (typeof CHOICE_BACKED_MOVE_IDS)[number];
+
+export function isChoiceBackedMoveId(id: string): id is ChoiceBackedMoveId {
+  return (CHOICE_BACKED_MOVE_IDS as readonly string[]).includes(id);
+}
+
+export function getStartingMove(id: string): StartingMove | undefined {
+  return ALL_STARTING_MOVES.find((m) => m.id === id);
+}
+
+/** Catalog options still available for a choice-backed retake. */
+export function choiceOptionsForMove(
+  moveId: ChoiceBackedMoveId,
+  taken: string[],
+): string[] {
+  const have = new Set(taken.map((t) => t.toLowerCase()));
+  if (moveId === "favor_weapon") {
+    return chargenTables.fighterWeapons.filter((w) => !have.has(w.toLowerCase()));
+  }
+  return chargenTables.thiefExpertise.filter((e) => !have.has(e.toLowerCase()));
+}
+
+export function canRetakeChoiceBackedMove(
+  moveId: ChoiceBackedMoveId,
+  className: string,
+  taken: string[],
+): boolean {
+  const move = getStartingMove(moveId);
+  if (!move) return false;
+  const cls = normalizePlaybookClass(className);
+  if (!cls || move.class !== cls) return false;
+  const max =
+    moveId === "favor_weapon" ? MAX_FAVORED_WEAPONS : MAX_EXPERTISE;
+  if (taken.length >= max) return false;
+  return choiceOptionsForMove(moveId, taken).length > 0;
+}
 
 export type StartingMove = {
   id: string;
