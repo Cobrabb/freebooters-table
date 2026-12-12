@@ -47,18 +47,25 @@ const sessionSecret = requireEnv(
 );
 
 /**
- * Prefer SITE_PIN_HASH (scrypt$…) in longer-lived envs.
- * Otherwise hash SITE_PIN once at boot and keep only the hash in memory.
+ * Prefer SITE_PIN_HASH / JUDGE_PIN_HASH (scrypt$…) in longer-lived envs.
+ * Otherwise hash the plaintext once at boot and keep only the hash in memory.
+ * Never log PIN values.
  */
-function resolvePinHash(): string {
-  const preexisting = process.env.SITE_PIN_HASH?.trim();
+function resolvePinHash(
+  hashEnvName: string,
+  pinEnvName: string,
+  defaultPin: string,
+): string {
+  const preexisting = process.env[hashEnvName]?.trim();
   if (preexisting) {
     if (!preexisting.startsWith("scrypt$")) {
-      throw new Error("SITE_PIN_HASH must use the scrypt$… format from hashPin()");
+      throw new Error(
+        `${hashEnvName} must use the scrypt$… format from hashPin()`,
+      );
     }
     return preexisting;
   }
-  const pin = parseSitePin(requireEnv("SITE_PIN", "123456"));
+  const pin = parseSitePin(requireEnv(pinEnvName, defaultPin));
   return hashPin(pin);
 }
 
@@ -67,8 +74,10 @@ export const env = {
   host: requireEnv("HOST", "127.0.0.1"),
   dataDir,
   databasePath,
-  /** scrypt hash only — plaintext PIN is not retained after boot. */
-  sitePinHash: resolvePinHash(),
+  /** scrypt hash only — plaintext player PIN is not retained after boot. */
+  sitePinHash: resolvePinHash("SITE_PIN_HASH", "SITE_PIN", "123456"),
+  /** scrypt hash only — plaintext judge PIN is not retained after boot. */
+  judgePinHash: resolvePinHash("JUDGE_PIN_HASH", "JUDGE_PIN", "787878"),
   sessionSecret,
   sessionTtlSec: parsePositiveInt(
     "SESSION_TTL_SEC",

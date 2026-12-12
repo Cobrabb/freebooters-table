@@ -4,7 +4,11 @@ import { fileURLToPath } from "node:url";
 import type { AppDatabase } from "./db/client.js";
 import type { AppEnv } from "./config/env.js";
 import { createAuthRouter } from "./auth/routes.js";
-import { requireSession, type AuthedRequest } from "./auth/middleware.js";
+import {
+  isJudgeSession,
+  requireSession,
+  type AuthedRequest,
+} from "./auth/middleware.js";
 import { PinRateLimiter } from "./auth/rateLimit.js";
 import {
   createCharacterRouter,
@@ -14,6 +18,7 @@ import {
   createChargenRouter,
   type ChargenEventSink,
 } from "./chargen/routes.js";
+import { createJudgeRouter } from "./judge/routes.js";
 import {
   createSuggestionsRouter,
   type SuggestionEventSink,
@@ -54,6 +59,7 @@ export function createApp(
       service: "freebooters-table",
       env: env.nodeEnv,
       sitePinConfigured: true,
+      judgePinConfigured: true,
       auth: "pin-session",
       database: {
         path: env.databasePath,
@@ -62,22 +68,29 @@ export function createApp(
     });
   });
 
-  app.use("/auth", createAuthRouter(env, db, env.sitePinHash, limiter));
+  app.use(
+    "/auth",
+    createAuthRouter(env, db, env.sitePinHash, limiter, env.judgePinHash),
+  );
 
   const api = express.Router();
   api.use(requireSession(env, db));
   api.get("/ping", (req: AuthedRequest, res) => {
     const playerId = resolvePlayerId(req, res, env);
+    const role = req.session!.role;
     res.json({
       ok: true,
       pong: true,
       sessionId: req.session!.id,
       playerId,
+      role,
+      isJudge: isJudgeSession(req.session),
     });
   });
   api.use("/characters", createCharacterRouter(env, db, events));
   api.use("/chargen", createChargenRouter(env, db, events));
   api.use("/suggestions", createSuggestionsRouter(env, db, events));
+  api.use("/judge", createJudgeRouter(env, db));
   app.use("/api", api);
 
   const publicDir = path.resolve(__dirname, "../public");

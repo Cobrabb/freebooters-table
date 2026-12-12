@@ -25,6 +25,11 @@ export function createTableShell({
   onPeepCharacter,
   onPatchCharacter,
   onArchiveCharacter,
+  onDeleteCharacter,
+  onDownloadBackup,
+  onClearSuggestions,
+  onRemoveSuggestion,
+  getIsJudge,
   onOpenSuggestions,
   onCreateSuggestion,
   onUpvoteSuggestion,
@@ -42,7 +47,7 @@ export function createTableShell({
   const rollFeed = root.querySelector("#roll-feed");
   const diceTray = root.querySelector("#dice-tray");
 
-  /** @type {{ id: string; kind: "character" | "feedback"; title: string; characterId?: string; ownedByMe?: boolean; character?: any }[]} */
+  /** @type {{ id: string; kind: "character" | "feedback"; title: string; characterId?: string; ownedByMe?: boolean; canEdit?: boolean; character?: any }[]} */
   let openTabs = [];
   /** @type {string | null} */
   let activeId = null;
@@ -56,6 +61,8 @@ export function createTableShell({
   let characters = [];
   /** @type {any[]} */
   let suggestionItems = [];
+  /** @type {boolean} */
+  let isJudge = false;
   /** @type {Set<string>} */
   const expandedPlayers = new Set();
   /** @type {Set<string>} */
@@ -235,8 +242,9 @@ export function createTableShell({
           meta.className = "character-meta";
           meta.innerHTML = `<strong></strong><span></span>`;
           meta.querySelector("strong").textContent = c.name;
+          const canEditLabel = !!(c.canEdit || c.ownedByMe || isJudge);
           meta.querySelector("span").textContent = `Lv ${c.level} ${c.class}${
-            c.ownedByMe ? " · yours" : ""
+            c.ownedByMe ? " · yours" : canEditLabel && isJudge ? " · judge edit" : ""
           }${c.archived ? " · archived" : ""}`;
 
           const actions = document.createElement("div");
@@ -245,11 +253,11 @@ export function createTableShell({
           const peep = document.createElement("button");
           peep.type = "button";
           peep.className = "ghost-btn";
-          peep.textContent = c.ownedByMe ? "Open" : "Peep";
+          peep.textContent = c.ownedByMe || (isJudge && canEditLabel) ? "Open" : "Peep";
           peep.addEventListener("click", () => onPeepCharacter?.(c.id));
           actions.append(peep);
 
-          if (c.ownedByMe) {
+          if (c.ownedByMe || isJudge) {
             const archiveBtn = document.createElement("button");
             archiveBtn.type = "button";
             archiveBtn.className = "ghost-btn";
@@ -258,6 +266,17 @@ export function createTableShell({
               onArchiveCharacter?.(c.id, !c.archived),
             );
             actions.append(archiveBtn);
+          }
+
+          if (isJudge) {
+            const deleteBtn = document.createElement("button");
+            deleteBtn.type = "button";
+            deleteBtn.className = "ghost-btn danger-btn";
+            deleteBtn.textContent = "Delete";
+            deleteBtn.addEventListener("click", () =>
+              onDeleteCharacter?.(c.id, c.name),
+            );
+            actions.append(deleteBtn);
           }
 
           row.append(meta, actions);
@@ -279,10 +298,49 @@ export function createTableShell({
 
   function setCharacters(list) {
     characters = list ?? [];
+    isJudge = !!getIsJudge?.();
     for (const c of characters) {
-      if (c.ownedByMe && c.ownerId) expandedPlayers.add(c.ownerId);
+      if ((c.ownedByMe || isJudge) && c.ownerId) expandedPlayers.add(c.ownerId);
     }
     renderCharacters();
+    renderJudgePanel();
+  }
+
+  function setJudgeMode(next) {
+    isJudge = !!next;
+    renderCharacters();
+    renderJudgePanel();
+    const tab = openTabs.find((t) => t.kind === "feedback");
+    if (tab && tab.id === activeId) renderSurface();
+  }
+
+  function renderJudgePanel() {
+    const panel = root.querySelector("#judge-panel");
+    if (!panel) return;
+    panel.hidden = !isJudge;
+    if (!isJudge) return;
+
+    let tools = panel.querySelector(".judge-tools");
+    if (!tools) {
+      tools = document.createElement("div");
+      tools.className = "judge-tools";
+      panel.append(tools);
+    }
+    tools.replaceChildren();
+
+    const backupBtn = document.createElement("button");
+    backupBtn.type = "button";
+    backupBtn.className = "ghost-btn";
+    backupBtn.textContent = "Download SQLite backup";
+    backupBtn.addEventListener("click", () => onDownloadBackup?.());
+    tools.append(backupBtn);
+
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "ghost-btn danger-btn";
+    clearBtn.textContent = "Clear all suggestions";
+    clearBtn.addEventListener("click", () => onClearSuggestions?.());
+    tools.append(clearBtn);
   }
 
   function renderTabChrome() {
@@ -345,12 +403,10 @@ export function createTableShell({
       sheetView = renderFeedbackBoard({
         mount: surfaceDoc,
         items: suggestionItems,
-        onCreate(body) {
-          void onCreateSuggestion?.(body);
-        },
-        onUpvote(id) {
-          void onUpvoteSuggestion?.(id);
-        },
+        isJudge,
+        onCreate: (body) => onCreateSuggestion?.(body),
+        onUpvote: (id) => onUpvoteSuggestion?.(id),
+        onRemove: (id) => onRemoveSuggestion?.(id),
       });
       return;
     }
@@ -365,12 +421,14 @@ export function createTableShell({
     surfaceEmpty.hidden = true;
     surfaceDoc.hidden = false;
     surfaceDoc.replaceChildren();
+    const canEdit = !!(doc.canEdit || doc.ownedByMe);
     sheetView = renderCharacterSheet({
       mount: surfaceDoc,
       character: doc.character,
-      readOnly: !doc.ownedByMe,
+      readOnly: !canEdit,
+      judgeMode: isJudge && !doc.ownedByMe,
       onChange(nextDoc) {
-        if (!doc.ownedByMe) return;
+        if (!canEdit) return;
         doc.character = {
           ...doc.character,
           document: nextDoc,
@@ -402,6 +460,11 @@ export function createTableShell({
 
   async function openCharacterTab(character) {
     const max = tabCapacity();
+    const canEdit = !!(
+      character.canEdit ||
+      character.ownedByMe ||
+      getIsJudge?.()
+    );
     const existing = openTabs.find(
       (t) => t.kind === "character" && t.characterId === character.id,
     );
@@ -410,6 +473,7 @@ export function createTableShell({
       existing.character = character;
       existing.title = character.name || existing.title;
       existing.ownedByMe = !!character.ownedByMe;
+      existing.canEdit = canEdit;
       renderTabs();
       return;
     }
@@ -426,11 +490,21 @@ export function createTableShell({
         title: character.name || "Character",
         characterId: character.id,
         ownedByMe: !!character.ownedByMe,
+        canEdit,
         character,
       },
     ];
     activeId = id;
     renderTabs();
+  }
+
+  function removeCharacter(characterId) {
+    characters = characters.filter((c) => c.id !== characterId);
+    const tab = openTabs.find(
+      (t) => t.kind === "character" && t.characterId === characterId,
+    );
+    if (tab) closeTab(tab.id);
+    renderCharacters();
   }
 
   function openFeedbackTab() {
@@ -558,10 +632,19 @@ export function createTableShell({
       }
       return;
     }
+    const canEdit = !!(
+      character.canEdit ||
+      character.ownedByMe ||
+      tab.canEdit ||
+      getIsJudge?.()
+    );
+    tab.ownedByMe = character.ownedByMe ?? tab.ownedByMe;
+    tab.canEdit = canEdit;
     tab.character = {
       ...tab.character,
       ...character,
       ownedByMe: tab.ownedByMe,
+      canEdit,
       document: character.document ?? tab.character.document,
     };
     tab.title = character.name || tab.title;
@@ -728,11 +811,14 @@ export function createTableShell({
       buildDiceTray();
       setPresence([], null);
       renderCharacters();
+      renderJudgePanel();
       renderTabs();
     },
     setPresence,
     setCharacters,
+    setJudgeMode,
     openCharacterTab,
+    removeCharacter,
     openFeedbackTab,
     setSuggestionItems,
     applySuggestionEvent,

@@ -10,7 +10,14 @@
  *   onUpvote: (id: string) => void | Promise<void>;
  * }} opts
  */
-export function renderFeedbackBoard({ mount, items, onCreate, onUpvote }) {
+export function renderFeedbackBoard({
+  mount,
+  items,
+  isJudge = false,
+  onCreate,
+  onUpvote,
+  onRemove,
+}) {
   const root = document.createElement("div");
   root.className = "feedback-board";
 
@@ -78,6 +85,15 @@ export function renderFeedbackBoard({ mount, items, onCreate, onUpvote }) {
     }
 
     meta.append(author, vote);
+    if (isJudge) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "ghost-btn danger-btn feedback-remove";
+      remove.textContent = "Remove";
+      remove.title = "Judge: remove this suggestion";
+      remove.addEventListener("click", () => onRemove?.(item.id));
+      meta.append(remove);
+    }
     card.append(body, meta);
     return card;
   }

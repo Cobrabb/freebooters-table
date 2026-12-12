@@ -49,7 +49,13 @@ function section(title, bodyClass, children) {
   ]);
 }
 
-export function renderCharacterSheet({ mount, character, readOnly, onChange }) {
+export function renderCharacterSheet({
+  mount,
+  character,
+  readOnly,
+  judgeMode = false,
+  onChange,
+}) {
   mount.replaceChildren();
   const doc = structuredClone(character.document);
   let saveTimer = 0;
@@ -175,7 +181,9 @@ export function renderCharacterSheet({ mount, character, readOnly, onChange }) {
     className: "ft-sheet-banner",
     text: readOnly
       ? "Read-only — not your character."
-      : "You own this sheet — changes save automatically.",
+      : judgeMode
+        ? "Judge mode — you can edit any sheet. Changes save automatically."
+        : "You own this sheet — changes save automatically.",
   });
 
   // 1. Identity

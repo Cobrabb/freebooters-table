@@ -1,7 +1,12 @@
 import { Router } from "express";
 import type { AppDatabase } from "../db/client.js";
 import type { AppEnv } from "../config/env.js";
-import { requireSession, type AuthedRequest } from "../auth/middleware.js";
+import {
+  isJudgeSession,
+  requireJudge,
+  requireSession,
+  type AuthedRequest,
+} from "../auth/middleware.js";
 import { resolvePlayerId } from "../auth/player.js";
 import {
   cleanAuthorName,
@@ -40,8 +45,8 @@ function publicSuggestion(
 }
 
 /**
- * Player create/+1 + list. Judge remove / mass-clear land in Slice C on the
- * same paths: DELETE /api/suggestions/:id and DELETE /api/suggestions.
+ * Player create/+1 + list, plus judge remove / mass-clear on the same paths:
+ * DELETE /api/suggestions/:id and DELETE /api/suggestions.
  */
 export function createSuggestionsRouter(
   env: AppEnv,
@@ -59,7 +64,7 @@ export function createSuggestionsRouter(
     res.json({
       ok: true,
       playerId,
-      isJudge: false,
+      isJudge: isJudgeSession(req.session),
       suggestions,
     });
   });
@@ -94,15 +99,14 @@ export function createSuggestionsRouter(
     res.status(201).json({ ok: true, suggestion: payload });
   });
 
-  // Slice C: judge mass-clear — DELETE /api/suggestions
-  // Store helper: clearAllSuggestions(db). Wire requireJudge in Slice C.
-  router.delete("/", requireSession(env, db), (_req: AuthedRequest, res) => {
-    // TODO(Slice C): requireJudge, then:
-    //   const { cleared } = clearAllSuggestions(db);
-    //   events.broadcastSuggestion?.({ type: "suggestion.cleared", cleared });
-    //   res.json({ ok: true, cleared });
-    void clearAllSuggestions;
-    res.status(403).json({ ok: false, error: "judge_required" });
+  /** Judge: mass-clear every suggestion (and votes). */
+  router.delete("/", requireJudge(env, db), (_req: AuthedRequest, res) => {
+    const { cleared } = clearAllSuggestions(db);
+    events.broadcastSuggestion?.({
+      type: "suggestion.cleared",
+      cleared,
+    });
+    res.json({ ok: true, cleared });
   });
 
   router.post(
@@ -135,21 +139,22 @@ export function createSuggestionsRouter(
     },
   );
 
-  // Slice C: judge remove one — DELETE /api/suggestions/:id
-  // Store helper: deleteSuggestion(db, id). Wire requireJudge in Slice C.
+  /** Judge: permanently remove one suggestion. */
   router.delete(
     "/:id",
-    requireSession(env, db),
+    requireJudge(env, db),
     (req: AuthedRequest, res) => {
       const id = String(req.params.id);
-      // TODO(Slice C): requireJudge, then:
-      //   const result = deleteSuggestion(db, id);
-      //   if (!result.ok) return res.status(404).json({ ok: false, error: result.error });
-      //   events.broadcastSuggestion?.({ type: "suggestion.deleted", suggestionId: id });
-      //   res.json({ ok: true, id });
-      void deleteSuggestion;
-      void id;
-      res.status(403).json({ ok: false, error: "judge_required" });
+      const result = deleteSuggestion(db, id);
+      if (!result.ok) {
+        res.status(404).json({ ok: false, error: result.error });
+        return;
+      }
+      events.broadcastSuggestion?.({
+        type: "suggestion.deleted",
+        suggestionId: id,
+      });
+      res.json({ ok: true, id });
     },
   );
 

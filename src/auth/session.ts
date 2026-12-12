@@ -6,12 +6,15 @@ import type { AppEnv } from "../config/env.js";
 
 export const SESSION_COOKIE = "ft_session";
 
+export type SessionRole = "player" | "judge";
+
 export type SessionRecord = {
   id: string;
   createdAt: string;
   expiresAt: string;
   lastSeenAt: string;
   ip: string | null;
+  role: SessionRole;
 };
 
 function hashToken(token: string): string {
@@ -68,10 +71,15 @@ export function clientIp(req: IncomingMessage): string {
   return req.socket.remoteAddress ?? "unknown";
 }
 
+function normalizeRole(raw: unknown): SessionRole {
+  return raw === "judge" ? "judge" : "player";
+}
+
 export function createSession(
   db: AppDatabase,
   env: AppEnv,
   ip: string,
+  role: SessionRole = "player",
 ): { token: string; record: SessionRecord } {
   const token = randomBytes(32).toString("base64url");
   const id = hashToken(token);
@@ -79,11 +87,12 @@ export function createSession(
   const expires = new Date(now.getTime() + env.sessionTtlSec * 1000);
   const createdAt = now.toISOString();
   const expiresAt = expires.toISOString();
+  const sessionRole = normalizeRole(role);
 
   db.prepare(
-    `INSERT INTO sessions (id, created_at, expires_at, last_seen_at, ip)
-     VALUES (?, ?, ?, ?, ?)`,
-  ).run(id, createdAt, expiresAt, createdAt, ip);
+    `INSERT INTO sessions (id, created_at, expires_at, last_seen_at, ip, role)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(id, createdAt, expiresAt, createdAt, ip, sessionRole);
 
   return {
     token: signToken(token, env.sessionSecret),
@@ -93,6 +102,7 @@ export function createSession(
       expiresAt,
       lastSeenAt: createdAt,
       ip,
+      role: sessionRole,
     },
   };
 }
@@ -111,10 +121,12 @@ export function readSessionFromRequest(
   const row = db
     .prepare(
       `SELECT id, created_at AS createdAt, expires_at AS expiresAt,
-              last_seen_at AS lastSeenAt, ip
+              last_seen_at AS lastSeenAt, ip, role
        FROM sessions WHERE id = ?`,
     )
-    .get(id) as SessionRecord | undefined;
+    .get(id) as
+    | (Omit<SessionRecord, "role"> & { role?: string | null })
+    | undefined;
   if (!row) return null;
   if (Date.parse(row.expiresAt) <= Date.now()) {
     db.prepare(`DELETE FROM sessions WHERE id = ?`).run(id);
@@ -125,7 +137,14 @@ export function readSessionFromRequest(
     lastSeenAt,
     id,
   );
-  return { ...row, lastSeenAt };
+  return {
+    id: row.id,
+    createdAt: row.createdAt,
+    expiresAt: row.expiresAt,
+    lastSeenAt,
+    ip: row.ip,
+    role: normalizeRole(row.role),
+  };
 }
 
 export function destroySession(
