@@ -42,25 +42,8 @@ function migrate(db: AppDatabase): void {
 
     CREATE INDEX IF NOT EXISTS sessions_expires_at_idx
       ON sessions (expires_at);
-  `);
 
-  const cols = db
-    .prepare(`PRAGMA table_info(characters)`)
-    .all() as Array<{ name: string }>;
-  const colNames = new Set(cols.map((c) => c.name));
-  if (!colNames.has("archived")) {
-    db.exec(
-      `ALTER TABLE characters ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`,
-    );
-  }
-  if (!colNames.has("owner_name")) {
-    db.exec(
-      `ALTER TABLE characters ADD COLUMN owner_name TEXT NOT NULL DEFAULT 'Player'`,
-    );
-  }
-
-  // Feedback / suggestions (Slice B). Judge moderation (Slice C) uses these names.
-  db.exec(`
+    -- Feedback / suggestions (Slice B). Judge moderation (Slice C) uses these names.
     CREATE TABLE IF NOT EXISTS suggestions (
       id TEXT PRIMARY KEY NOT NULL,
       author_id TEXT NOT NULL,
@@ -82,6 +65,31 @@ function migrate(db: AppDatabase): void {
     CREATE INDEX IF NOT EXISTS suggestions_created_at_idx
       ON suggestions (created_at DESC);
   `);
+
+  const cols = db
+    .prepare(`PRAGMA table_info(characters)`)
+    .all() as Array<{ name: string }>;
+  const colNames = new Set(cols.map((c) => c.name));
+  if (!colNames.has("archived")) {
+    db.exec(
+      `ALTER TABLE characters ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`,
+    );
+  }
+  if (!colNames.has("owner_name")) {
+    db.exec(
+      `ALTER TABLE characters ADD COLUMN owner_name TEXT NOT NULL DEFAULT 'Player'`,
+    );
+  }
+
+  const sessionCols = db
+    .prepare(`PRAGMA table_info(sessions)`)
+    .all() as Array<{ name: string }>;
+  const sessionColNames = new Set(sessionCols.map((c) => c.name));
+  if (!sessionColNames.has("role")) {
+    db.exec(
+      `ALTER TABLE sessions ADD COLUMN role TEXT NOT NULL DEFAULT 'player'`,
+    );
+  }
 
   const upsertSchema = db.prepare(
     `INSERT INTO meta (key, value) VALUES (@key, @value)

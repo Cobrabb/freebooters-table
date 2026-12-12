@@ -28,7 +28,7 @@ server.listen(env.port, env.host, () => {
   );
   console.log(`SQLite: ${env.databasePath}`);
   console.log(
-    "PIN session + presence/dice + character sheets + chargen + suggestions enabled.",
+    "PIN session + presence/dice + sheets + chargen + suggestions + judge powers enabled.",
   );
 });
 

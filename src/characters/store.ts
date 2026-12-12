@@ -144,18 +144,29 @@ export function updateCharacter(
   id: string,
   ownerId: string,
   patch: Record<string, unknown>,
+  opts: { asJudge?: boolean } = {},
 ): { ok: true; character: CharacterRow } | { ok: false; error: string } {
   const existing = getCharacter(db, id);
   if (!existing) return { ok: false, error: "not_found" };
-  if (existing.ownerId !== ownerId) return { ok: false, error: "forbidden" };
+  if (!opts.asJudge && existing.ownerId !== ownerId) {
+    return { ok: false, error: "forbidden" };
+  }
 
   const document = mergeDocument(existing.document, patch);
   const now = new Date().toISOString();
-  db.prepare(
-    `UPDATE characters
-     SET name = ?, document_json = ?, updated_at = ?
-     WHERE id = ? AND owner_id = ?`,
-  ).run(document.character_name, JSON.stringify(document), now, id, ownerId);
+  if (opts.asJudge) {
+    db.prepare(
+      `UPDATE characters
+       SET name = ?, document_json = ?, updated_at = ?
+       WHERE id = ?`,
+    ).run(document.character_name, JSON.stringify(document), now, id);
+  } else {
+    db.prepare(
+      `UPDATE characters
+       SET name = ?, document_json = ?, updated_at = ?
+       WHERE id = ? AND owner_id = ?`,
+    ).run(document.character_name, JSON.stringify(document), now, id, ownerId);
+  }
 
   return { ok: true, character: getCharacter(db, id)! };
 }
@@ -165,17 +176,37 @@ export function setCharacterArchived(
   id: string,
   ownerId: string,
   archived: boolean,
+  opts: { asJudge?: boolean } = {},
 ): { ok: true; character: CharacterRow } | { ok: false; error: string } {
   const existing = getCharacter(db, id);
   if (!existing) return { ok: false, error: "not_found" };
-  if (existing.ownerId !== ownerId) return { ok: false, error: "forbidden" };
+  if (!opts.asJudge && existing.ownerId !== ownerId) {
+    return { ok: false, error: "forbidden" };
+  }
 
   const now = new Date().toISOString();
-  db.prepare(
-    `UPDATE characters SET archived = ?, updated_at = ? WHERE id = ? AND owner_id = ?`,
-  ).run(archived ? 1 : 0, now, id, ownerId);
+  if (opts.asJudge) {
+    db.prepare(
+      `UPDATE characters SET archived = ?, updated_at = ? WHERE id = ?`,
+    ).run(archived ? 1 : 0, now, id);
+  } else {
+    db.prepare(
+      `UPDATE characters SET archived = ?, updated_at = ? WHERE id = ? AND owner_id = ?`,
+    ).run(archived ? 1 : 0, now, id, ownerId);
+  }
 
   return { ok: true, character: getCharacter(db, id)! };
+}
+
+/** Permanently remove a character sheet (judge power). */
+export function deleteCharacter(
+  db: AppDatabase,
+  id: string,
+): { ok: true; id: string } | { ok: false; error: string } {
+  const existing = getCharacter(db, id);
+  if (!existing) return { ok: false, error: "not_found" };
+  db.prepare(`DELETE FROM characters WHERE id = ?`).run(id);
+  return { ok: true, id };
 }
 
 /** Refresh stored owner display name for all of a player's characters. */

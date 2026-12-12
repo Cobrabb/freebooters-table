@@ -166,7 +166,7 @@ export function upvoteSuggestion(
   return { ok: true, suggestion, votedByMe: !already };
 }
 
-/** Slice C: judge remove one suggestion. */
+/** Judge: permanently remove one suggestion. */
 export function deleteSuggestion(
   db: AppDatabase,
   id: string,
@@ -178,7 +178,7 @@ export function deleteSuggestion(
   return { ok: true, id };
 }
 
-/** Slice C: judge mass-clear every suggestion (and votes). */
+/** Judge: mass-clear every suggestion (and votes). */
 export function clearAllSuggestions(db: AppDatabase): { cleared: number } {
   const countRow = db
     .prepare(`SELECT COUNT(*) AS n FROM suggestions`)

@@ -10,6 +10,7 @@ import {
   createSession,
   destroySession,
   setSessionCookie,
+  type SessionRole,
 } from "./session.js";
 import { resolvePlayerId } from "./player.js";
 
@@ -18,6 +19,7 @@ export function createAuthRouter(
   db: AppDatabase,
   pinHash: string,
   limiter: PinRateLimiter,
+  judgePinHash: string = env.judgePinHash,
 ): Router {
   const router = Router();
 
@@ -50,7 +52,10 @@ export function createAuthRouter(
       return;
     }
 
-    if (!verifyPin(pin, pinHash)) {
+    // Verify both hashes (no PIN values in logs). Prefer judge when both match.
+    const playerOk = verifyPin(pin, pinHash);
+    const judgeOk = verifyPin(pin, judgePinHash);
+    if (!playerOk && !judgeOk) {
       const after = limiter.recordFailure(ip);
       if (!after.ok) {
         res.setHeader("Retry-After", String(after.retryAfterSec));
@@ -65,15 +70,19 @@ export function createAuthRouter(
       return;
     }
 
+    const role: SessionRole = judgeOk ? "judge" : "player";
     limiter.recordSuccess(ip);
-    const { token, record } = createSession(db, env, ip);
+    const { token, record } = createSession(db, env, ip, role);
     setSessionCookie(res, env, token);
     const playerId = resolvePlayerId(req, res, env);
     res.json({
       ok: true,
       playerId,
+      role: record.role,
+      isJudge: record.role === "judge",
       session: {
         expiresAt: record.expiresAt,
+        role: record.role,
       },
     });
   });
@@ -86,17 +95,20 @@ export function createAuthRouter(
 
   router.get("/me", requireSession(env, db), (req: AuthedRequest, res) => {
     const playerId = resolvePlayerId(req, res, env);
+    const role = req.session!.role;
     res.json({
       ok: true,
       playerId,
+      role,
+      isJudge: role === "judge",
       session: {
         id: req.session!.id,
         expiresAt: req.session!.expiresAt,
         createdAt: req.session!.createdAt,
+        role,
       },
     });
   });
-
 
   return router;
 }
