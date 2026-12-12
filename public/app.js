@@ -121,6 +121,56 @@ async function patchCharacter(id, document) {
   await refreshCharacters();
 }
 
+async function refreshFeedback() {
+  const res = await fetch("/api/feedback", { credentials: "same-origin" });
+  if (!res.ok) throw new Error(`feedback HTTP ${res.status}`);
+  const data = await res.json();
+  table.setFeedbackItems(data.items ?? []);
+  return data;
+}
+
+async function createFeedback(body) {
+  const res = await fetch("/api/feedback", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ body, authorName: getDisplayName() }),
+  });
+  if (!res.ok) {
+    setWsStatus(`Suggestion failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json();
+  if (data.item) {
+    table.applyFeedbackEvent({ type: "feedback.created", item: data.item });
+  }
+  try {
+    await refreshFeedback();
+  } catch {
+    // Keep optimistic card if list refresh blips.
+  }
+}
+
+async function upvoteFeedback(id) {
+  const res = await fetch(`/api/feedback/${id}/upvote`, {
+    method: "POST",
+    credentials: "same-origin",
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const reason =
+      data.error === "own_card"
+        ? "Can’t +1 your own card"
+        : `+1 failed (${res.status})`;
+    setWsStatus(reason, "err");
+    return;
+  }
+  const data = await res.json();
+  if (data.item) {
+    table.applyFeedbackEvent({ type: "feedback.updated", item: data.item });
+  }
+}
+
 const table = createTableShell({
   root: tableApp,
   getDisplayName,
@@ -132,6 +182,16 @@ const table = createTableShell({
   onPeepCharacter: peepCharacter,
   onPatchCharacter: patchCharacter,
   onArchiveCharacter: archiveCharacter,
+  onOpenFeedback: () => {
+    refreshFeedback().catch((err) => {
+      setWsStatus(
+        `Suggestions failed: ${err instanceof Error ? err.message : String(err)}`,
+        "err",
+      );
+    });
+  },
+  onCreateFeedback: createFeedback,
+  onUpvoteFeedback: upvoteFeedback,
 });
 
 const chargen = createChargenWizard({
@@ -185,6 +245,11 @@ function startRealtime() {
         table.applyCharacterUpdate(msg.character);
         refreshCharacters().catch(() => {});
       }
+    },
+    onFeedback(msg) {
+      table.applyFeedbackEvent(msg);
+      // Re-fetch so votedByMe / ownedByMe stay accurate for this player.
+      refreshFeedback().catch(() => {});
     },
     onWelcome() {},
     onStatus: setWsStatus,
