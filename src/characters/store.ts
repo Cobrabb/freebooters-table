@@ -9,7 +9,9 @@ import {
 export type CharacterRow = {
   id: string;
   ownerId: string;
+  ownerName: string;
   name: string;
+  archived: boolean;
   document: CharacterDocument;
   createdAt: string;
   updatedAt: string;
@@ -18,16 +20,20 @@ export type CharacterRow = {
 export type CharacterSummary = {
   id: string;
   ownerId: string;
+  ownerName: string;
   name: string;
   class: string;
   level: number;
+  archived: boolean;
   updatedAt: string;
 };
 
 function parseRow(row: {
   id: string;
   owner_id: string;
+  owner_name?: string | null;
   name: string;
+  archived?: number | null;
   document_json: string;
   created_at: string;
   updated_at: string;
@@ -42,39 +48,46 @@ function parseRow(row: {
   return {
     id: row.id,
     ownerId: row.owner_id,
+    ownerName: (row.owner_name || "Player").trim() || "Player",
     name: document.character_name || row.name,
+    archived: Number(row.archived) === 1,
     document,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
+function toSummary(full: CharacterRow): CharacterSummary {
+  return {
+    id: full.id,
+    ownerId: full.ownerId,
+    ownerName: full.ownerName,
+    name: full.name,
+    class: full.document.class,
+    level: full.document.level,
+    archived: full.archived,
+    updatedAt: full.updatedAt,
+  };
+}
+
 export function listCharacters(db: AppDatabase): CharacterSummary[] {
   const rows = db
     .prepare(
-      `SELECT id, owner_id, name, document_json, created_at, updated_at
+      `SELECT id, owner_id, owner_name, name, archived, document_json, created_at, updated_at
        FROM characters ORDER BY updated_at DESC`,
     )
     .all() as Array<{
     id: string;
     owner_id: string;
+    owner_name: string | null;
     name: string;
+    archived: number | null;
     document_json: string;
     created_at: string;
     updated_at: string;
   }>;
 
-  return rows.map((row) => {
-    const full = parseRow(row);
-    return {
-      id: full.id,
-      ownerId: full.ownerId,
-      name: full.name,
-      class: full.document.class,
-      level: full.document.level,
-      updatedAt: full.updatedAt,
-    };
-  });
+  return rows.map((row) => toSummary(parseRow(row)));
 }
 
 export function getCharacter(
@@ -83,14 +96,16 @@ export function getCharacter(
 ): CharacterRow | null {
   const row = db
     .prepare(
-      `SELECT id, owner_id, name, document_json, created_at, updated_at
+      `SELECT id, owner_id, owner_name, name, archived, document_json, created_at, updated_at
        FROM characters WHERE id = ?`,
     )
     .get(id) as
     | {
         id: string;
         owner_id: string;
+        owner_name: string | null;
         name: string;
+        archived: number | null;
         document_json: string;
         created_at: string;
         updated_at: string;
@@ -103,16 +118,19 @@ export function createCharacter(
   db: AppDatabase,
   ownerId: string,
   name?: string,
+  ownerName = "Player",
 ): CharacterRow {
   const id = randomUUID();
   const document = emptyDocument(name?.trim() || "Unnamed Freebooter");
   const now = new Date().toISOString();
+  const label = ownerName.trim().slice(0, 32) || "Player";
   db.prepare(
-    `INSERT INTO characters (id, owner_id, name, document_json, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO characters (id, owner_id, owner_name, name, archived, document_json, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 0, ?, ?, ?)`,
   ).run(
     id,
     ownerId,
+    label,
     document.character_name,
     JSON.stringify(document),
     now,
@@ -140,4 +158,35 @@ export function updateCharacter(
   ).run(document.character_name, JSON.stringify(document), now, id, ownerId);
 
   return { ok: true, character: getCharacter(db, id)! };
+}
+
+export function setCharacterArchived(
+  db: AppDatabase,
+  id: string,
+  ownerId: string,
+  archived: boolean,
+): { ok: true; character: CharacterRow } | { ok: false; error: string } {
+  const existing = getCharacter(db, id);
+  if (!existing) return { ok: false, error: "not_found" };
+  if (existing.ownerId !== ownerId) return { ok: false, error: "forbidden" };
+
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE characters SET archived = ?, updated_at = ? WHERE id = ? AND owner_id = ?`,
+  ).run(archived ? 1 : 0, now, id, ownerId);
+
+  return { ok: true, character: getCharacter(db, id)! };
+}
+
+/** Refresh stored owner display name for all of a player's characters. */
+export function touchOwnerName(
+  db: AppDatabase,
+  ownerId: string,
+  ownerName: string,
+): void {
+  const label = ownerName.trim().slice(0, 32) || "Player";
+  db.prepare(`UPDATE characters SET owner_name = ? WHERE owner_id = ?`).run(
+    label,
+    ownerId,
+  );
 }

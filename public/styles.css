@@ -515,7 +515,74 @@ body {
   margin: 0.5rem 0 0;
   padding: 0;
   display: grid;
+  gap: 0.35rem;
+}
+
+.player-group {
+  border-top: 1px solid var(--line);
+  padding-top: 0.35rem;
+}
+
+.player-group.disconnected .player-carrot strong {
+  opacity: 0.72;
+}
+
+.player-carrot {
+  appearance: none;
+  width: 100%;
+  display: flex;
   gap: 0.4rem;
+  align-items: flex-start;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0.2rem 0;
+  cursor: pointer;
+}
+
+.player-carrot .carrot {
+  display: inline-block;
+  width: 0.7rem;
+  flex: 0 0 auto;
+  margin-top: 0.2rem;
+  transition: transform 120ms ease;
+}
+
+.player-carrot .carrot::before {
+  content: "▸";
+}
+
+.player-carrot[aria-expanded="true"] .carrot {
+  transform: rotate(90deg);
+}
+
+.player-carrot-meta {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.player-carrot-meta strong {
+  font-size: 0.92rem;
+}
+
+.player-carrot-meta span {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.player-sheets {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.35rem 0 0.15rem 1.05rem;
+}
+
+.archive-toggle {
+  justify-self: start;
+  font-size: 0.78rem;
+  padding: 0.2rem 0.45rem;
 }
 
 .character-item {
@@ -523,6 +590,10 @@ body {
   gap: 0.45rem;
   align-items: center;
   justify-content: space-between;
+}
+
+.character-item.archived {
+  opacity: 0.72;
 }
 
 .character-meta {
@@ -538,6 +609,13 @@ body {
 .character-meta span {
   font-size: 0.75rem;
   color: var(--muted);
+}
+
+.character-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  justify-content: flex-end;
 }
 
 #create-character {
