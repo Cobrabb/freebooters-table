@@ -1,39 +1,8 @@
 /**
- * Table shell: personal tabs, live presence, dice layer + roll feed.
+ * Table shell: personal tabs, live presence, dice, character peep.
  */
 
-const SAMPLE_DOCS = [
-  {
-    id: "sample-fighter",
-    title: "Sample Fighter",
-    body: "Placeholder character document. Real Freebooters sheets arrive in the sheet-adapt slice. Only this document sits on your personal table while its tab is active.",
-  },
-  {
-    id: "sample-thief",
-    title: "Sample Thief",
-    body: "Another placeholder sheet for tab switching. Closing the tab removes it from your view only.",
-  },
-  {
-    id: "sample-notes",
-    title: "Table Notes",
-    body: "A stub “document” so you can exercise the tab budget on smaller screens. Max open tabs scales with viewport width.",
-  },
-  {
-    id: "sample-cleric",
-    title: "Sample Cleric",
-    body: "Extra stub for wide screens. Peeping real party sheets is not wired yet.",
-  },
-  {
-    id: "sample-mu",
-    title: "Sample Magic-User",
-    body: "Wide-desktop filler document for the tab limit.",
-  },
-  {
-    id: "sample-hireling",
-    title: "Hireling Scrap",
-    body: "Yet another stub document for stress-testing the tab chrome.",
-  },
-];
+import { renderCharacterSheet } from "./sheet.js";
 
 const POLYHEDRAL = [4, 6, 8, 10, 12, 20, 100];
 
@@ -50,27 +19,34 @@ export function createTableShell({
   getDisplayName,
   onDisplayNameChange,
   onRollRequest,
+  onCreateCharacter,
+  onPeepCharacter,
+  onPatchCharacter,
 }) {
   const presenceList = root.querySelector("#presence-list");
   const presenceNote = root.querySelector("#presence-note");
+  const characterList = root.querySelector("#character-list");
   const tabList = root.querySelector("#tab-list");
   const tabBudget = root.querySelector("#tab-budget");
-  const openBtn = root.querySelector("#open-doc");
+  const createBtn = root.querySelector("#create-character");
   const surfaceEmpty = root.querySelector("#surface-empty");
   const surfaceDoc = root.querySelector("#surface-doc");
   const diceLayer = root.querySelector("#dice-layer");
   const rollFeed = root.querySelector("#roll-feed");
   const diceTray = root.querySelector("#dice-tray");
 
-  /** @type {{ id: string; title: string; body: string }[]} */
+  /** @type {{ id: string; title: string; characterId: string; ownedByMe: boolean; character?: any }[]} */
   let openTabs = [];
   /** @type {string | null} */
   let activeId = null;
-  let nextSample = 0;
   /** @type {{ id: string; name: string; detail: string; you: boolean }[]} */
   let people = [];
   /** @type {string | null} */
   let selfId = null;
+  /** @type {any[]} */
+  let characters = [];
+  /** @type {ReturnType<typeof renderCharacterSheet> | null} */
+  let sheetView = null;
 
   function renderPresence() {
     if (presenceNote) {
@@ -113,23 +89,54 @@ export function createTableShell({
     renderPresence();
   }
 
+  function renderCharacters() {
+    if (!characterList) return;
+    characterList.replaceChildren(
+      ...characters.map((c) => {
+        const li = document.createElement("li");
+        li.className = "character-item";
+        const meta = document.createElement("div");
+        meta.className = "character-meta";
+        meta.innerHTML = `<strong></strong><span></span>`;
+        meta.querySelector("strong").textContent = c.name;
+        meta.querySelector("span").textContent = `Lv ${c.level} ${c.class}${
+          c.ownedByMe ? " · yours" : ""
+        }`;
+        const peep = document.createElement("button");
+        peep.type = "button";
+        peep.className = "ghost-btn";
+        peep.textContent = c.ownedByMe ? "Open" : "Peep";
+        peep.addEventListener("click", () => onPeepCharacter?.(c.id));
+        li.append(meta, peep);
+        return li;
+      }),
+    );
+  }
+
+  function setCharacters(list) {
+    characters = list ?? [];
+    renderCharacters();
+  }
+
   function renderTabs() {
     const max = tabCapacity();
     tabBudget.textContent = `${openTabs.length} / ${max} tabs`;
-    openBtn.disabled = openTabs.length >= max;
+    if (createBtn) createBtn.disabled = false;
 
     tabList.replaceChildren(
       ...openTabs.map((doc) => {
-        const tab = document.createElement("button");
-        tab.type = "button";
+        const tab = document.createElement("div");
         tab.className = "tab";
         tab.setAttribute("role", "tab");
+        tab.tabIndex = 0;
         tab.setAttribute("aria-selected", String(doc.id === activeId));
         tab.dataset.id = doc.id;
 
-        const label = document.createElement("span");
+        const label = document.createElement("button");
+        label.type = "button";
+        label.className = "tab-label";
         label.textContent = doc.title;
-        tab.append(label);
+        label.addEventListener("click", () => activateTab(doc.id));
 
         const close = document.createElement("button");
         close.type = "button";
@@ -140,9 +147,8 @@ export function createTableShell({
           event.stopPropagation();
           closeTab(doc.id);
         });
-        tab.append(close);
 
-        tab.addEventListener("click", () => activateTab(doc.id));
+        tab.append(label, close);
         return tab;
       }),
     );
@@ -152,7 +158,10 @@ export function createTableShell({
 
   function renderSurface() {
     const doc = openTabs.find((t) => t.id === activeId) ?? null;
-    if (!doc) {
+    sheetView?.destroy?.();
+    sheetView = null;
+
+    if (!doc || !doc.character) {
       surfaceEmpty.hidden = false;
       surfaceDoc.hidden = true;
       surfaceDoc.replaceChildren();
@@ -162,19 +171,18 @@ export function createTableShell({
     surfaceEmpty.hidden = true;
     surfaceDoc.hidden = false;
     surfaceDoc.replaceChildren();
-    const heading = document.createElement("h3");
-    heading.textContent = doc.title;
-    const body = document.createElement("p");
-    body.textContent = doc.body;
-    const note = document.createElement("p");
-    note.className = "muted";
-    note.textContent =
-      "Personal view only — dice still land on top for everyone.";
-    surfaceDoc.append(heading, body, note);
-    void surfaceDoc.offsetWidth;
-    surfaceDoc.style.animation = "none";
-    void surfaceDoc.offsetWidth;
-    surfaceDoc.style.animation = "";
+    sheetView = renderCharacterSheet({
+      mount: surfaceDoc,
+      character: doc.character,
+      readOnly: !doc.ownedByMe,
+      onChange(nextDoc) {
+        if (!doc.ownedByMe) return;
+        doc.character = { ...doc.character, document: nextDoc, name: nextDoc.character_name };
+        doc.title = nextDoc.character_name || doc.title;
+        renderTabs();
+        onPatchCharacter?.(doc.characterId, nextDoc);
+      },
+    });
   }
 
   function activateTab(id) {
@@ -193,18 +201,62 @@ export function createTableShell({
     renderTabs();
   }
 
-  function openSampleDoc() {
+  async function openCharacterTab(character) {
     const max = tabCapacity();
-    if (openTabs.length >= max) {
-      tabBudget.textContent = `Tab limit ${max} for this screen width`;
+    const existing = openTabs.find((t) => t.characterId === character.id);
+    if (existing) {
+      activeId = existing.id;
+      existing.character = character;
+      existing.title = character.name || existing.title;
+      existing.ownedByMe = !!character.ownedByMe;
+      renderTabs();
       return;
     }
-    const sample = SAMPLE_DOCS[nextSample % SAMPLE_DOCS.length];
-    nextSample += 1;
-    const id = `${sample.id}-${Date.now()}`;
-    openTabs = [...openTabs, { id, title: sample.title, body: sample.body }];
+    if (openTabs.length >= max) {
+      tabBudget.textContent = `Tab limit ${max} for this screen width — close a tab first`;
+      return;
+    }
+    const id = `char-${character.id}`;
+    openTabs = [
+      ...openTabs,
+      {
+        id,
+        title: character.name || "Character",
+        characterId: character.id,
+        ownedByMe: !!character.ownedByMe,
+        character,
+      },
+    ];
     activeId = id;
     renderTabs();
+  }
+
+  function applyCharacterUpdate(character) {
+    const tab = openTabs.find((t) => t.characterId === character.id);
+    if (!tab) {
+      // Roster refresh only.
+      const idx = characters.findIndex((c) => c.id === character.id);
+      if (idx >= 0) {
+        characters[idx] = {
+          ...characters[idx],
+          name: character.name,
+          class: character.class ?? characters[idx].class,
+          level: character.level ?? characters[idx].level,
+          updatedAt: character.updatedAt,
+        };
+        renderCharacters();
+      }
+      return;
+    }
+    tab.character = {
+      ...tab.character,
+      ...character,
+      ownedByMe: tab.ownedByMe,
+      document: character.document ?? tab.character.document,
+    };
+    tab.title = character.name || tab.title;
+    if (tab.id === activeId) renderSurface();
+    else renderTabs();
   }
 
   function enforceCapacity() {
@@ -228,10 +280,8 @@ export function createTableShell({
     if (!diceLayer) return;
     const cluster = document.createElement("div");
     cluster.className = "dice-cluster";
-    const left = 12 + Math.random() * 55;
-    const top = 18 + Math.random() * 45;
-    cluster.style.left = `${left}%`;
-    cluster.style.top = `${top}%`;
+    cluster.style.left = `${12 + Math.random() * 55}%`;
+    cluster.style.top = `${18 + Math.random() * 45}%`;
 
     const label = document.createElement("div");
     label.className = "dice-cluster-label";
@@ -301,7 +351,7 @@ export function createTableShell({
     diceTray.append(twoD6);
   }
 
-  openBtn.addEventListener("click", openSampleDoc);
+  createBtn?.addEventListener("click", () => onCreateCharacter?.());
 
   let resizeTimer = 0;
   window.addEventListener("resize", () => {
@@ -313,9 +363,13 @@ export function createTableShell({
     mount() {
       buildDiceTray();
       setPresence([], null);
+      renderCharacters();
       renderTabs();
     },
     setPresence,
+    setCharacters,
+    openCharacterTab,
+    applyCharacterUpdate,
     handleRoll,
     refreshPresence() {
       renderPresence();

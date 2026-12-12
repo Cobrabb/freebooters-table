@@ -33,6 +33,63 @@ function setDisplayName(name) {
   return cleaned;
 }
 
+async function refreshCharacters() {
+  const res = await fetch("/api/characters", { credentials: "same-origin" });
+  if (!res.ok) throw new Error(`characters HTTP ${res.status}`);
+  const data = await res.json();
+  table.setCharacters(data.characters ?? []);
+  return data;
+}
+
+async function peepCharacter(id) {
+  const res = await fetch(`/api/characters/${id}`, {
+    credentials: "same-origin",
+  });
+  if (!res.ok) {
+    setWsStatus(`Could not open character (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json();
+  await table.openCharacterTab(data.character);
+}
+
+async function createCharacter() {
+  const name = `${getDisplayName()}'s Freebooter`;
+  const res = await fetch("/api/characters", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) {
+    setWsStatus(`Create failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json();
+  await refreshCharacters();
+  await table.openCharacterTab(data.character);
+}
+
+async function patchCharacter(id, document) {
+  const res = await fetch(`/api/characters/${id}`, {
+    method: "PATCH",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ document }),
+  });
+  if (res.status === 403) {
+    setWsStatus("Edit rejected — not your character", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Save failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json();
+  table.applyCharacterUpdate(data.character);
+  await refreshCharacters();
+}
+
 const table = createTableShell({
   root: tableApp,
   getDisplayName,
@@ -40,6 +97,9 @@ const table = createTableShell({
   onRollRequest(formula) {
     socketClient?.roll(formula);
   },
+  onCreateCharacter: createCharacter,
+  onPeepCharacter: peepCharacter,
+  onPatchCharacter: patchCharacter,
 });
 
 function showGate(message = "", kind = "") {
@@ -71,14 +131,22 @@ function startRealtime() {
     onRoll(roll, meta) {
       table.handleRoll(roll, meta);
     },
-    onWelcome() {
-      // presence/rolls handled via onPresence / onRoll
+    onCharacter(msg) {
+      if (msg.type === "character.created") {
+        refreshCharacters().catch(() => {});
+        return;
+      }
+      if (msg.type === "character.updated" && msg.character) {
+        table.applyCharacterUpdate(msg.character);
+        refreshCharacters().catch(() => {});
+      }
     },
+    onWelcome() {},
     onStatus: setWsStatus,
   });
 }
 
-function showTable() {
+async function showTable() {
   gate.hidden = true;
   tableApp.hidden = false;
   const stored = localStorage.getItem(NAME_KEY);
@@ -87,6 +155,14 @@ function showTable() {
   }
   table.mount();
   startRealtime();
+  try {
+    await refreshCharacters();
+  } catch (err) {
+    setWsStatus(
+      `Character list failed: ${err instanceof Error ? err.message : String(err)}`,
+      "err",
+    );
+  }
 }
 
 async function checkSession() {
@@ -99,7 +175,7 @@ async function checkSession() {
 async function boot() {
   try {
     const ok = await checkSession();
-    if (ok) showTable();
+    if (ok) await showTable();
     else showGate("Enter the site PIN to sit at the table.");
   } catch (err) {
     showGate(
@@ -132,7 +208,7 @@ pinForm?.addEventListener("submit", async (event) => {
       return;
     }
     if (pinInput instanceof HTMLInputElement) pinInput.value = "";
-    showTable();
+    await showTable();
   } catch (err) {
     showGate(
       `PIN request failed: ${err instanceof Error ? err.message : String(err)}`,

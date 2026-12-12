@@ -351,18 +351,16 @@ body {
 }
 
 .tab {
-  appearance: none;
   border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
   font: inherit;
   font-size: 0.9rem;
-  padding: 0.4rem 0.55rem 0.4rem 0.7rem;
+  padding: 0.15rem 0.25rem 0.15rem 0.35rem;
   border-radius: 0.35rem 0.35rem 0 0;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  cursor: pointer;
+  gap: 0.15rem;
   white-space: nowrap;
 }
 
@@ -372,15 +370,20 @@ body {
   color: var(--moss);
 }
 
+.tab-label,
 .tab-close {
   appearance: none;
   border: 0;
   background: transparent;
   color: inherit;
   cursor: pointer;
-  font-size: 1rem;
+  font: inherit;
   line-height: 1;
-  padding: 0 0.15rem;
+  padding: 0.35rem 0.4rem;
+}
+
+.tab-close {
+  font-size: 1rem;
   opacity: 0.65;
 }
 
@@ -443,15 +446,105 @@ body {
 
 .surface-doc {
   position: absolute;
-  inset: 1rem;
+  inset: 0.65rem;
   z-index: 1;
   overflow: auto;
-  padding: 1.1rem 1.25rem;
+  padding: 0.75rem;
   border: 1px solid rgba(231, 242, 235, 0.18);
-  background: rgba(244, 250, 246, 0.94);
+  background: #f7f1e4;
   color: var(--ink);
   animation: doc-in 260ms var(--motion) both;
 }
+
+.ft-sheet {
+  min-width: 48rem;
+  color: #1c1410;
+}
+
+.ft-sheet-banner {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  color: #4a5c54;
+}
+
+.ft-readonly {
+  opacity: 0.96;
+}
+
+.ft-field {
+  display: grid;
+  gap: 0.25rem;
+  flex: 1;
+  min-width: 8rem;
+}
+
+.ft-label {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5c4a3a;
+}
+
+.ft-name-row,
+.ft-abilities,
+.ft-gear-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.ft-abilities {
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+}
+
+.ft-ability {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
+
+.ft-gear-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  margin-bottom: 0.35rem;
+}
+
+.character-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.character-item {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.character-meta {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.character-meta strong {
+  font-size: 0.9rem;
+}
+
+.character-meta span {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+#create-character {
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
 
 @keyframes doc-in {
   from {

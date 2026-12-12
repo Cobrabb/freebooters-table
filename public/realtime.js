@@ -6,6 +6,7 @@ export function connectTableSocket({
   displayName,
   onPresence,
   onRoll,
+  onCharacter,
   onWelcome,
   onStatus,
 }) {
@@ -58,6 +59,10 @@ export function connectTableSocket({
         break;
       case "roll":
         onRoll?.(msg, { historic: false });
+        break;
+      case "character.created":
+      case "character.updated":
+        onCharacter?.(msg);
         break;
       case "error":
         setStatus(`Table error: ${msg.error ?? "unknown"}`, "err");

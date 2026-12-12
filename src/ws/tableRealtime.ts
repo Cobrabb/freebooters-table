@@ -46,6 +46,11 @@ function cleanName(raw: unknown): string | null {
   return name.length > 0 ? name : null;
 }
 
+export type TableRealtimeHub = {
+  wss: WebSocketServer;
+  broadcastCharacter: (payload: unknown) => void;
+};
+
 /**
  * Authenticated `/ws` hub: presence join/leave/rename + authoritative dice.
  */
@@ -53,7 +58,7 @@ export function attachTableRealtime(
   server: HttpServer,
   env: AppEnv,
   db: AppDatabase,
-): WebSocketServer {
+): TableRealtimeHub {
   const clients = new Map<string, ClientState>();
   const recentRolls: RollEvent[] = [];
 
@@ -251,7 +256,12 @@ export function attachTableRealtime(
 
   wss.on("close", () => clearInterval(sweep));
 
-  return wss;
+  return {
+    wss,
+    broadcastCharacter(payload: unknown) {
+      broadcast(payload);
+    },
+  };
 }
 
 /** @deprecated use attachTableRealtime */
