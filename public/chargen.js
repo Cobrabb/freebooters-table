@@ -227,7 +227,7 @@ export function createChargenWizard({
     } else if (step.mode === "roll") {
       if (step.id === "hp" && session.state.hp && !session.state.lockedSteps?.hp) {
         const p = document.createElement("p");
-        p.textContent = `HP roll: ${session.state.hp.total} (die ${session.state.hp.die} + CON ${session.state.hp.conMod}). Optional: burn 1 Luck for +1 HP.`;
+        p.textContent = `HP roll: ${session.state.hp.total} (die ${session.state.hp.die} + CON ${session.state.hp.conMod}). Optional: burn 1 temporary Luck for +1 HP.`;
         body.append(p);
         addBtn("Keep HP", () => choose({ luckBurn: false }).catch(fail), true);
         addBtn("Burn Luck +1 HP", () => choose({ luckBurn: true }).catch(fail));
@@ -434,11 +434,22 @@ export function createChargenWizard({
     if (state.heritage) bits.push(state.heritage);
     if (state.alignment) bits.push(state.alignment);
     if (state.abilities) {
+      const temp = state.abilitiesTemp || state.abilities;
+      const luckBit =
+        temp.luck !== state.abilities.luck
+          ? `Luck ${temp.luck}/${state.abilities.luck}`
+          : `Luck ${temp.luck}`;
       bits.push(
-        `STR ${state.abilities.strength} CON ${state.abilities.constitution} DEX ${state.abilities.dexterity} INT ${state.abilities.intelligence} WIS ${state.abilities.wisdom} CHA ${state.abilities.charisma} Luck ${state.abilities.luck}`,
+        `STR ${temp.strength} CON ${temp.constitution} DEX ${temp.dexterity} INT ${temp.intelligence} WIS ${temp.wisdom} CHA ${temp.charisma} ${luckBit}`,
       );
     }
-    if (state.hp) bits.push(`HP ${state.hp.total}`);
+    if (state.hp) {
+      bits.push(
+        state.hp.luckBurn
+          ? `HP ${state.hp.total} (burned Luck)`
+          : `HP ${state.hp.total}`,
+      );
+    }
     if (state.silver) bits.push(`${state.silver.total} sp`);
     if (state.name) bits.push(state.name);
     return bits.join(" · ") || "Begin with class.";

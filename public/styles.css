@@ -669,16 +669,16 @@ body {
 
 .ft-abilities {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 5.5rem));
+  grid-template-columns: repeat(4, minmax(0, 7.25rem));
   gap: 0.45rem 0.55rem;
   max-width: 100%;
 }
 
 .ft-ability {
   display: grid;
-  gap: 0.2rem;
+  gap: 0.25rem;
   justify-items: center;
-  padding: 0.4rem 0.3rem 0.45rem;
+  padding: 0.4rem 0.35rem 0.45rem;
   border: 1px solid var(--sheet-line);
   border-radius: 0.35rem;
   background: rgba(255, 255, 255, 0.55);
@@ -691,9 +691,31 @@ body {
   color: var(--sheet-accent);
 }
 
+.ft-ability-scores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+  width: 100%;
+}
+
+.ft-ability-slot {
+  display: grid;
+  gap: 0.1rem;
+  justify-items: center;
+  margin: 0;
+}
+
+.ft-ability-slot-label {
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sheet-muted);
+}
+
 .ft-ability .ft-input-num {
-  width: 3.6rem;
-  max-width: 3.6rem;
+  width: 3rem;
+  max-width: 3rem;
+  text-align: center;
 }
 
 .ft-mod-wrap {
@@ -767,7 +789,7 @@ body {
 
 @media (max-width: 42rem) {
   .ft-abilities {
-    grid-template-columns: repeat(3, minmax(0, 5.5rem));
+    grid-template-columns: repeat(2, minmax(0, 7.25rem));
   }
 
   .ft-persona-grid {

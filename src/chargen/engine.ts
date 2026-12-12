@@ -59,7 +59,10 @@ export type ChargenState = {
   class?: string;
   heritage?: string;
   heritageMove?: string;
+  /** Permanent (max) ability scores. */
   abilities?: Record<AbilityKey, number>;
+  /** Temporary (current) ability scores; mods and burns use these. */
+  abilitiesTemp?: Record<AbilityKey, number>;
   abilityRolls?: LockedRoll[];
   swap?: { a: AbilityKey; b: AbilityKey } | null;
   heritageBonus?: { mode: string; bumps: Partial<Record<AbilityKey, number>> };
@@ -163,7 +166,10 @@ export function stepView(state: ChargenState): StepView {
         mode: "roll",
         locked,
         options: { abilities: ABILITIES, formula: "3d6" },
-        summary: state.abilities,
+        summary: {
+          permanent: state.abilities,
+          temporary: state.abilitiesTemp ?? state.abilities,
+        },
       };
     case "swap":
       return {
@@ -171,7 +177,11 @@ export function stepView(state: ChargenState): StepView {
         title: "One ability swap (optional)",
         mode: "choose",
         locked,
-        options: { abilities: ABILITIES, scores: state.abilities },
+        options: {
+          abilities: ABILITIES,
+          scores: state.abilitiesTemp ?? state.abilities,
+          permanent: state.abilities,
+        },
         summary: state.swap,
       };
     case "heritageBonus":
@@ -185,7 +195,8 @@ export function stepView(state: ChargenState): StepView {
           favored: state.heritage
             ? chargenTables.favoredByHeritage[state.heritage]
             : [],
-          scores: state.abilities,
+          scores: state.abilitiesTemp ?? state.abilities,
+          permanent: state.abilities,
         },
         summary: state.heritageBonus,
       };
@@ -287,7 +298,8 @@ export function stepView(state: ChargenState): StepView {
         locked,
         options: {
           formula: "2d6",
-          luckScore: state.abilities?.luck ?? 10,
+          luckScore:
+            state.abilitiesTemp?.luck ?? state.abilities?.luck ?? 10,
           thiefDouble: classKey(state.class || "") === "Thief",
         },
         summary: state.silver,
@@ -389,11 +401,17 @@ export function chooseStep(
       throw new Error("invalid_choice");
     }
     if (a === b) throw new Error("invalid_choice");
+    ensureAbilityTemps(state);
     const next = { ...state.abilities };
     const tmp = next[a];
     next[a] = next[b];
     next[b] = tmp;
     state.abilities = next;
+    const temps = { ...(state.abilitiesTemp as Record<AbilityKey, number>) };
+    const tmpCur = temps[a];
+    temps[a] = temps[b];
+    temps[b] = tmpCur;
+    state.abilitiesTemp = temps;
     state.swap = { a, b };
     state.lockedSteps.swap = true;
     advance(state);
@@ -424,11 +442,15 @@ export function chooseStep(
         favored.has(entries[0]!.k);
       if (!okTwo && !okOne) throw new Error("invalid_heritage_bonus");
     }
+    ensureAbilityTemps(state);
     const scores = { ...(state.abilities as Record<AbilityKey, number>) };
+    const temps = { ...(state.abilitiesTemp as Record<AbilityKey, number>) };
     for (const e of entries) {
       scores[e.k] = Math.min(18, scores[e.k] + e.n);
+      temps[e.k] = Math.min(18, temps[e.k] + e.n);
     }
     state.abilities = scores;
+    state.abilitiesTemp = temps;
     state.heritageBonus = {
       mode: heritage === "human" ? "any_two_plus_1" : "favored",
       bumps,
@@ -511,9 +533,16 @@ export function chooseStep(
   if (step === "hp" && typeof payload.luckBurn === "boolean" && state.hp) {
     // finalize after roll with optional luck burn choice
     state.hp.luckBurn = payload.luckBurn;
-    if (payload.luckBurn && state.abilities) {
-      state.abilities.luck = Math.max(3, state.abilities.luck - 1);
-      state.hp.total = Math.max(1, state.hp.total + 1);
+    if (payload.luckBurn) {
+      ensureAbilityTemps(state);
+      const temps = state.abilitiesTemp!;
+      // Burn temporary Luck only — permanent (max) stays put.
+      temps.luck = temps.luck - 1;
+      state.abilitiesTemp = temps;
+      // Max HP must rise by 1 (FotF chargen: burn 1 Luck to increase HP by 1).
+      state.hp.total = state.hp.total + 1;
+      if (state.hp.total < 1) state.hp.total = 1;
+      deriveModifiers(state);
     }
     state.lockedSteps.hp = true;
     advance(state);
@@ -530,11 +559,27 @@ export function chooseStep(
   throw new Error("choose_not_allowed");
 }
 
+function ensureAbilityTemps(state: ChargenState): void {
+  if (!state.abilities) return;
+  if (!state.abilitiesTemp) {
+    state.abilitiesTemp = { ...state.abilities };
+  }
+}
+
+function currentAbility(
+  state: ChargenState,
+  key: AbilityKey,
+): number {
+  ensureAbilityTemps(state);
+  return state.abilitiesTemp?.[key] ?? state.abilities![key];
+}
+
 function deriveModifiers(state: ChargenState): void {
   if (!state.abilities) return;
+  ensureAbilityTemps(state);
   const mods = {} as Record<AbilityKey, number>;
   for (const k of ABILITIES) {
-    mods[k] = abilityMod(state.abilities[k]);
+    mods[k] = abilityMod(currentAbility(state, k));
   }
   state.modifiers = mods;
   state.lockedSteps.modifiers = true;
@@ -651,7 +696,9 @@ export function rollStep(
       abilityRolls.push(rolled);
       abilities[ab] = rolled.total;
     }
+    // Rolled scores fill permanent (max) and temporary (current) alike.
     state.abilities = abilities;
+    state.abilitiesTemp = { ...abilities };
     state.abilityRolls = abilityRolls;
     state.lockedSteps.abilities = true;
     advance(state);
@@ -744,7 +791,8 @@ export function rollStep(
     if (!state.abilities) throw new Error("invalid_state");
     const rolled = rollFormula("2d6");
     broadcasts.push(rolled);
-    let total = rolled.total + state.abilities.luck;
+    // Shopping silver uses Luck score (current), not LUC.
+    let total = rolled.total + currentAbility(state, "luck");
     if (classKey(state.class || "") === "Thief") total *= 2;
     state.silver = { roll: rolled, total };
     state.lockedSteps.silver = true;
@@ -979,13 +1027,23 @@ export function buildCharacterDocument(state: ChargenState): CharacterDocument {
     state.appearance?.gender ? `Gender: ${state.appearance.gender}` : "",
   ].filter(Boolean);
   doc.appearance = appearanceBits.join("; ");
-  doc.strength = state.abilities.strength;
-  doc.constitution = state.abilities.constitution;
-  doc.dexterity = state.abilities.dexterity;
-  doc.intelligence = state.abilities.intelligence;
-  doc.wisdom = state.abilities.wisdom;
-  doc.charisma = state.abilities.charisma;
-  doc.luck = state.abilities.luck;
+  ensureAbilityTemps(state);
+  const permanent = state.abilities;
+  const temporary = state.abilitiesTemp!;
+  doc.strength_max = permanent.strength;
+  doc.constitution_max = permanent.constitution;
+  doc.dexterity_max = permanent.dexterity;
+  doc.intelligence_max = permanent.intelligence;
+  doc.wisdom_max = permanent.wisdom;
+  doc.charisma_max = permanent.charisma;
+  doc.luck_max = permanent.luck;
+  doc.strength = temporary.strength;
+  doc.constitution = temporary.constitution;
+  doc.dexterity = temporary.dexterity;
+  doc.intelligence = temporary.intelligence;
+  doc.wisdom = temporary.wisdom;
+  doc.charisma = temporary.charisma;
+  doc.luck = temporary.luck;
   doc.STR = abilityMod(doc.strength);
   doc.CON = abilityMod(doc.constitution);
   doc.DEX = abilityMod(doc.dexterity);
@@ -993,6 +1051,7 @@ export function buildCharacterDocument(state: ChargenState): CharacterDocument {
   doc.WIS = abilityMod(doc.wisdom);
   doc.CHA = abilityMod(doc.charisma);
   doc.LUC = abilityMod(doc.luck);
+  // Burn-luck-for-HP writes the raised total into both max and current.
   doc.hp_max = state.hp?.total ?? 1;
   doc.hp = doc.hp_max;
   doc.capacity_mod = 2;
