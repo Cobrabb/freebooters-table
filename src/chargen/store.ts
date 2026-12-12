@@ -115,3 +115,23 @@ export function saveChargenSession(
   );
   return getChargenSession(db, id);
 }
+
+/** Abandon an in-progress session. Refuses if a sheet was already committed. */
+export function deleteChargenSession(
+  db: AppDatabase,
+  id: string,
+  ownerId: string,
+): { ok: true } | { ok: false; error: "not_found" | "already_committed" } {
+  ensureChargenSchema(db);
+  const existing = getChargenSession(db, id);
+  if (!existing || existing.ownerId !== ownerId) {
+    return { ok: false, error: "not_found" };
+  }
+  if (existing.characterId) {
+    return { ok: false, error: "already_committed" };
+  }
+  db.prepare(
+    `DELETE FROM chargen_sessions WHERE id = ? AND owner_id = ? AND character_id IS NULL`,
+  ).run(id, ownerId);
+  return { ok: true };
+}
