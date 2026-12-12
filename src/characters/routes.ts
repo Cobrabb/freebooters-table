@@ -9,11 +9,14 @@ import {
 } from "../auth/middleware.js";
 import { resolvePlayerId } from "../auth/player.js";
 import {
+  ABILITY_SCORE_KEYS,
   applyLevelUp,
   availableAdvancedMoves,
   canLevelUp,
   levelUpKind,
   MARKABLE_ABILITIES,
+  setAbilityMarkCount,
+  type AbilityScoreKey,
   type LevelUpChoices,
   type MarkableAbility,
   xpThreshold,
@@ -97,6 +100,79 @@ export function createCharacterRouter(
         ...character,
         ownedByMe: true,
         canEdit: true,
+      },
+    });
+  });
+
+  /**
+   * Player (or judge) toggles ability-score mark circles anytime.
+   * Body: { ability: "strength", count: 0..5 }. Filling 5 raises max and clears.
+   */
+  router.post("/:id/ability-marks", (req: AuthedRequest, res) => {
+    const playerId = resolvePlayerId(req, res, env);
+    const asJudge = isJudgeSession(req.session);
+    const id = String(req.params.id);
+    const character = getCharacter(db, id);
+    if (!character) {
+      res.status(404).json({ ok: false, error: "not_found" });
+      return;
+    }
+    if (character.ownerId !== playerId && !asJudge) {
+      res.status(403).json({ ok: false, error: "forbidden" });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const ability =
+      typeof body.ability === "string" ? body.ability.trim().toLowerCase() : "";
+    if (!ABILITY_SCORE_KEYS.includes(ability as AbilityScoreKey)) {
+      res.status(400).json({ ok: false, error: "unknown_ability" });
+      return;
+    }
+    const count = Math.floor(Number(body.count));
+    if (!Number.isFinite(count) || count < 0 || count > 5) {
+      res.status(400).json({ ok: false, error: "bad_count" });
+      return;
+    }
+
+    const nextDoc = setAbilityMarkCount(
+      character.document,
+      ability as AbilityScoreKey,
+      count,
+    );
+    const result = updateCharacter(
+      db,
+      id,
+      playerId,
+      nextDoc as unknown as Record<string, unknown>,
+      { asJudge },
+    );
+    if (!result.ok) {
+      const status =
+        result.error === "not_found"
+          ? 404
+          : result.error === "forbidden"
+            ? 403
+            : 400;
+      res.status(status).json({ ok: false, error: result.error });
+      return;
+    }
+
+    const ownedByMe = result.character.ownerId === playerId;
+    events.broadcastCharacter?.({
+      type: "character.updated",
+      character: {
+        ...summaryPayload(result.character),
+        document: result.character.document,
+      },
+    });
+
+    res.json({
+      ok: true,
+      character: {
+        ...result.character,
+        ownedByMe,
+        canEdit: ownedByMe || asJudge,
       },
     });
   });

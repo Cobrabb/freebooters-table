@@ -11,6 +11,7 @@ import {
   applyLevelUp,
   canLevelUp,
   markAbility,
+  setAbilityMarkCount,
   xpThreshold,
 } from "./leveling.js";
 
@@ -91,6 +92,17 @@ marked = markAbility(marked, "dexterity");
 assert.equal(marked.ability_marks.dexterity, 0);
 assert.equal(marked.dexterity_max, 11);
 assert.equal(marked.dexterity, 11);
+
+// Player can set mark count directly (toggle anytime)
+let toggled = emptyDocument("Toggle");
+toggled = setAbilityMarkCount(toggled, "wisdom", 3);
+assert.equal(toggled.ability_marks.wisdom, 3);
+toggled = setAbilityMarkCount(toggled, "wisdom", 1);
+assert.equal(toggled.ability_marks.wisdom, 1);
+toggled = setAbilityMarkCount(toggled, "wisdom", 5);
+assert.equal(toggled.ability_marks.wisdom, 0);
+assert.equal(toggled.wisdom_max, 11);
+assert.equal(toggled.wisdom, 11);
 
 // Lucky Dog heals 1d6 luck
 doc = mergeDocument(emptyDocument("Lucky"), {

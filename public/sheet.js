@@ -351,6 +351,8 @@ export function renderCharacterSheet({
     el("div", { className: "ft-xp-actions" }, [markXpBtn, levelUpBtn, xpHint]),
   ]);
 
+  let marksBusy = false;
+
   function marksRow(scoreKey) {
     const marks = Math.max(
       0,
@@ -358,17 +360,59 @@ export function renderCharacterSheet({
     );
     const row = el("div", {
       className: "ft-marks",
-      title: `${marks}/5 marks toward raising max`,
+      role: "group",
+      "aria-label": `${ABILITY_LABELS[scoreKey] || scoreKey} marks ${marks}/5`,
+      title: readOnly
+        ? `${marks}/5 marks toward raising max`
+        : `${marks}/5 — click a circle to set marks (5th raises max)`,
     });
     for (let i = 1; i <= 5; i++) {
-      row.append(
-        el("span", {
-          className: `ft-mark ${i <= marks ? "is-on" : ""}`,
-          text: i <= marks ? "●" : "○",
-        }),
-      );
+      const on = i <= marks;
+      const btn = el("button", {
+        type: "button",
+        className: `ft-mark ${on ? "is-on" : ""}`,
+        text: on ? "●" : "○",
+        "aria-pressed": on ? "true" : "false",
+        "aria-label": `Set ${ABILITY_LABELS[scoreKey] || scoreKey} marks to ${i}`,
+        disabled: readOnly ? "true" : undefined,
+        onClick: () => {
+          if (readOnly || marksBusy) return;
+          const current = Math.max(
+            0,
+            Math.min(5, Math.floor(Number(doc.ability_marks?.[scoreKey]) || 0)),
+          );
+          const nextCount = current >= i ? i - 1 : i;
+          void persistAbilityMarks(scoreKey, nextCount);
+        },
+      });
+      row.append(btn);
     }
     return row;
+  }
+
+  async function persistAbilityMarks(ability, count) {
+    if (readOnly || marksBusy) return;
+    marksBusy = true;
+    try {
+      const res = await fetch(
+        `/api/characters/${character.id}/ability-marks`,
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ability, count }),
+        },
+      );
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      ensureLevelingFields(data.character.document);
+      remount(data.character.document);
+    } catch (err) {
+      console.error("ability marks failed", err);
+      marksBusy = false;
+    }
   }
 
   function abilityBlock(label, scoreKey, modKey) {
@@ -416,8 +460,8 @@ export function renderCharacterSheet({
     ]);
   }
 
-  // 3. Abilities
-  const abilities = section("Abilities", "ft-section-abilities", [
+  // 3. Ability scores (STR…Luck) + mark circles
+  const abilityScores = section("Ability Scores", "ft-section-abilities", [
     el("div", { className: "ft-abilities" }, [
       abilityBlock("STR", "strength", "STR"),
       abilityBlock("CON", "constitution", "CON"),
@@ -429,56 +473,78 @@ export function renderCharacterSheet({
     ]),
     el("p", {
       className: "ft-hint",
-      text: "Perm is the ability max; temp is current (may burn below 3). Marks fill toward raising max (5 → +1). Even-level Level Up marks 2 abilities (not Luck).",
+      text: "Perm is the ability max; temp is current (may burn below 3). Click mark circles anytime (5 → +1 max). Even-level Level Up also marks 2 abilities (not Luck).",
     }),
   ]);
 
-  const movesList = el("div", { className: "ft-moves-list" });
-  const movesStatus = el("p", {
+  // 4. Unified Abilities: class defaults + heritage + gained advanced only
+  const abilitiesList = el("div", { className: "ft-moves-list ft-abilities-list" });
+  const abilitiesStatus = el("p", {
     className: "ft-hint",
-    text: "Loading playbook moves…",
+    text: "Loading abilities…",
   });
 
-  async function loadMovesCatalog() {
+  function moveCard(move, kindLabel) {
+    return el("details", { className: `ft-move is-${kindLabel}` }, [
+      el("summary", {}, [
+        el("span", {
+          className: "ft-move-kind",
+          text: kindLabel,
+        }),
+        el("span", {
+          className: "ft-move-name",
+          text: move.name,
+        }),
+        move.prerequisite
+          ? el("span", {
+              className: "ft-move-prereq",
+              text: formatPrereq(move.prerequisite),
+            })
+          : null,
+      ]),
+      el("p", { className: "ft-move-text", text: move.text }),
+    ]);
+  }
+
+  async function loadAbilitiesCatalog() {
     try {
-      const res = await fetch(
-        `/api/playbooks/moves?class=${encodeURIComponent(doc.class || "")}`,
-        { credentials: "same-origin" },
-      );
+      const gained = (doc.advanced_moves || []).join(",");
+      const qs = new URLSearchParams({
+        class: doc.class || "",
+        heritage: doc.heritage || "",
+        gained,
+      });
+      const res = await fetch(`/api/playbooks/abilities?${qs}`, {
+        credentials: "same-origin",
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      const taken = new Set(doc.advanced_moves || []);
-      movesList.replaceChildren();
-      const moves = data.moves || [];
-      if (!moves.length) {
-        movesStatus.textContent = "No Advanced Moves for this class.";
-        return;
+      abilitiesList.replaceChildren();
+      const starting = data.starting || [];
+      const heritage = data.heritage;
+      const gainedAdvanced = data.gainedAdvanced || [];
+
+      for (const move of starting) {
+        abilitiesList.append(moveCard(move, "class"));
       }
-      movesStatus.textContent = taken.size
-        ? `Taken ${taken.size}: choose more when you Level Up to an odd level (3, 5, 7…).`
-        : "Choose one when you Level Up to an odd level (3, 5, 7…).";
-      for (const move of moves) {
-        const owned = taken.has(move.id);
-        movesList.append(
-          el("details", { className: `ft-move ${owned ? "is-taken" : ""}` }, [
-            el("summary", {}, [
-              el("span", {
-                className: "ft-move-name",
-                text: owned ? `✓ ${move.name}` : move.name,
-              }),
-              move.prerequisite
-                ? el("span", {
-                    className: "ft-move-prereq",
-                    text: formatPrereq(move.prerequisite),
-                  })
-                : null,
-            ]),
-            el("p", { className: "ft-move-text", text: move.text }),
-          ]),
-        );
+      if (heritage) {
+        abilitiesList.append(moveCard(heritage, "heritage"));
       }
+      for (const move of gainedAdvanced) {
+        abilitiesList.append(moveCard(move, "advanced"));
+      }
+
+      const parts = [];
+      if (starting.length) parts.push(`${starting.length} class`);
+      if (heritage) parts.push("heritage");
+      if (gainedAdvanced.length) {
+        parts.push(`${gainedAdvanced.length} advanced`);
+      }
+      abilitiesStatus.textContent = parts.length
+        ? `Showing ${parts.join(" · ")}. Advanced Moves appear here after you gain them on odd Level Ups.`
+        : "No class abilities found for this sheet.";
     } catch (err) {
-      movesStatus.textContent = `Could not load moves: ${
+      abilitiesStatus.textContent = `Could not load abilities: ${
         err instanceof Error ? err.message : String(err)
       }`;
     }
@@ -496,11 +562,11 @@ export function renderCharacterSheet({
     return bits.length ? `[${bits.join("; ")}]` : "";
   }
 
-  const advancedMoves = section("Advanced Moves", "ft-section-moves", [
-    movesStatus,
-    movesList,
+  const abilities = section("Abilities", "ft-section-moves", [
+    abilitiesStatus,
+    abilitiesList,
   ]);
-  void loadMovesCatalog();
+  void loadAbilitiesCatalog();
 
   const levelUpPanel = el("div", {
     className: "ft-level-up-panel",
@@ -898,8 +964,8 @@ export function renderCharacterSheet({
     identity,
     vitals,
     levelUpPanel,
+    abilityScores,
     abilities,
-    advancedMoves,
     persona,
     gear,
     treasure,
