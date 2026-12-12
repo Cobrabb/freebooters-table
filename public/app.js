@@ -176,11 +176,16 @@ async function createBlankCharacter() {
 }
 
 async function archiveCharacter(id, archived) {
+  const open = table.getOpenCharacter?.(id);
+  const expectedRevision = open?.revision;
   const res = await fetch(`/api/characters/${id}`, {
     method: "PATCH",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ archived }),
+    body: JSON.stringify({
+      archived,
+      ...(expectedRevision != null ? { expectedRevision } : {}),
+    }),
   });
   if (res.status === 403) {
     const data = await res.json().catch(() => ({}));
@@ -192,6 +197,14 @@ async function archiveCharacter(id, archived) {
     );
     return;
   }
+  if (res.status === 409) {
+    const data = await res.json().catch(() => ({}));
+    if (data.character) {
+      table.applyCharacterUpdate(data.character, { soft: true });
+    }
+    setWsStatus("Archive conflict — refreshed", "err");
+    return;
+  }
   if (!res.ok) {
     setWsStatus(`Archive failed (${res.status})`, "err");
     return;
@@ -199,7 +212,7 @@ async function archiveCharacter(id, archived) {
   const data = await res.json().catch(() => ({}));
   // Soft roster update — do not remount an open sheet.
   if (data.character) {
-    table.applyCharacterUpdate(data.character);
+    table.applyCharacterUpdate(data.character, { soft: true });
   }
   await refreshCharacters();
 }
@@ -355,15 +368,27 @@ async function editSuggestion(id, body) {
   setWsStatus("Suggestion saved", "ok");
 }
 
-async function patchCharacter(id, document) {
+async function patchCharacter(id, document, expectedRevision) {
   const res = await fetch(`/api/characters/${id}`, {
     method: "PATCH",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ document }),
+    body: JSON.stringify({ document, expectedRevision }),
   });
   if (res.status === 403) {
     setWsStatus("Edit rejected — not your character", "err");
+    return;
+  }
+  if (res.status === 409) {
+    const data = await res.json().catch(() => ({}));
+    // Soft-apply server truth + new revision — no full remount.
+    if (data.character) {
+      table.applyCharacterUpdate(data.character, {
+        soft: true,
+        preserveFocus: true,
+      });
+    }
+    setWsStatus("Save conflict — refreshed from table", "err");
     return;
   }
   if (!res.ok) {
@@ -371,8 +396,8 @@ async function patchCharacter(id, document) {
     return;
   }
   const data = await res.json();
-  table.applyCharacterUpdate(data.character);
-  await refreshCharacters();
+  // Soft apply success (revision bump) — keep judge/player sheet mounted.
+  table.applyCharacterUpdate(data.character, { soft: true });
 }
 
 async function refreshSuggestions() {

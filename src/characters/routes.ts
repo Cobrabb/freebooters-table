@@ -21,6 +21,7 @@ import {
   type MarkableAbility,
   xpThreshold,
 } from "../playbooks/leveling.js";
+import { parseExpectedRevision, REVISION_CONFLICT } from "../db/revision.js";
 import { stripPlayerLockedFields } from "./document.js";
 import { bankStash } from "./stash.js";
 import {
@@ -32,6 +33,8 @@ import {
   setCharacterArchived,
   touchOwnerName,
   updateCharacter,
+  type CharacterRow,
+  type CharacterWriteResult,
 } from "./store.js";
 
 export type CharacterEventSink = {
@@ -47,6 +50,7 @@ function summaryPayload(character: {
   archived: boolean;
   dead?: boolean;
   inheritanceClaimed?: boolean;
+  revision?: number;
   updatedAt: string;
 }) {
   return {
@@ -66,7 +70,63 @@ function summaryPayload(character: {
         Math.floor(Number(character.document.silver_in_stash) || 0),
       ),
     ),
+    revision: character.revision ?? 1,
     updatedAt: character.updatedAt,
+  };
+}
+
+function writeStatus(result: CharacterWriteResult): number {
+  if (result.ok) return 200;
+  if (result.error === "not_found") return 404;
+  if (result.error === "forbidden") return 403;
+  if (result.error === "judge_required") return 403;
+  if (result.error === REVISION_CONFLICT) return 409;
+  return 400;
+}
+
+function conflictPayload(
+  result: Extract<CharacterWriteResult, { ok: false }>,
+  playerId: string,
+  asJudge: boolean,
+) {
+  const character = result.character;
+  if (!character) {
+    return {
+      ok: false as const,
+      error: result.error,
+      revision: result.revision,
+    };
+  }
+  const ownedByMe = character.ownerId === playerId;
+  return {
+    ok: false as const,
+    error: result.error,
+    revision: result.revision ?? character.revision,
+    character: {
+      ...character,
+      ownedByMe,
+      canEdit: ownedByMe || asJudge,
+    },
+  };
+}
+
+function readExpectedRevision(body: Record<string, unknown>): number | undefined {
+  return (
+    parseExpectedRevision(body.expectedRevision) ??
+    parseExpectedRevision(body.revision)
+  );
+}
+
+function characterResponse(
+  character: CharacterRow,
+  playerId: string,
+  asJudge: boolean,
+) {
+  const ownedByMe = character.ownerId === playerId;
+  return {
+    ...character,
+    ownedByMe,
+    canEdit: ownedByMe || asJudge,
   };
 }
 
@@ -152,20 +212,24 @@ export function createCharacterRouter(
       id,
       playerId,
       { xp: nextXp },
-      { asJudge },
+      {
+        asJudge,
+        expectedRevision: readExpectedRevision(body),
+        requireRevision: false,
+      },
     );
     if (!result.ok) {
-      const status =
-        result.error === "not_found"
-          ? 404
-          : result.error === "forbidden"
-            ? 403
-            : 400;
-      res.status(status).json({ ok: false, error: result.error });
+      const status = writeStatus(result);
+      res
+        .status(status)
+        .json(
+          result.error === REVISION_CONFLICT
+            ? conflictPayload(result, playerId, asJudge)
+            : { ok: false, error: result.error },
+        );
       return;
     }
 
-    const ownedByMe = result.character.ownerId === playerId;
     events.broadcastCharacter?.({
       type: "character.updated",
       character: {
@@ -176,11 +240,7 @@ export function createCharacterRouter(
 
     res.json({
       ok: true,
-      character: {
-        ...result.character,
-        ownedByMe,
-        canEdit: ownedByMe || asJudge,
-      },
+      character: characterResponse(result.character, playerId, asJudge),
     });
   });
 
@@ -226,20 +286,24 @@ export function createCharacterRouter(
       id,
       playerId,
       nextDoc as unknown as Record<string, unknown>,
-      { asJudge },
+      {
+        asJudge,
+        expectedRevision: readExpectedRevision(body),
+        requireRevision: false,
+      },
     );
     if (!result.ok) {
-      const status =
-        result.error === "not_found"
-          ? 404
-          : result.error === "forbidden"
-            ? 403
-            : 400;
-      res.status(status).json({ ok: false, error: result.error });
+      const status = writeStatus(result);
+      res
+        .status(status)
+        .json(
+          result.error === REVISION_CONFLICT
+            ? conflictPayload(result, playerId, asJudge)
+            : { ok: false, error: result.error },
+        );
       return;
     }
 
-    const ownedByMe = result.character.ownerId === playerId;
     events.broadcastCharacter?.({
       type: "character.updated",
       character: {
@@ -250,11 +314,7 @@ export function createCharacterRouter(
 
     res.json({
       ok: true,
-      character: {
-        ...result.character,
-        ownedByMe,
-        canEdit: ownedByMe || asJudge,
-      },
+      character: characterResponse(result.character, playerId, asJudge),
     });
   });
 
@@ -279,6 +339,7 @@ export function createCharacterRouter(
       return;
     }
 
+    const body = (req.body ?? {}) as Record<string, unknown>;
     const banked = bankStash(character.document);
     if (!banked.ok) {
       res.status(400).json({ ok: false, error: banked.error });
@@ -294,20 +355,24 @@ export function createCharacterRouter(
         silver_in_stash: banked.document.silver_in_stash,
         xp: banked.document.xp,
       },
-      { asJudge },
+      {
+        asJudge,
+        expectedRevision: readExpectedRevision(body),
+        requireRevision: true,
+      },
     );
     if (!result.ok) {
-      const status =
-        result.error === "not_found"
-          ? 404
-          : result.error === "forbidden"
-            ? 403
-            : 400;
-      res.status(status).json({ ok: false, error: result.error });
+      const status = writeStatus(result);
+      res
+        .status(status)
+        .json(
+          result.error === REVISION_CONFLICT
+            ? conflictPayload(result, playerId, asJudge)
+            : { ok: false, error: result.error },
+        );
       return;
     }
 
-    const ownedByMe = result.character.ownerId === playerId;
     events.broadcastCharacter?.({
       type: "character.updated",
       character: {
@@ -319,11 +384,7 @@ export function createCharacterRouter(
     res.json({
       ok: true,
       retired: banked.retired,
-      character: {
-        ...result.character,
-        ownedByMe,
-        canEdit: ownedByMe || asJudge,
-      },
+      character: characterResponse(result.character, playerId, asJudge),
     });
   });
 
@@ -332,19 +393,24 @@ export function createCharacterRouter(
     const playerId = resolvePlayerId(req, res, env);
     const asJudge = isJudgeSession(req.session);
     const id = String(req.params.id);
-    const result = markCharacterDead(db, id, playerId, { asJudge });
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = markCharacterDead(db, id, playerId, {
+      asJudge,
+      expectedRevision: readExpectedRevision(body),
+      requireRevision: false,
+    });
     if (!result.ok) {
-      const status =
-        result.error === "not_found"
-          ? 404
-          : result.error === "forbidden"
-            ? 403
-            : 400;
-      res.status(status).json({ ok: false, error: result.error });
+      const status = writeStatus(result);
+      res
+        .status(status)
+        .json(
+          result.error === REVISION_CONFLICT
+            ? conflictPayload(result, playerId, asJudge)
+            : { ok: false, error: result.error },
+        );
       return;
     }
 
-    const ownedByMe = result.character.ownerId === playerId;
     events.broadcastCharacter?.({
       type: "character.updated",
       character: {
@@ -355,11 +421,7 @@ export function createCharacterRouter(
 
     res.json({
       ok: true,
-      character: {
-        ...result.character,
-        ownedByMe,
-        canEdit: ownedByMe || asJudge,
-      },
+      character: characterResponse(result.character, playerId, asJudge),
     });
   });
 
@@ -454,20 +516,24 @@ export function createCharacterRouter(
       id,
       playerId,
       applied.result.document as unknown as Record<string, unknown>,
-      { asJudge },
+      {
+        asJudge,
+        expectedRevision: readExpectedRevision(body),
+        requireRevision: false,
+      },
     );
     if (!result.ok) {
-      const status =
-        result.error === "not_found"
-          ? 404
-          : result.error === "forbidden"
-            ? 403
-            : 400;
-      res.status(status).json({ ok: false, error: result.error });
+      const status = writeStatus(result);
+      res
+        .status(status)
+        .json(
+          result.error === REVISION_CONFLICT
+            ? conflictPayload(result, playerId, asJudge)
+            : { ok: false, error: result.error },
+        );
       return;
     }
 
-    const ownedByMe = result.character.ownerId === playerId;
     events.broadcastCharacter?.({
       type: "character.updated",
       character: {
@@ -478,11 +544,7 @@ export function createCharacterRouter(
 
     res.json({
       ok: true,
-      character: {
-        ...result.character,
-        ownedByMe,
-        canEdit: ownedByMe || asJudge,
-      },
+      character: characterResponse(result.character, playerId, asJudge),
       levelUp: applied.result.summary,
     });
   });
@@ -512,6 +574,7 @@ export function createCharacterRouter(
     const asJudge = isJudgeSession(req.session);
     const id = String(req.params.id);
     const body = (req.body ?? {}) as Record<string, unknown>;
+    const expectedRevision = readExpectedRevision(body);
 
     if (typeof body.archived === "boolean") {
       const result = setCharacterArchived(
@@ -519,21 +582,23 @@ export function createCharacterRouter(
         id,
         playerId,
         body.archived,
-        { asJudge },
+        {
+          asJudge,
+          expectedRevision,
+          requireRevision: false,
+        },
       );
       if (!result.ok) {
-        const status =
-          result.error === "not_found"
-            ? 404
-            : result.error === "forbidden"
-              ? 403
-              : result.error === "judge_required"
-                ? 403
-                : 400;
-        res.status(status).json({ ok: false, error: result.error });
+        const status = writeStatus(result);
+        res
+          .status(status)
+          .json(
+            result.error === REVISION_CONFLICT
+              ? conflictPayload(result, playerId, asJudge)
+              : { ok: false, error: result.error },
+          );
         return;
       }
-      const ownedByMe = result.character.ownerId === playerId;
       events.broadcastCharacter?.({
         type: "character.updated",
         character: {
@@ -543,11 +608,7 @@ export function createCharacterRouter(
       });
       res.json({
         ok: true,
-        character: {
-          ...result.character,
-          ownedByMe,
-          canEdit: ownedByMe || asJudge,
-        },
+        character: characterResponse(result.character, playerId, asJudge),
       });
       return;
     }
@@ -560,7 +621,13 @@ export function createCharacterRouter(
     if (body.document && typeof body.document === "object") {
       patch = body.document as Record<string, unknown>;
     } else {
-      const { archived: _a, ownerName: _o, ...rest } = body;
+      const {
+        archived: _a,
+        ownerName: _o,
+        expectedRevision: _e,
+        revision: _r,
+        ...rest
+      } = body;
       patch = rest;
     }
 
@@ -570,19 +637,23 @@ export function createCharacterRouter(
       patch = stripPlayerLockedFields(patch);
     }
 
-    const result = updateCharacter(db, id, playerId, patch, { asJudge });
+    const result = updateCharacter(db, id, playerId, patch, {
+      asJudge,
+      expectedRevision,
+      requireRevision: true,
+    });
     if (!result.ok) {
-      const status =
-        result.error === "not_found"
-          ? 404
-          : result.error === "forbidden"
-            ? 403
-            : 400;
-      res.status(status).json({ ok: false, error: result.error });
+      const status = writeStatus(result);
+      res
+        .status(status)
+        .json(
+          result.error === REVISION_CONFLICT
+            ? conflictPayload(result, playerId, asJudge)
+            : { ok: false, error: result.error },
+        );
       return;
     }
 
-    const ownedByMe = result.character.ownerId === playerId;
     events.broadcastCharacter?.({
       type: "character.updated",
       character: {
@@ -593,11 +664,7 @@ export function createCharacterRouter(
 
     res.json({
       ok: true,
-      character: {
-        ...result.character,
-        ownedByMe,
-        canEdit: ownedByMe || asJudge,
-      },
+      character: characterResponse(result.character, playerId, asJudge),
     });
   });
 
