@@ -37,12 +37,14 @@ state = rollStep(state).state; // heritage
 assert.ok(state.heritage);
 state = rollStep(state).state; // abilities
 assert.equal(Object.keys(state.abilities || {}).length, 7);
+assert.equal(Object.keys(state.abilitiesTemp || {}).length, 7);
 state = chooseStep(state, { skip: true }); // swap
 state = chooseStep(state, { bumps: bumpFor(state) });
 assert.ok(state.modifiers);
 state = rollStep(state).state; // hp
 assert.ok(state.hp);
 state = chooseStep(state, { luckBurn: false });
+assert.equal(state.abilitiesTemp?.luck, state.abilities?.luck);
 state = rollStep(state).state; // alignment
 assert.ok(state.alignment);
 state = rollStep(state).state; // traits
@@ -94,5 +96,7 @@ assert.equal(state.current, "done");
 const doc = buildCharacterDocument(state);
 assert.equal(doc.character_name, "Test Freebooter");
 assert.ok(doc.hp_max >= 1);
+assert.equal(doc.luck_max, state.abilities?.luck);
+assert.equal(doc.luck, state.abilitiesTemp?.luck);
 assert.ok(doc.gear.length > 0);
 console.log("chargen.selftest: ok", doc.class, doc.heritage.split("—")[0]?.trim());

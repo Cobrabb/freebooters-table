@@ -5,6 +5,35 @@ export type GearItem = {
   uses: number | null;
 };
 
+export const ABILITY_SCORE_KEYS = [
+  "strength",
+  "constitution",
+  "dexterity",
+  "intelligence",
+  "wisdom",
+  "charisma",
+  "luck",
+] as const;
+
+export type AbilityScoreKey = (typeof ABILITY_SCORE_KEYS)[number];
+
+export const ABILITY_MAX_KEYS = [
+  "strength_max",
+  "constitution_max",
+  "dexterity_max",
+  "intelligence_max",
+  "wisdom_max",
+  "charisma_max",
+  "luck_max",
+] as const;
+
+export type AbilityMaxKey = (typeof ABILITY_MAX_KEYS)[number];
+
+/** Permanent (max) field for a temporary/current ability key. */
+export function abilityMaxKey(score: AbilityScoreKey): AbilityMaxKey {
+  return `${score}_max` as AbilityMaxKey;
+}
+
 /** App-bound Freebooters sheet document (Roll20 attr_* mapped without prefix). */
 export type CharacterDocument = {
   character_name: string;
@@ -24,6 +53,7 @@ export type CharacterDocument = {
   armor: number;
   hp: number;
   hp_max: number;
+  /** Temporary / current ability scores (mods use these). */
   strength: number;
   constitution: number;
   dexterity: number;
@@ -31,6 +61,14 @@ export type CharacterDocument = {
   wisdom: number;
   charisma: number;
   luck: number;
+  /** Permanent / max ability scores. */
+  strength_max: number;
+  constitution_max: number;
+  dexterity_max: number;
+  intelligence_max: number;
+  wisdom_max: number;
+  charisma_max: number;
+  luck_max: number;
   STR: number;
   CON: number;
   DEX: number;
@@ -40,8 +78,10 @@ export type CharacterDocument = {
   LUC: number;
 };
 
+/** Modifier from the temporary (current) score. Temporary may fall below 3 when burned. */
 export function abilityMod(score: number): number {
-  const s = Math.max(3, Math.min(18, Math.floor(score)));
+  const s = Math.floor(Number(score));
+  if (!Number.isFinite(s)) return 0;
   if (s <= 3) return -3;
   if (s <= 5) return -2;
   if (s <= 8) return -1;
@@ -49,6 +89,15 @@ export function abilityMod(score: number): number {
   if (s <= 15) return 1;
   if (s <= 17) return 2;
   return 3;
+}
+
+function clampPermanent(score: number): number {
+  return Math.max(3, Math.min(18, Math.floor(score)));
+}
+
+/** Temporary scores may burn below 3; keep a wide but finite range. */
+function clampTemporary(score: number): number {
+  return Math.max(-6, Math.min(18, Math.floor(score)));
 }
 
 export function emptyDocument(name = "Unnamed Freebooter"): CharacterDocument {
@@ -79,6 +128,13 @@ export function emptyDocument(name = "Unnamed Freebooter"): CharacterDocument {
     wisdom: base,
     charisma: base,
     luck: base,
+    strength_max: base,
+    constitution_max: base,
+    dexterity_max: base,
+    intelligence_max: base,
+    wisdom_max: base,
+    charisma_max: base,
+    luck_max: base,
     STR: mod,
     CON: mod,
     DEX: mod,
@@ -152,16 +208,29 @@ export function mergeDocument(
   next.heritage = asString(next.heritage).slice(0, 2000);
   next.alignment = asString(next.alignment).slice(0, 2000);
 
-  for (const key of [
-    "strength",
-    "constitution",
-    "dexterity",
-    "intelligence",
-    "wisdom",
-    "charisma",
-    "luck",
-  ] as const) {
-    next[key] = Math.max(3, Math.min(18, asNumber(next[key], 10)));
+  // Legacy sheets stored one score per ability (no *_max). Detect a full
+  // legacy ability block so partial patches (e.g. only luck) keep permanent.
+  const patchHasMax = ABILITY_MAX_KEYS.some((k) =>
+    Object.prototype.hasOwnProperty.call(patch, k),
+  );
+  const legacyAbilityCount = ABILITY_SCORE_KEYS.filter((k) =>
+    Object.prototype.hasOwnProperty.call(patch, k),
+  ).length;
+  const legacyAbilities = !patchHasMax && legacyAbilityCount >= 7;
+
+  for (const key of ABILITY_SCORE_KEYS) {
+    const maxKey = abilityMaxKey(key);
+    const current = asNumber(next[key], 10);
+    let permanent: number;
+    if (Object.prototype.hasOwnProperty.call(patch, maxKey)) {
+      permanent = asNumber(patch[maxKey], current);
+    } else if (legacyAbilities) {
+      permanent = current;
+    } else {
+      permanent = asNumber(next[maxKey], current);
+    }
+    next[maxKey] = clampPermanent(permanent);
+    next[key] = clampTemporary(current);
   }
 
   next.STR = abilityMod(next.strength);
