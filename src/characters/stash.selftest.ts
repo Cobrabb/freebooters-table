@@ -3,6 +3,7 @@ import { emptyDocument, mergeDocument } from "./document.js";
 import {
   bankStash,
   inheritanceAmounts,
+  splitInheritance,
   STASH_COST_SP,
   STASH_MAX,
 } from "./stash.js";
@@ -54,5 +55,17 @@ if (last.ok) {
 const amounts = inheritanceAmounts(7);
 assert.equal(amounts.xp, 7);
 assert.equal(amounts.silver, 70);
+
+const splitOk = splitInheritance(7, 3, 4);
+assert.equal(splitOk.ok, true);
+if (splitOk.ok) {
+  assert.equal(splitOk.xp, 3);
+  assert.equal(splitOk.silver, 40);
+  assert.equal(splitOk.xpCircles, 3);
+  assert.equal(splitOk.silverCircles, 4);
+}
+
+const splitBad = splitInheritance(7, 2, 2);
+assert.equal(splitBad.ok, false);
 
 console.log("stash.selftest: ok");

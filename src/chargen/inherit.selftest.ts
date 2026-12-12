@@ -34,9 +34,16 @@ assert.equal(state.inheritanceOffer?.stash, 4);
   const view = stepView(state);
   assert.equal(view.id, "inherit");
   assert.equal(view.mode, "choose");
-  const opts = view.options as { xp: number; silver: number };
-  assert.equal(opts.xp, 4);
-  assert.equal(opts.silver, 40);
+  const opts = view.options as {
+    stash: number;
+    maxXp: number;
+    maxSilver: number;
+    silverPerCircle: number;
+  };
+  assert.equal(opts.stash, 4);
+  assert.equal(opts.maxXp, 4);
+  assert.equal(opts.maxSilver, 40);
+  assert.equal(opts.silverPerCircle, 10);
 }
 
 {
@@ -45,9 +52,11 @@ assert.equal(state.inheritanceOffer?.stash, 4);
   assert.equal(hist[0]?.id, "inherit");
 }
 
-state = chooseStep(state, { choice: "xp" });
+// Split pool: 2 XP + 2 silver circles (20 sp)
+state = chooseStep(state, { xp: 2, silverCircles: 2 });
 assert.equal(state.current, "class");
-assert.equal(state.inheritance?.choice, "xp");
+assert.equal(state.inheritance?.xp, 2);
+assert.equal(state.inheritance?.silverCircles, 2);
 assert.equal(state.inheritance?.stash, 4);
 assert.equal(state.lockedSteps.inherit, true);
 
@@ -91,47 +100,70 @@ const shoppingSilver = state.silver?.total ?? 0;
 state = chooseStep(state, { name: "Heir" });
 assert.equal(state.current, "done");
 
-const docXp = buildCharacterDocument(state);
-assert.equal(docXp.xp, 4);
-assert.equal(docXp.silver_on_hand, shoppingSilver);
+const docSplit = buildCharacterDocument(state);
+assert.equal(docSplit.xp, 2);
+assert.equal(docSplit.silver_on_hand, shoppingSilver + 20);
 
-// Silver inheritance path
-let silverState = emptyChargenState(offer);
-silverState = chooseStep(silverState, { choice: "silver" });
-assert.equal(silverState.inheritance?.choice, "silver");
-silverState = rollStep(silverState).state;
-silverState = rollStep(silverState).state;
-silverState = rollStep(silverState).state;
-silverState = chooseStep(silverState, { skip: true });
-silverState = chooseStep(silverState, { bumps: bumpFor(silverState) });
-silverState = rollStep(silverState).state;
-silverState = chooseStep(silverState, { luckBurn: false });
-silverState = rollStep(silverState).state;
-silverState = rollStep(silverState).state;
-silverState = rollStep(silverState).state;
-silverState = chooseStep(silverState, { keepAll: true, gender: "nonbinary" });
-if (silverState.class === "Fighter") {
-  silverState = chooseStep(silverState, { weapon: "axe" });
-} else if (silverState.class === "Thief") {
-  silverState = chooseStep(silverState, { expertise: "Locks" });
-} else if (silverState.class === "Cleric") {
-  silverState = chooseStep(silverState, {
-    deity: "Moon",
-    domain1: "Night",
-    domain2: "Secrets",
-    tenet: "Keep vigil",
-  });
-} else {
-  silverState = rollStep(silverState).state;
-  silverState = chooseStep(silverState, { acceptSpells: true });
+// Reject split that does not consume the full pool
+{
+  let bad = emptyChargenState(offer);
+  assert.throws(
+    () => chooseStep(bad, { xp: 1, silverCircles: 1 }),
+    /invalid_split/,
+  );
+  assert.throws(
+    () => chooseStep(bad, { xp: 5, silverCircles: 0 }),
+    /invalid_split/,
+  );
+  assert.throws(() => chooseStep(bad, { xp: -1, silverCircles: 5 }), /invalid_split/);
 }
-silverState = rollStep(silverState).state;
-silverState = rollStep(silverState).state;
-const shop = silverState.silver?.total ?? 0;
-silverState = chooseStep(silverState, { name: "Heir Two" });
-const docSilver = buildCharacterDocument(silverState);
-assert.equal(docSilver.xp, 0);
-assert.equal(docSilver.silver_on_hand, shop + 40);
+
+// Legacy all-XP / all-silver still accepted
+{
+  let xpState = emptyChargenState(offer);
+  xpState = chooseStep(xpState, { choice: "xp" });
+  assert.equal(xpState.inheritance?.xp, 4);
+  assert.equal(xpState.inheritance?.silverCircles, 0);
+
+  let silverState = emptyChargenState(offer);
+  silverState = chooseStep(silverState, { choice: "silver" });
+  assert.equal(silverState.inheritance?.xp, 0);
+  assert.equal(silverState.inheritance?.silverCircles, 4);
+
+  silverState = rollStep(silverState).state;
+  silverState = rollStep(silverState).state;
+  silverState = rollStep(silverState).state;
+  silverState = chooseStep(silverState, { skip: true });
+  silverState = chooseStep(silverState, { bumps: bumpFor(silverState) });
+  silverState = rollStep(silverState).state;
+  silverState = chooseStep(silverState, { luckBurn: false });
+  silverState = rollStep(silverState).state;
+  silverState = rollStep(silverState).state;
+  silverState = rollStep(silverState).state;
+  silverState = chooseStep(silverState, { keepAll: true, gender: "nonbinary" });
+  if (silverState.class === "Fighter") {
+    silverState = chooseStep(silverState, { weapon: "axe" });
+  } else if (silverState.class === "Thief") {
+    silverState = chooseStep(silverState, { expertise: "Locks" });
+  } else if (silverState.class === "Cleric") {
+    silverState = chooseStep(silverState, {
+      deity: "Moon",
+      domain1: "Night",
+      domain2: "Secrets",
+      tenet: "Keep vigil",
+    });
+  } else {
+    silverState = rollStep(silverState).state;
+    silverState = chooseStep(silverState, { acceptSpells: true });
+  }
+  silverState = rollStep(silverState).state;
+  silverState = rollStep(silverState).state;
+  const shop = silverState.silver?.total ?? 0;
+  silverState = chooseStep(silverState, { name: "Heir Two" });
+  const docSilver = buildCharacterDocument(silverState);
+  assert.equal(docSilver.xp, 0);
+  assert.equal(docSilver.silver_on_hand, shop + 40);
+}
 
 // Zero / missing stash offer stays on class
 assert.equal(emptyChargenState({ ...offer, stash: 0 }).current, "class");

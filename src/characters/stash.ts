@@ -55,3 +55,35 @@ export function inheritanceAmounts(stashCircles: number): {
     silver: n * INHERIT_SILVER_PER_STASH,
   };
 }
+
+/**
+ * Split stash circles between XP and silver.
+ * Each circle is either 1 XP or 10 sp; xpCircles + silverCircles must equal stash.
+ */
+export function splitInheritance(
+  stashCircles: number,
+  xpCircles: number,
+  silverCircles: number,
+):
+  | { ok: true; xp: number; silver: number; xpCircles: number; silverCircles: number }
+  | { ok: false; error: "invalid_split" } {
+  const stash = Math.max(0, Math.floor(Number(stashCircles) || 0));
+  const xp = Math.floor(Number(xpCircles));
+  const silverParts = Math.floor(Number(silverCircles));
+  if (
+    !Number.isFinite(xp) ||
+    !Number.isFinite(silverParts) ||
+    xp < 0 ||
+    silverParts < 0 ||
+    xp + silverParts !== stash
+  ) {
+    return { ok: false, error: "invalid_split" };
+  }
+  return {
+    ok: true,
+    xp,
+    silver: silverParts * INHERIT_SILVER_PER_STASH,
+    xpCircles: xp,
+    silverCircles: silverParts,
+  };
+}

@@ -79,6 +79,11 @@ export function createTableShell({
     });
   }
 
+  /** Dead freebooters are always archived (even if a soft patch omitted the flag). */
+  function sheetIsArchived(c) {
+    return !!(c?.archived || c?.dead);
+  }
+
   function renderPresence() {
     presenceList.replaceChildren(
       ...people.map((p) => {
@@ -122,7 +127,7 @@ export function createTableShell({
 
   function sortSheets(list) {
     return [...list].sort((a, b) => {
-      const arch = Number(!!a.archived) - Number(!!b.archived);
+      const arch = Number(sheetIsArchived(a)) - Number(sheetIsArchived(b));
       if (arch !== 0) return arch;
       return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
     });
@@ -181,8 +186,10 @@ export function createTableShell({
 
         const open = expandedPlayers.has(group.ownerId);
         const showArchived = showArchivedByPlayer.has(group.ownerId);
-        const activeCount = group.characters.filter((c) => !c.archived).length;
-        const archivedCount = group.characters.filter((c) => c.archived).length;
+        const activeCount = group.characters.filter((c) => !sheetIsArchived(c))
+          .length;
+        const archivedCount = group.characters.filter((c) => sheetIsArchived(c))
+          .length;
 
         const header = document.createElement("button");
         header.type = "button";
@@ -295,13 +302,14 @@ export function createTableShell({
         if (hasGroupControls) body.append(groupControls);
 
         const visible = sortSheets(
-          group.characters.filter((c) => showArchived || !c.archived),
+          group.characters.filter((c) => showArchived || !sheetIsArchived(c)),
         );
 
         for (const c of visible) {
           const row = document.createElement("div");
           row.className = "character-item";
-          if (c.archived) row.classList.add("archived");
+          const archived = sheetIsArchived(c);
+          if (archived) row.classList.add("archived");
 
           const meta = document.createElement("div");
           meta.className = "character-meta";
@@ -310,7 +318,7 @@ export function createTableShell({
           const canEditLabel = !!(c.canEdit || c.ownedByMe || isJudge);
           meta.querySelector("span").textContent = `Lv ${c.level} ${c.class}${
             c.ownedByMe ? " · yours" : canEditLabel && isJudge ? " · judge edit" : ""
-          }${c.dead ? " · dead" : c.archived ? " · archived" : ""}`;
+          }${c.dead ? " · dead" : archived ? " · archived" : ""}`;
 
           const actions = document.createElement("div");
           actions.className = "character-actions";
@@ -322,7 +330,7 @@ export function createTableShell({
           peep.addEventListener("click", () => onPeepCharacter?.(c.id));
           actions.append(peep);
 
-          if (!c.archived && (c.ownedByMe || isJudge)) {
+          if (!archived && (c.ownedByMe || isJudge)) {
             const archiveBtn = document.createElement("button");
             archiveBtn.type = "button";
             archiveBtn.className = "ghost-btn";
@@ -334,8 +342,8 @@ export function createTableShell({
             actions.append(archiveBtn);
           }
 
-          // Judge-only unarchive
-          if (c.archived && isJudge) {
+          // Judge-only unarchive (dead freebooters stay archived)
+          if (archived && isJudge && !c.dead) {
             const restoreBtn = document.createElement("button");
             restoreBtn.type = "button";
             restoreBtn.className = "ghost-btn";
@@ -713,6 +721,14 @@ export function createTableShell({
   }
 
   function applyCharacterUpdate(character, opts = {}) {
+    const nextDead = character.dead ?? undefined;
+    const nextArchived =
+      character.archived != null
+        ? !!character.archived || !!nextDead
+        : nextDead
+          ? true
+          : undefined;
+
     const tab = openTabs.find(
       (t) => t.kind === "character" && t.characterId === character.id,
     );
@@ -720,14 +736,16 @@ export function createTableShell({
       // Roster refresh only.
       const idx = characters.findIndex((c) => c.id === character.id);
       if (idx >= 0) {
+        const dead = nextDead ?? characters[idx].dead;
         characters[idx] = {
           ...characters[idx],
           name: character.name,
           class: character.class ?? characters[idx].class,
           level: character.level ?? characters[idx].level,
           archived:
-            character.archived ?? characters[idx].archived,
-          dead: character.dead ?? characters[idx].dead,
+            nextArchived ??
+            (!!dead || !!characters[idx].archived),
+          dead: !!dead,
           inheritanceClaimed:
             character.inheritanceClaimed ??
             characters[idx].inheritanceClaimed,
@@ -762,13 +780,16 @@ export function createTableShell({
     // Also keep roster row in sync when the sheet is open.
     const rosterIdx = characters.findIndex((c) => c.id === character.id);
     if (rosterIdx >= 0) {
+      const dead = nextDead ?? characters[rosterIdx].dead;
       characters[rosterIdx] = {
         ...characters[rosterIdx],
         name: character.name ?? characters[rosterIdx].name,
         class: character.class ?? characters[rosterIdx].class,
         level: character.level ?? characters[rosterIdx].level,
-        archived: character.archived ?? characters[rosterIdx].archived,
-        dead: character.dead ?? characters[rosterIdx].dead,
+        archived:
+          nextArchived ??
+          (!!dead || !!characters[rosterIdx].archived),
+        dead: !!dead,
         inheritanceClaimed:
           character.inheritanceClaimed ??
           characters[rosterIdx].inheritanceClaimed,

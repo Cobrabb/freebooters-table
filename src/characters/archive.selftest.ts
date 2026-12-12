@@ -9,6 +9,7 @@ import {
   createCharacter,
   findInheritanceOffer,
   getCharacter,
+  listCharacters,
   markCharacterDead,
   setCharacterArchived,
   transferSeatOwnership,
@@ -81,12 +82,29 @@ const claimed = claimInheritance(db, doomed.id, ownerA);
 assert.equal(claimed.ok, true);
 assert.equal(findInheritanceOffer(db, ownerA), null);
 
+// Dead freebooters stay archived — judge cannot unarchive them
+const deadRestore = setCharacterArchived(db, doomed.id, ownerA, false, {
+  asJudge: true,
+});
+assert.equal(deadRestore.ok, false);
+if (!deadRestore.ok) assert.equal(deadRestore.error, "dead");
+const stillDead = getCharacter(db, doomed.id);
+assert.equal(stillDead?.dead, true);
+assert.equal(stillDead?.archived, true);
+
+// Roster summary always reports dead sheets as archived
+const listed = listCharacters(db).find((c) => c.id === doomed.id);
+assert.ok(listed);
+assert.equal(listed?.dead, true);
+assert.equal(listed?.archived, true);
+
 // Dead with 0 stash auto-claims
 const zero = createCharacter(db, ownerA, "Zero", "Ada");
 const zeroDead = markCharacterDead(db, zero.id, ownerA);
 assert.equal(zeroDead.ok, true);
 if (zeroDead.ok) {
   assert.equal(zeroDead.character.dead, true);
+  assert.equal(zeroDead.character.archived, true);
   assert.equal(zeroDead.character.inheritanceClaimed, true);
 }
 assert.equal(findInheritanceOffer(db, ownerA), null);
