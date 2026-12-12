@@ -207,12 +207,18 @@ export type LevelUpResult = {
     fromLevel: number;
     toLevel: number;
     kind: "even" | "odd";
+    xpSpent: number;
     luckHealed: number;
     hpGained?: number;
     hitDieRoll?: number;
     markedAbilities?: MarkableAbility[];
     moveId?: string;
   };
+};
+
+export type LevelUpOptions = {
+  /** Judge/testing: allow level-up even when XP ≤ threshold. */
+  bypassXp?: boolean;
 };
 
 export type LevelUpError =
@@ -231,18 +237,24 @@ export type LevelUpError =
 
 /**
  * Apply Level Up when XP > 5+(5×level) and the player has time to reflect.
- * 1) level +1
- * 2) regain burned Luck (1, or 1d6 with Lucky Dog)
- * 3) even: mark 2 different abilities (not Luck); max HP += HD + CON (min 1)
- * 4) odd: choose a new Advanced Move
+ * Judge sessions may pass `{ bypassXp: true }` to skip the XP gate (testing).
+ * On success, spend the current-level threshold XP and keep any remainder.
+ * 1) spend XP cost (threshold for current level)
+ * 2) level +1
+ * 3) regain burned Luck (1, or 1d6 with Lucky Dog)
+ * 4) even: mark 2 different abilities (not Luck); max HP += HD + CON (min 1)
+ * 5) odd: choose a new Advanced Move
  */
 export function applyLevelUp(
   doc: CharacterDocument,
   choices: LevelUpChoices,
   rng: { rollDie: (sides: number) => number },
+  opts: LevelUpOptions = {},
 ): { ok: true; result: LevelUpResult } | { ok: false; error: LevelUpError } {
   if (doc.level >= 20) return { ok: false, error: "max_level" };
-  if (!canLevelUp(doc)) return { ok: false, error: "xp_insufficient" };
+  if (!opts.bypassXp && !canLevelUp(doc)) {
+    return { ok: false, error: "xp_insufficient" };
+  }
 
   const fromLevel = doc.level;
   const toLevel = fromLevel + 1;
@@ -253,6 +265,8 @@ export function applyLevelUp(
   ensureAbilityMaxes(next);
   if (!Array.isArray(next.advanced_moves)) next.advanced_moves = [];
 
+  const xpSpent = xpThreshold(fromLevel);
+  next.xp = Math.max(0, Math.floor(Number(next.xp) || 0) - xpSpent);
   next.level = toLevel;
 
   const luckyDog = next.advanced_moves.includes("lucky_dog");
@@ -265,6 +279,7 @@ export function applyLevelUp(
     fromLevel,
     toLevel,
     kind,
+    xpSpent,
     luckHealed,
   };
 
