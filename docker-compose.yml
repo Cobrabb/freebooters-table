@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3000"
+      DATA_DIR: /app/data
+      DATABASE_PATH: /app/data/app.db
+      SITE_PIN: "${SITE_PIN:-123456}"
+      SESSION_SECRET: "${SESSION_SECRET:-dev-only-change-me-before-any-real-use}"
+      NODE_ENV: production
+    volumes:
+      - ./data:/app/data
