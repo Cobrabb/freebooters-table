@@ -30,7 +30,9 @@ import {
   getCharacter,
   listCharacters,
   markCharacterDead,
+  restoreDeadCharacter,
   setCharacterArchived,
+  setInheritanceClaimed,
   touchOwnerName,
   updateCharacter,
   type CharacterRow,
@@ -429,6 +431,47 @@ export function createCharacterRouter(
     });
   });
 
+  /** Judge-only: un-dead + unarchive a freebooter (debug / player mistake). */
+  router.post("/:id/restore", (req: AuthedRequest, res) => {
+    const playerId = resolvePlayerId(req, res, env);
+    const asJudge = isJudgeSession(req.session);
+    if (!asJudge) {
+      res.status(403).json({ ok: false, error: "judge_required" });
+      return;
+    }
+    const id = String(req.params.id);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = restoreDeadCharacter(db, id, {
+      asJudge: true,
+      expectedRevision: readExpectedRevision(body),
+      requireRevision: false,
+    });
+    if (!result.ok) {
+      const status = writeStatus(result);
+      res
+        .status(status)
+        .json(
+          result.error === REVISION_CONFLICT
+            ? conflictPayload(result, playerId, true)
+            : { ok: false, error: result.error },
+        );
+      return;
+    }
+
+    events.broadcastCharacter?.({
+      type: "character.updated",
+      character: {
+        ...summaryPayload(result.character),
+        document: result.character.document,
+      },
+    });
+
+    res.json({
+      ok: true,
+      character: characterResponse(result.character, playerId, true),
+    });
+  });
+
   router.get("/:id/level-up", (req: AuthedRequest, res) => {
     const asJudge = isJudgeSession(req.session);
     const id = String(req.params.id);
@@ -613,6 +656,41 @@ export function createCharacterRouter(
       res.json({
         ok: true,
         character: characterResponse(result.character, playerId, asJudge),
+      });
+      return;
+    }
+
+    if (typeof body.inheritanceClaimed === "boolean") {
+      if (!asJudge) {
+        res.status(403).json({ ok: false, error: "judge_required" });
+        return;
+      }
+      const result = setInheritanceClaimed(db, id, body.inheritanceClaimed, {
+        asJudge: true,
+        expectedRevision,
+        requireRevision: false,
+      });
+      if (!result.ok) {
+        const status = writeStatus(result);
+        res
+          .status(status)
+          .json(
+            result.error === REVISION_CONFLICT
+              ? conflictPayload(result, playerId, true)
+              : { ok: false, error: result.error },
+          );
+        return;
+      }
+      events.broadcastCharacter?.({
+        type: "character.updated",
+        character: {
+          ...summaryPayload(result.character),
+          document: result.character.document,
+        },
+      });
+      res.json({
+        ok: true,
+        character: characterResponse(result.character, playerId, true),
       });
       return;
     }
