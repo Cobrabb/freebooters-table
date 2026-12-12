@@ -8,15 +8,16 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 
 ## Status
 
-**Done:** `scaffold-local`, `pin-session`, `table-shell`
+**Done:** `scaffold-local`, `pin-session`, `table-shell`, `realtime-presence-dice`
 
 - Node/TS app with SQLite under `./data/app.db` (gitignored)
 - 6-digit PIN auth: scrypt-hashed PIN, rate limits, HttpOnly session cookie
 - REST under `/api/*` and WebSocket `/ws` require a valid session
-- Post-auth **game table shell**: blank personal surface, presence list chrome (stub until realtime), tab chrome with viewport-scaled max tabs, one document on the table at a time
+- Post-auth game table shell (blank surface, tabs, presence chrome)
+- **Live WebSocket presence** (join/leave/rename) + **server-authoritative polyhedral dice** that land on everyone’s table + short roll feed
 - One-command local run via `npm` or Docker Compose
 
-Not yet: live presence/dice, real sheets, chargen, PaaS deploy.
+Not yet: real character sheets, chargen, PaaS deploy.
 
 ## Quick start (npm)
 
@@ -30,12 +31,13 @@ npm run dev
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Enter PIN `123456` (default) to reach the table. Health (public): [http://127.0.0.1:3000/health](http://127.0.0.1:3000/health).
 
-### View the table shell
+### View the table + verify with two browsers
 
-1. `npm run dev` → open `http://127.0.0.1:3000`
-2. Unlock with the site PIN
-3. You should see the blank felt surface, **At the table** presence chrome, and tab bar
-4. Click **Open sample sheet** to place a stub document on *your* surface; switch/close tabs — only one document shows at a time; tab limit shrinks on narrower windows
+1. `npm run dev` → open `http://127.0.0.1:3000` in **two** browsers (or one normal + one private window)
+2. Unlock both with the site PIN (default `123456`)
+3. Set different display names — each browser’s **At the table** list should show both people
+4. Click a die button (e.g. `d20` or `2d6`) in one browser — both should see the roll land on the felt and appear in **Recent rolls**
+5. Close one window — the other should drop that presence entry
 
 ## Verify PIN session locally
 
@@ -107,7 +109,9 @@ src/
   ws/placeholder.ts  # gated /ws
   app.ts
   index.ts
-public/              # PIN gate + post-auth table shell (app.js, table.js)
+public/              # PIN gate + table shell + realtime client (app.js, table.js, realtime.js)
+src/dice/roll.ts     # Server-authoritative polyhedral rolls
+src/ws/tableRealtime.ts  # Presence + dice WebSocket hub
 assets/template/     # Roll20 sheet for later sheet-adapt
 vendor/              # FotF2e Basic Rules PDF
 data/                # SQLite (gitignored contents)
@@ -124,6 +128,5 @@ data/                # SQLite (gitignored contents)
 
 ## Next slices
 
-1. **realtime-presence-dice** — shared dice + live presence on this shell  
-2. **sheet-adapt** / **chargen-flow**  
-3. **local-acceptance** then **paas-deploy**
+1. **sheet-adapt** / **chargen-flow**  
+2. **local-acceptance** then **paas-deploy**

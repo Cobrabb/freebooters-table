@@ -1,0 +1,258 @@
+import type { Server as HttpServer } from "node:http";
+import { randomUUID } from "node:crypto";
+import { WebSocketServer, type WebSocket } from "ws";
+import type { AppDatabase } from "../db/client.js";
+import type { AppEnv } from "../config/env.js";
+import { readSessionFromRequest } from "../auth/session.js";
+import { parseFormula, rollDice } from "../dice/roll.js";
+
+export type PresencePerson = {
+  id: string;
+  displayName: string;
+  sessionId: string;
+};
+
+export type RollEvent = {
+  id: string;
+  roller: string;
+  rollerId: string;
+  formula: string;
+  results: number[];
+  total: number;
+  context?: string;
+  timestamp: string;
+};
+
+type ClientState = {
+  id: string;
+  sessionId: string;
+  displayName: string;
+  socket: WebSocket;
+  lastHeartbeat: number;
+};
+
+const ROLL_FEED_LIMIT = 20;
+const HEARTBEAT_MS = 30_000;
+
+function send(socket: WebSocket, payload: unknown): void {
+  if (socket.readyState === socket.OPEN) {
+    socket.send(JSON.stringify(payload));
+  }
+}
+
+function cleanName(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const name = raw.trim().slice(0, 32);
+  return name.length > 0 ? name : null;
+}
+
+/**
+ * Authenticated `/ws` hub: presence join/leave/rename + authoritative dice.
+ */
+export function attachTableRealtime(
+  server: HttpServer,
+  env: AppEnv,
+  db: AppDatabase,
+): WebSocketServer {
+  const clients = new Map<string, ClientState>();
+  const recentRolls: RollEvent[] = [];
+
+  const wss = new WebSocketServer({
+    server,
+    path: "/ws",
+    verifyClient: (info, done) => {
+      const session = readSessionFromRequest(db, env, info.req);
+      if (!session) {
+        done(false, 401, "Unauthorized");
+        return;
+      }
+      (
+        info.req as typeof info.req & {
+          sessionId?: string;
+        }
+      ).sessionId = session.id;
+      done(true);
+    },
+  });
+
+  function presenceSnapshot(): PresencePerson[] {
+    return [...clients.values()].map((c) => ({
+      id: c.id,
+      displayName: c.displayName,
+      sessionId: c.sessionId,
+    }));
+  }
+
+  function broadcast(payload: unknown, exceptId?: string): void {
+    const raw = JSON.stringify(payload);
+    for (const client of clients.values()) {
+      if (exceptId && client.id === exceptId) continue;
+      if (client.socket.readyState === client.socket.OPEN) {
+        client.socket.send(raw);
+      }
+    }
+  }
+
+  function broadcastPresence(): void {
+    broadcast({ type: "presence", people: presenceSnapshot() });
+  }
+
+  wss.on("connection", (socket, req) => {
+    const sessionId = (
+      req as typeof req & {
+        sessionId?: string;
+      }
+    ).sessionId;
+    if (!sessionId) {
+      socket.close(4401, "Unauthorized");
+      return;
+    }
+
+    const client: ClientState = {
+      id: randomUUID(),
+      sessionId,
+      displayName: "Player",
+      socket,
+      lastHeartbeat: Date.now(),
+    };
+    clients.set(client.id, client);
+
+    send(socket, {
+      type: "welcome",
+      selfId: client.id,
+      people: presenceSnapshot(),
+      recentRolls: [...recentRolls],
+    });
+    broadcast(
+      {
+        type: "presence.join",
+        person: {
+          id: client.id,
+          displayName: client.displayName,
+          sessionId: client.sessionId,
+        },
+        people: presenceSnapshot(),
+      },
+      client.id,
+    );
+
+    socket.on("message", (data) => {
+      let msg: unknown;
+      try {
+        msg = JSON.parse(String(data));
+      } catch {
+        send(socket, { type: "error", error: "invalid_json" });
+        return;
+      }
+      if (!msg || typeof msg !== "object") {
+        send(socket, { type: "error", error: "invalid_message" });
+        return;
+      }
+
+      const type = (msg as { type?: unknown }).type;
+      client.lastHeartbeat = Date.now();
+
+      if (type === "hello" || type === "rename") {
+        const name = cleanName((msg as { displayName?: unknown }).displayName);
+        if (!name) {
+          send(socket, { type: "error", error: "invalid_display_name" });
+          return;
+        }
+        const prev = client.displayName;
+        client.displayName = name;
+        if (type === "hello") {
+          send(socket, {
+            type: "hello.ok",
+            selfId: client.id,
+            displayName: client.displayName,
+            people: presenceSnapshot(),
+            recentRolls: [...recentRolls],
+          });
+        }
+        if (prev !== name || type === "hello") {
+          broadcast({
+            type: "presence.rename",
+            id: client.id,
+            displayName: client.displayName,
+            people: presenceSnapshot(),
+          });
+        }
+        return;
+      }
+
+      if (type === "heartbeat") {
+        send(socket, { type: "heartbeat.ok", ts: Date.now() });
+        return;
+      }
+
+      if (type === "roll") {
+        const formulaRaw = (msg as { formula?: unknown }).formula;
+        const contextRaw = (msg as { context?: unknown }).context;
+        if (typeof formulaRaw !== "string") {
+          send(socket, { type: "error", error: "invalid_formula" });
+          return;
+        }
+        const spec = parseFormula(formulaRaw);
+        if (!spec) {
+          send(socket, {
+            type: "error",
+            error: "unsupported_formula",
+            hint: "Use NdS with S in {4,6,8,10,12,20,100} and N 1–20",
+          });
+          return;
+        }
+        const rolled = rollDice([spec]);
+        const event: RollEvent = {
+          id: randomUUID(),
+          roller: client.displayName,
+          rollerId: client.id,
+          formula: rolled.formula,
+          results: rolled.results,
+          total: rolled.total,
+          context:
+            typeof contextRaw === "string"
+              ? contextRaw.trim().slice(0, 80) || undefined
+              : undefined,
+          timestamp: new Date().toISOString(),
+        };
+        recentRolls.unshift(event);
+        if (recentRolls.length > ROLL_FEED_LIMIT) {
+          recentRolls.length = ROLL_FEED_LIMIT;
+        }
+        broadcast({ type: "roll", ...event });
+        return;
+      }
+
+      send(socket, { type: "error", error: "unknown_type" });
+    });
+
+    const onLeave = () => {
+      if (!clients.delete(client.id)) return;
+      broadcast({
+        type: "presence.leave",
+        id: client.id,
+        people: presenceSnapshot(),
+      });
+    };
+
+    socket.on("close", onLeave);
+    socket.on("error", onLeave);
+  });
+
+  const sweep = setInterval(() => {
+    const now = Date.now();
+    for (const client of clients.values()) {
+      if (now - client.lastHeartbeat > HEARTBEAT_MS * 3) {
+        client.socket.terminate();
+      }
+    }
+  }, HEARTBEAT_MS);
+  sweep.unref?.();
+
+  wss.on("close", () => clearInterval(sweep));
+
+  return wss;
+}
+
+/** @deprecated use attachTableRealtime */
+export const attachPlaceholderWebSocket = attachTableRealtime;

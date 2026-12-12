@@ -1,6 +1,5 @@
 /**
- * Local table-shell state: personal tabs + stub presence.
- * Realtime presence/dice and real sheets land in later slices.
+ * Table shell: personal tabs, live presence, dice layer + roll feed.
  */
 
 const SAMPLE_DOCS = [
@@ -36,8 +35,9 @@ const SAMPLE_DOCS = [
   },
 ];
 
+const POLYHEDRAL = [4, 6, 8, 10, 12, 20, 100];
+
 function tabCapacity(width = window.innerWidth) {
-  // Scales with screen size: phone → few tabs; wide desktop → more.
   if (width < 480) return 2;
   if (width < 720) return 3;
   if (width < 1100) return 5;
@@ -49,31 +49,36 @@ export function createTableShell({
   root,
   getDisplayName,
   onDisplayNameChange,
+  onRollRequest,
 }) {
   const presenceList = root.querySelector("#presence-list");
+  const presenceNote = root.querySelector("#presence-note");
   const tabList = root.querySelector("#tab-list");
   const tabBudget = root.querySelector("#tab-budget");
   const openBtn = root.querySelector("#open-doc");
   const surfaceEmpty = root.querySelector("#surface-empty");
   const surfaceDoc = root.querySelector("#surface-doc");
+  const diceLayer = root.querySelector("#dice-layer");
+  const rollFeed = root.querySelector("#roll-feed");
+  const diceTray = root.querySelector("#dice-tray");
 
   /** @type {{ id: string; title: string; body: string }[]} */
   let openTabs = [];
   /** @type {string | null} */
   let activeId = null;
   let nextSample = 0;
-
-  function stubPresence() {
-    const you = getDisplayName();
-    return [
-      { id: "you", name: you, detail: "you · local", you: true },
-      { id: "a", name: "Mara", detail: "stub · awaiting realtime", you: false },
-      { id: "b", name: "Owen", detail: "stub · awaiting realtime", you: false },
-    ];
-  }
+  /** @type {{ id: string; name: string; detail: string; you: boolean }[]} */
+  let people = [];
+  /** @type {string | null} */
+  let selfId = null;
 
   function renderPresence() {
-    const people = stubPresence();
+    if (presenceNote) {
+      presenceNote.textContent =
+        people.length === 0
+          ? "Connecting to the table…"
+          : "Live presence — join, leave, and rename sync over WebSocket.";
+    }
     presenceList.replaceChildren(
       ...people.map((p) => {
         const li = document.createElement("li");
@@ -85,6 +90,27 @@ export function createTableShell({
         return li;
       }),
     );
+  }
+
+  function setPresence(list, myId) {
+    selfId = myId ?? selfId;
+    people = (list ?? []).map((p) => ({
+      id: p.id,
+      name: p.displayName || "Player",
+      detail: p.id === selfId ? "you" : "at the table",
+      you: p.id === selfId,
+    }));
+    if (people.length === 0) {
+      people = [
+        {
+          id: "local",
+          name: getDisplayName(),
+          detail: "you · connecting",
+          you: true,
+        },
+      ];
+    }
+    renderPresence();
   }
 
   function renderTabs() {
@@ -135,7 +161,6 @@ export function createTableShell({
 
     surfaceEmpty.hidden = true;
     surfaceDoc.hidden = false;
-    // Restart enter motion when switching documents.
     surfaceDoc.replaceChildren();
     const heading = document.createElement("h3");
     heading.textContent = doc.title;
@@ -144,9 +169,8 @@ export function createTableShell({
     const note = document.createElement("p");
     note.className = "muted";
     note.textContent =
-      "Personal view only — other browsers do not auto-peep this document.";
+      "Personal view only — dice still land on top for everyone.";
     surfaceDoc.append(heading, body, note);
-    // Force reflow so CSS animation replays.
     void surfaceDoc.offsetWidth;
     surfaceDoc.style.animation = "none";
     void surfaceDoc.offsetWidth;
@@ -178,8 +202,7 @@ export function createTableShell({
     const sample = SAMPLE_DOCS[nextSample % SAMPLE_DOCS.length];
     nextSample += 1;
     const id = `${sample.id}-${Date.now()}`;
-    const doc = { id, title: sample.title, body: sample.body };
-    openTabs = [...openTabs, doc];
+    openTabs = [...openTabs, { id, title: sample.title, body: sample.body }];
     activeId = id;
     renderTabs();
   }
@@ -190,7 +213,6 @@ export function createTableShell({
       renderTabs();
       return;
     }
-    // Prefer keeping the active tab + most recently opened others.
     const active = openTabs.find((t) => t.id === activeId) ?? null;
     const others = openTabs.filter((t) => t.id !== activeId);
     const room = Math.max(0, max - (active ? 1 : 0));
@@ -200,6 +222,83 @@ export function createTableShell({
       activeId = openTabs.at(-1)?.id ?? null;
     }
     renderTabs();
+  }
+
+  function landDice(roll) {
+    if (!diceLayer) return;
+    const cluster = document.createElement("div");
+    cluster.className = "dice-cluster";
+    const left = 12 + Math.random() * 55;
+    const top = 18 + Math.random() * 45;
+    cluster.style.left = `${left}%`;
+    cluster.style.top = `${top}%`;
+
+    const label = document.createElement("div");
+    label.className = "dice-cluster-label";
+    label.textContent = `${roll.roller} · ${roll.formula}`;
+    cluster.append(label);
+
+    for (const value of roll.results) {
+      const die = document.createElement("span");
+      die.className = "die";
+      die.textContent = String(value);
+      cluster.append(die);
+    }
+
+    const total = document.createElement("div");
+    total.className = "dice-total";
+    total.textContent = `= ${roll.total}`;
+    cluster.append(total);
+
+    diceLayer.append(cluster);
+    window.setTimeout(() => {
+      cluster.classList.add("fade");
+      window.setTimeout(() => cluster.remove(), 700);
+    }, 8000);
+  }
+
+  function prependFeed(roll) {
+    if (!rollFeed) return;
+    const li = document.createElement("li");
+    const when = new Date(roll.timestamp || Date.now()).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    li.innerHTML = `<strong></strong> <span class="formula"></span> <span class="results"></span> <span class="when"></span>`;
+    li.querySelector("strong").textContent = roll.roller;
+    li.querySelector(".formula").textContent = roll.formula;
+    li.querySelector(".results").textContent =
+      `[${(roll.results || []).join(", ")}] = ${roll.total}`;
+    li.querySelector(".when").textContent = when;
+    rollFeed.prepend(li);
+    while (rollFeed.children.length > 20) {
+      rollFeed.lastElementChild?.remove();
+    }
+  }
+
+  function handleRoll(roll, { historic = false } = {}) {
+    prependFeed(roll);
+    if (!historic) landDice(roll);
+  }
+
+  function buildDiceTray() {
+    if (!diceTray) return;
+    diceTray.replaceChildren();
+    for (const sides of POLYHEDRAL) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "die-btn";
+      btn.textContent = `d${sides}`;
+      btn.addEventListener("click", () => onRollRequest?.(`1d${sides}`));
+      diceTray.append(btn);
+    }
+    const twoD6 = document.createElement("button");
+    twoD6.type = "button";
+    twoD6.className = "die-btn die-btn-wide";
+    twoD6.textContent = "2d6";
+    twoD6.addEventListener("click", () => onRollRequest?.("2d6"));
+    diceTray.append(twoD6);
   }
 
   openBtn.addEventListener("click", openSampleDoc);
@@ -212,9 +311,12 @@ export function createTableShell({
 
   return {
     mount() {
-      renderPresence();
+      buildDiceTray();
+      setPresence([], null);
       renderTabs();
     },
+    setPresence,
+    handleRoll,
     refreshPresence() {
       renderPresence();
     },
