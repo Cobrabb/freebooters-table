@@ -43,7 +43,7 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Enter player PIN `123456` (
 3. In browser A: **Create character**, edit silver/gear on the sheet (auto-saves)
 4. In browser B: characters nest under player disclosure menus (connected first) — **Peep** opens on *B’s* table only; owners can **Archive** / restore
 5. Dice still land on both tables when either player rolls — try tray shortcuts or a custom formula like `3d7 + -1`
-6. **Recent rolls** sit above the Characters section in the side panel
+6. Side panel sections (**At the Table**, **Recent Rolls**, **Characters**, **Judge Tools**) collapse behind carrot menus; overflow scrolls inside the panel
 
 ## Verify PIN session locally
 
