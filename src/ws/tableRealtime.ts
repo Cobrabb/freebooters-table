@@ -18,6 +18,8 @@ export type RollEvent = {
   rollerId: string;
   formula: string;
   results: number[];
+  faces: { sides: number; value: number }[];
+  modifier: number;
   total: number;
   context?: string;
   timestamp: string;
@@ -202,17 +204,19 @@ export function attachTableRealtime(
           send(socket, {
             type: "error",
             error: "unsupported_formula",
-            hint: "Use NdS with S in {4,6,8,10,12,20,100} and N 1–20",
+            hint: "Use NdS[+NdS…][+/-mod], e.g. 3d7 + -1 (N 1–20, S 2–1000)",
           });
           return;
         }
-        const rolled = rollDice([spec]);
+        const rolled = rollDice(spec);
         const event: RollEvent = {
           id: randomUUID(),
           roller: client.displayName,
           rollerId: client.id,
           formula: rolled.formula,
           results: rolled.results,
+          faces: rolled.faces,
+          modifier: rolled.modifier,
           total: rolled.total,
           context:
             typeof contextRaw === "string"
