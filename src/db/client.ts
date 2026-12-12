@@ -83,6 +83,16 @@ function migrate(db: AppDatabase): void {
       ON suggestions (created_at DESC);
   `);
 
+  const sessionCols = db
+    .prepare(`PRAGMA table_info(sessions)`)
+    .all() as Array<{ name: string }>;
+  const sessionColNames = new Set(sessionCols.map((c) => c.name));
+  if (!sessionColNames.has("role")) {
+    db.exec(
+      `ALTER TABLE sessions ADD COLUMN role TEXT NOT NULL DEFAULT 'player'`,
+    );
+  }
+
   const upsertSchema = db.prepare(
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,

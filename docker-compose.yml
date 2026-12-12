@@ -9,6 +9,7 @@ services:
       DATA_DIR: /app/data
       DATABASE_PATH: /app/data/app.db
       SITE_PIN: "${SITE_PIN:-123456}"
+      JUDGE_PIN: "${JUDGE_PIN:-787878}"
       SESSION_SECRET: "${SESSION_SECRET:-dev-only-change-me-before-any-real-use}"
       NODE_ENV: production
     volumes:

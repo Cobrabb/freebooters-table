@@ -1,10 +1,15 @@
 import { Router } from "express";
 import type { AppDatabase } from "../db/client.js";
 import type { AppEnv } from "../config/env.js";
-import { requireSession, type AuthedRequest } from "../auth/middleware.js";
+import {
+  isJudgeSession,
+  requireSession,
+  type AuthedRequest,
+} from "../auth/middleware.js";
 import { resolvePlayerId } from "../auth/player.js";
 import {
   createCharacter,
+  deleteCharacter,
   getCharacter,
   listCharacters,
   setCharacterArchived,
@@ -47,11 +52,21 @@ export function createCharacterRouter(
 
   router.get("/", (req: AuthedRequest, res) => {
     const playerId = resolvePlayerId(req, res, env);
-    const characters = listCharacters(db).map((c) => ({
-      ...c,
-      ownedByMe: c.ownerId === playerId,
-    }));
-    res.json({ ok: true, playerId, characters });
+    const asJudge = isJudgeSession(req.session);
+    const characters = listCharacters(db).map((c) => {
+      const ownedByMe = c.ownerId === playerId;
+      return {
+        ...c,
+        ownedByMe,
+        canEdit: ownedByMe || asJudge,
+      };
+    });
+    res.json({
+      ok: true,
+      playerId,
+      isJudge: asJudge,
+      characters,
+    });
   });
 
   router.post("/", (req: AuthedRequest, res) => {
@@ -70,34 +85,45 @@ export function createCharacterRouter(
       character: {
         ...character,
         ownedByMe: true,
+        canEdit: true,
       },
     });
   });
 
   router.get("/:id", (req: AuthedRequest, res) => {
     const playerId = resolvePlayerId(req, res, env);
+    const asJudge = isJudgeSession(req.session);
     const id = String(req.params.id);
     const character = getCharacter(db, id);
     if (!character) {
       res.status(404).json({ ok: false, error: "not_found" });
       return;
     }
+    const ownedByMe = character.ownerId === playerId;
     res.json({
       ok: true,
       character: {
         ...character,
-        ownedByMe: character.ownerId === playerId,
+        ownedByMe,
+        canEdit: ownedByMe || asJudge,
       },
     });
   });
 
   router.patch("/:id", (req: AuthedRequest, res) => {
     const playerId = resolvePlayerId(req, res, env);
+    const asJudge = isJudgeSession(req.session);
     const id = String(req.params.id);
     const body = (req.body ?? {}) as Record<string, unknown>;
 
     if (typeof body.archived === "boolean") {
-      const result = setCharacterArchived(db, id, playerId, body.archived);
+      const result = setCharacterArchived(
+        db,
+        id,
+        playerId,
+        body.archived,
+        { asJudge },
+      );
       if (!result.ok) {
         const status =
           result.error === "not_found"
@@ -108,6 +134,7 @@ export function createCharacterRouter(
         res.status(status).json({ ok: false, error: result.error });
         return;
       }
+      const ownedByMe = result.character.ownerId === playerId;
       events.broadcastCharacter?.({
         type: "character.updated",
         character: {
@@ -117,7 +144,11 @@ export function createCharacterRouter(
       });
       res.json({
         ok: true,
-        character: { ...result.character, ownedByMe: true },
+        character: {
+          ...result.character,
+          ownedByMe,
+          canEdit: ownedByMe || asJudge,
+        },
       });
       return;
     }
@@ -134,7 +165,7 @@ export function createCharacterRouter(
       patch = rest;
     }
 
-    const result = updateCharacter(db, id, playerId, patch);
+    const result = updateCharacter(db, id, playerId, patch, { asJudge });
     if (!result.ok) {
       const status =
         result.error === "not_found"
@@ -146,6 +177,7 @@ export function createCharacterRouter(
       return;
     }
 
+    const ownedByMe = result.character.ownerId === playerId;
     events.broadcastCharacter?.({
       type: "character.updated",
       character: {
@@ -158,9 +190,29 @@ export function createCharacterRouter(
       ok: true,
       character: {
         ...result.character,
-        ownedByMe: true,
+        ownedByMe,
+        canEdit: ownedByMe || asJudge,
       },
     });
+  });
+
+  /** Permanent delete — judge only. */
+  router.delete("/:id", (req: AuthedRequest, res) => {
+    if (!isJudgeSession(req.session)) {
+      res.status(403).json({ ok: false, error: "judge_required" });
+      return;
+    }
+    const id = String(req.params.id);
+    const result = deleteCharacter(db, id);
+    if (!result.ok) {
+      res.status(404).json({ ok: false, error: result.error });
+      return;
+    }
+    events.broadcastCharacter?.({
+      type: "character.deleted",
+      characterId: id,
+    });
+    res.json({ ok: true, id });
   });
 
   return router;
