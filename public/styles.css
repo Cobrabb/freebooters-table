@@ -1,13 +1,13 @@
 :root {
-  --ink: #1c1410;
-  --paper: #f3e6d2;
-  --paper-deep: #e2d0b4;
-  --accent: #8b3a2a;
-  --muted: #5c4a3a;
-  --line: rgba(28, 20, 16, 0.18);
-  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua",
-    Georgia, serif;
-  --font-body: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+  --ink: #0f1a17;
+  --fog: #d7e4dc;
+  --moss: #1f3d32;
+  --leaf: #3f7a5c;
+  --muted: #4a5c54;
+  --line: rgba(15, 26, 23, 0.16);
+  --font-display: "Fraunces", "Libre Baskerville", "Palatino Linotype", Georgia,
+    serif;
+  --font-body: "Source Serif 4", "Libre Baskerville", Georgia, serif;
 }
 
 * {
@@ -24,9 +24,9 @@ body {
   color: var(--ink);
   font-family: var(--font-body);
   background:
-    radial-gradient(ellipse at 20% 10%, rgba(255, 255, 255, 0.35), transparent 45%),
-    radial-gradient(ellipse at 80% 0%, rgba(139, 58, 42, 0.12), transparent 40%),
-    linear-gradient(160deg, var(--paper) 0%, var(--paper-deep) 100%);
+    radial-gradient(ellipse at 12% 0%, rgba(63, 122, 92, 0.18), transparent 42%),
+    radial-gradient(ellipse at 90% 20%, rgba(15, 26, 23, 0.08), transparent 38%),
+    linear-gradient(165deg, #eef5f0 0%, #c9d9cf 55%, #b7c9be 100%);
 }
 
 .shell {
@@ -37,10 +37,10 @@ body {
 
 .eyebrow {
   margin: 0 0 0.75rem;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   font-size: 0.75rem;
-  color: var(--accent);
+  color: var(--leaf);
 }
 
 h1 {
@@ -49,6 +49,7 @@ h1 {
   font-weight: 700;
   font-size: clamp(2.4rem, 6vw, 3.4rem);
   line-height: 1.05;
+  color: var(--moss);
 }
 
 .lede {
@@ -67,9 +68,9 @@ h1 {
 }
 
 .status.ok {
-  color: #215c34;
+  color: #1b5c3a;
 }
 
 .status.err {
-  color: var(--accent);
+  color: #8a2f2f;
 }
