@@ -451,63 +451,332 @@ body {
   overflow: auto;
   padding: 0.75rem;
   border: 1px solid rgba(231, 242, 235, 0.18);
-  background: #f7f1e4;
+  /* Sheet tray: single sheet today; flex-ready for two capped sheets later */
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+  background:
+    linear-gradient(180deg, rgba(244, 250, 246, 0.08), transparent 28%),
+    #1a2a23;
   color: var(--ink);
   animation: doc-in 260ms var(--motion) both;
 }
 
+/* —— Character sheet (modern; ignores Roll20 Freebooters.css) —— */
 .ft-sheet {
-  min-width: 48rem;
-  color: #1c1410;
+  --sheet-ink: #15241e;
+  --sheet-muted: #4d6358;
+  --sheet-line: rgba(21, 36, 30, 0.14);
+  --sheet-panel: #f3f7f4;
+  --sheet-panel-2: #e7efe9;
+  --sheet-accent: #2a5c45;
+  --sheet-input: #ffffff;
+  --sheet-max-w: 40rem;
+  --sheet-max-h: min(70vh, 46rem);
+
+  flex: 0 0 auto;
+  width: min(100%, var(--sheet-max-w));
+  max-width: var(--sheet-max-w);
+  max-height: var(--sheet-max-h);
+  overflow: auto;
+  color: var(--sheet-ink);
+  background:
+    radial-gradient(ellipse at 0% 0%, rgba(63, 122, 92, 0.09), transparent 45%),
+    linear-gradient(165deg, #f7faf8 0%, var(--sheet-panel) 55%, var(--sheet-panel-2) 100%);
+  border: 1px solid rgba(231, 242, 235, 0.28);
+  border-radius: 0.45rem;
+  padding: 0.85rem 1rem 1.1rem;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  font-family: var(--font-body);
+  animation: sheet-in 280ms var(--motion) both;
 }
 
-.ft-sheet-banner {
-  margin: 0 0 0.75rem;
-  font-size: 0.85rem;
-  color: #4a5c54;
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.4rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .ft-readonly {
-  opacity: 0.96;
+  opacity: 0.97;
+}
+
+.ft-readonly .ft-input:disabled {
+  opacity: 0.85;
+}
+
+.ft-identity {
+  display: grid;
+  gap: 0.55rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--sheet-line);
+  margin-bottom: 0.15rem;
+}
+
+.ft-sheet-kicker {
+  margin: 0 0 0.2rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sheet-accent);
+}
+
+.ft-identity-main {
+  min-width: 0;
+}
+
+.ft-input-name {
+  width: 100%;
+  max-width: 28rem;
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--sheet-accent);
+  padding: 0.35rem 0.5rem;
+  border: 1px solid transparent;
+  background: transparent;
+}
+
+.ft-input-name:hover,
+.ft-input-name:focus {
+  border-color: var(--sheet-line);
+  background: var(--sheet-input);
+}
+
+.ft-identity-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.75rem;
+  align-items: end;
+}
+
+.ft-sheet-banner {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--sheet-muted);
+}
+
+.ft-section {
+  margin-top: 0.85rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--sheet-line);
+}
+
+.ft-section-head {
+  margin-bottom: 0.45rem;
+}
+
+.ft-section-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--sheet-accent);
+}
+
+.ft-section-body {
+  display: grid;
+  gap: 0.55rem;
 }
 
 .ft-field {
   display: grid;
-  gap: 0.25rem;
-  flex: 1;
-  min-width: 8rem;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.ft-field-compact {
+  width: 4.5rem;
+}
+
+.ft-field-class {
+  min-width: 8.5rem;
+  max-width: 11rem;
+}
+
+.ft-field-stat {
+  width: 5.25rem;
 }
 
 .ft-label {
-  font-size: 0.75rem;
-  letter-spacing: 0.04em;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #5c4a3a;
+  color: var(--sheet-muted);
 }
 
-.ft-name-row,
-.ft-abilities,
-.ft-gear-list {
-  display: grid;
-  gap: 0.5rem;
+.ft-input {
+  width: 100%;
+  max-width: 100%;
+  font: inherit;
+  font-size: 0.92rem;
+  color: var(--sheet-ink);
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--sheet-line);
+  border-radius: 0.3rem;
+  background: var(--sheet-input);
+}
+
+.ft-input:focus {
+  outline: 2px solid rgba(42, 92, 69, 0.35);
+  outline-offset: 1px;
+}
+
+.ft-input:disabled {
+  background: rgba(255, 255, 255, 0.45);
+  color: var(--sheet-muted);
+}
+
+.ft-input-num {
+  width: 4.5rem;
+  max-width: 4.5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ft-input-silver {
+  width: 5.5rem;
+  max-width: 5.5rem;
+}
+
+.ft-input-select {
+  width: 100%;
+  max-width: 11rem;
+}
+
+.ft-textarea {
+  min-height: 3.6rem;
+  max-height: 7rem;
+  resize: vertical;
+  line-height: 1.35;
+}
+
+.ft-vitals-grid,
+.ft-treasure-grid,
+.ft-load-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.75rem;
 }
 
 .ft-abilities {
-  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 5.5rem));
+  gap: 0.45rem 0.55rem;
+  max-width: 100%;
 }
 
 .ft-ability {
   display: grid;
+  gap: 0.2rem;
+  justify-items: center;
+  padding: 0.4rem 0.3rem 0.45rem;
+  border: 1px solid var(--sheet-line);
+  border-radius: 0.35rem;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.ft-ability-name {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--sheet-accent);
+}
+
+.ft-ability .ft-input-num {
+  width: 3.6rem;
+  max-width: 3.6rem;
+}
+
+.ft-mod-wrap {
+  display: flex;
+  align-items: baseline;
   gap: 0.25rem;
-  justify-items: start;
+  font-size: 0.75rem;
+  color: var(--sheet-muted);
+}
+
+.ft-mod {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--sheet-ink);
+  min-width: 1.25rem;
+  text-align: center;
+}
+
+.ft-persona-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem 0.65rem;
+}
+
+.ft-gear-list {
+  display: grid;
+  gap: 0.35rem;
+  /* Prefer sheet scroll over a nested gear scroller for short inventories */
+  max-height: none;
+  padding-right: 0.15rem;
 }
 
 .ft-gear-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) auto 3.6rem minmax(4rem, 7rem) auto 3.6rem auto;
+  gap: 0.3rem;
   align-items: center;
-  margin-bottom: 0.35rem;
+}
+
+.ft-gear-unit {
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sheet-muted);
+}
+
+.ft-gear-desc,
+.ft-gear-tags {
+  min-width: 0;
+}
+
+.ft-gear-remove {
+  padding: 0.25rem 0.45rem;
+  line-height: 1;
+}
+
+.ft-add-gear {
+  justify-self: start;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.ft-hint {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: var(--sheet-muted);
+  max-width: 36rem;
+}
+
+@media (max-width: 42rem) {
+  .ft-abilities {
+    grid-template-columns: repeat(3, minmax(0, 5.5rem));
+  }
+
+  .ft-persona-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ft-gear-row {
+    grid-template-columns: minmax(0, 1fr) auto 3.4rem auto;
+  }
 }
 
 .character-list {
@@ -655,13 +924,13 @@ body {
   }
 }
 
-.surface-doc h3 {
+.surface-doc > h3 {
   margin: 0 0 0.4rem;
   font-family: var(--font-display);
   color: var(--moss);
 }
 
-.surface-doc p {
+.surface-doc > p {
   margin: 0;
   color: var(--muted);
   line-height: 1.45;
