@@ -2,20 +2,20 @@ import { createServer } from "node:http";
 import { env } from "./config/env.js";
 import { createApp } from "./app.js";
 import { openDatabase } from "./db/client.js";
-import { attachPlaceholderWebSocket } from "./ws/placeholder.js";
+import { attachTableRealtime } from "./ws/tableRealtime.js";
 
 const db = openDatabase(env);
 const app = createApp(env, db);
 const server = createServer(app);
 
-attachPlaceholderWebSocket(server, env, db);
+attachTableRealtime(server, env, db);
 
 server.listen(env.port, env.host, () => {
   console.log(
     `Freebooters table listening on http://${env.host}:${env.port}`,
   );
   console.log(`SQLite: ${env.databasePath}`);
-  console.log("PIN session auth enabled (hashed SITE_PIN; HttpOnly cookie).");
+  console.log("PIN session + WebSocket presence/dice enabled.");
 });
 
 function shutdown(signal: string) {

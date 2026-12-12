@@ -1,4 +1,5 @@
 import { createTableShell } from "./table.js";
+import { connectTableSocket } from "./realtime.js";
 
 const gate = document.getElementById("gate");
 const tableApp = document.getElementById("table-app");
@@ -7,8 +8,12 @@ const pinForm = document.getElementById("pin-form");
 const pinInput = document.getElementById("pin");
 const displayNameInput = document.getElementById("display-name");
 const logoutBtn = document.getElementById("logout");
+const wsStatus = document.getElementById("ws-status");
 
 const NAME_KEY = "ft_display_name";
+
+/** @type {ReturnType<typeof connectTableSocket> | null} */
+let socketClient = null;
 
 function getDisplayName() {
   const fromInput =
@@ -32,9 +37,14 @@ const table = createTableShell({
   root: tableApp,
   getDisplayName,
   onDisplayNameChange: setDisplayName,
+  onRollRequest(formula) {
+    socketClient?.roll(formula);
+  },
 });
 
 function showGate(message = "", kind = "") {
+  socketClient?.close();
+  socketClient = null;
   gate.hidden = false;
   tableApp.hidden = true;
   if (gateStatus) {
@@ -42,6 +52,30 @@ function showGate(message = "", kind = "") {
     gateStatus.classList.toggle("ok", kind === "ok");
     gateStatus.classList.toggle("err", kind === "err");
   }
+}
+
+function setWsStatus(text, kind = "") {
+  if (!wsStatus) return;
+  wsStatus.textContent = text;
+  wsStatus.classList.toggle("ok", kind === "ok");
+  wsStatus.classList.toggle("err", kind === "err");
+}
+
+function startRealtime() {
+  socketClient?.close();
+  socketClient = connectTableSocket({
+    displayName: getDisplayName,
+    onPresence(people, selfId) {
+      table.setPresence(people, selfId);
+    },
+    onRoll(roll, meta) {
+      table.handleRoll(roll, meta);
+    },
+    onWelcome() {
+      // presence/rolls handled via onPresence / onRoll
+    },
+    onStatus: setWsStatus,
+  });
 }
 
 function showTable() {
@@ -52,6 +86,7 @@ function showTable() {
     displayNameInput.value = stored;
   }
   table.mount();
+  startRealtime();
 }
 
 async function checkSession() {
@@ -107,6 +142,8 @@ pinForm?.addEventListener("submit", async (event) => {
 });
 
 logoutBtn?.addEventListener("click", async () => {
+  socketClient?.close();
+  socketClient = null;
   try {
     await fetch("/auth/logout", {
       method: "POST",
@@ -119,9 +156,8 @@ logoutBtn?.addEventListener("click", async () => {
 });
 
 displayNameInput?.addEventListener("change", () => {
-  table.setDisplayName(getDisplayName());
-});
-displayNameInput?.addEventListener("input", () => {
+  const name = setDisplayName(getDisplayName());
+  socketClient?.rename(name);
   table.refreshPresence();
 });
 

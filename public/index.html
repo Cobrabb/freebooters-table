@@ -54,6 +54,7 @@
               aria-label="Your display name"
             />
           </label>
+          <p id="ws-status" class="ws-status" aria-live="polite"></p>
           <button type="button" id="logout" class="ghost-btn">Leave</button>
         </div>
       </header>
@@ -61,10 +62,11 @@
       <div class="table-layout">
         <aside class="presence-panel" aria-label="Who is at the table">
           <h2>At the table</h2>
-          <p class="panel-note">
-            Presence chrome — live join/leave arrives in the realtime slice.
-          </p>
+          <p id="presence-note" class="panel-note">Connecting…</p>
           <ul id="presence-list" class="presence-list"></ul>
+
+          <h2 class="feed-heading">Recent rolls</h2>
+          <ol id="roll-feed" class="roll-feed" aria-live="polite"></ol>
         </aside>
 
         <div class="table-main">
@@ -93,13 +95,18 @@
               <div id="surface-empty" class="surface-empty">
                 <p>Your table is blank.</p>
                 <p class="muted">
-                  Open a document tab to place one sheet on your personal view.
-                  Dice will land here for everyone later.
+                  Open a document for your personal view. Shared dice land on
+                  top for everyone.
                 </p>
               </div>
               <div id="surface-doc" class="surface-doc" hidden></div>
-              <div class="dice-layer" aria-hidden="true"></div>
+              <div id="dice-layer" class="dice-layer" aria-live="polite"></div>
             </div>
+          </div>
+
+          <div class="dice-tray-wrap">
+            <p class="dice-tray-label">Roll (server-authoritative)</p>
+            <div id="dice-tray" class="dice-tray"></div>
           </div>
         </div>
       </div>
