@@ -1,52 +1,82 @@
-async function refreshHealth() {
-  const el = document.getElementById("status");
-  if (!el) return;
+import { createTableShell } from "./table.js";
 
-  try {
-    const res = await fetch("/health");
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const schema = data.database?.schemaVersion ?? "?";
-    el.textContent = `Server healthy · schema v${schema} · auth: ${data.auth ?? "none"}`;
-    el.classList.add("ok");
-    el.classList.remove("err");
-  } catch (err) {
-    el.textContent = `Health check failed: ${err instanceof Error ? err.message : String(err)}`;
-    el.classList.add("err");
-    el.classList.remove("ok");
+const gate = document.getElementById("gate");
+const tableApp = document.getElementById("table-app");
+const gateStatus = document.getElementById("gate-status");
+const pinForm = document.getElementById("pin-form");
+const pinInput = document.getElementById("pin");
+const displayNameInput = document.getElementById("display-name");
+const logoutBtn = document.getElementById("logout");
+
+const NAME_KEY = "ft_display_name";
+
+function getDisplayName() {
+  const fromInput =
+    displayNameInput instanceof HTMLInputElement
+      ? displayNameInput.value.trim()
+      : "";
+  if (fromInput) return fromInput;
+  return localStorage.getItem(NAME_KEY) || "Player";
+}
+
+function setDisplayName(name) {
+  const cleaned = name.trim().slice(0, 32) || "Player";
+  localStorage.setItem(NAME_KEY, cleaned);
+  if (displayNameInput instanceof HTMLInputElement) {
+    displayNameInput.value = cleaned;
+  }
+  return cleaned;
+}
+
+const table = createTableShell({
+  root: tableApp,
+  getDisplayName,
+  onDisplayNameChange: setDisplayName,
+});
+
+function showGate(message = "", kind = "") {
+  gate.hidden = false;
+  tableApp.hidden = true;
+  if (gateStatus) {
+    gateStatus.textContent = message;
+    gateStatus.classList.toggle("ok", kind === "ok");
+    gateStatus.classList.toggle("err", kind === "err");
   }
 }
 
-async function refreshAuth() {
-  const el = document.getElementById("auth");
-  if (!el) return;
+function showTable() {
+  gate.hidden = true;
+  tableApp.hidden = false;
+  const stored = localStorage.getItem(NAME_KEY);
+  if (stored && displayNameInput instanceof HTMLInputElement) {
+    displayNameInput.value = stored;
+  }
+  table.mount();
+}
 
+async function checkSession() {
+  const res = await fetch("/api/ping", { credentials: "same-origin" });
+  if (res.status === 401) return false;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return true;
+}
+
+async function boot() {
   try {
-    const res = await fetch("/api/ping", { credentials: "same-origin" });
-    if (res.status === 401) {
-      el.textContent = "Not signed in — enter the site PIN.";
-      el.classList.remove("ok");
-      el.classList.add("err");
-      return;
-    }
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    el.textContent = `Session active · /api/ping ok · ${data.sessionId?.slice(0, 8)}…`;
-    el.classList.add("ok");
-    el.classList.remove("err");
+    const ok = await checkSession();
+    if (ok) showTable();
+    else showGate("Enter the site PIN to sit at the table.");
   } catch (err) {
-    el.textContent = `Auth check failed: ${err instanceof Error ? err.message : String(err)}`;
-    el.classList.add("err");
-    el.classList.remove("ok");
+    showGate(
+      `Could not reach the server: ${err instanceof Error ? err.message : String(err)}`,
+      "err",
+    );
   }
 }
 
-const form = document.getElementById("pin-form");
-form?.addEventListener("submit", async (event) => {
+pinForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const authEl = document.getElementById("auth");
-  const input = document.getElementById("pin");
-  const pin = input instanceof HTMLInputElement ? input.value.trim() : "";
+  const pin = pinInput instanceof HTMLInputElement ? pinInput.value.trim() : "";
 
   try {
     const res = await fetch("/auth/pin", {
@@ -63,23 +93,36 @@ form?.addEventListener("submit", async (event) => {
           : data.error === "invalid_pin"
             ? "Wrong PIN"
             : data.error ?? `HTTP ${res.status}`;
-      if (authEl) {
-        authEl.textContent = msg;
-        authEl.classList.add("err");
-        authEl.classList.remove("ok");
-      }
+      showGate(msg, "err");
       return;
     }
-    if (input instanceof HTMLInputElement) input.value = "";
-    await refreshAuth();
+    if (pinInput instanceof HTMLInputElement) pinInput.value = "";
+    showTable();
   } catch (err) {
-    if (authEl) {
-      authEl.textContent = `PIN request failed: ${err instanceof Error ? err.message : String(err)}`;
-      authEl.classList.add("err");
-      authEl.classList.remove("ok");
-    }
+    showGate(
+      `PIN request failed: ${err instanceof Error ? err.message : String(err)}`,
+      "err",
+    );
   }
 });
 
-refreshHealth();
-refreshAuth();
+logoutBtn?.addEventListener("click", async () => {
+  try {
+    await fetch("/auth/logout", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+  } catch {
+    // Still return to the gate if the network blips.
+  }
+  showGate("Signed out. Enter the PIN to return.", "ok");
+});
+
+displayNameInput?.addEventListener("change", () => {
+  table.setDisplayName(getDisplayName());
+});
+displayNameInput?.addEventListener("input", () => {
+  table.refreshPresence();
+});
+
+boot();

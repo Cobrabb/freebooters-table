@@ -7,35 +7,104 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <main class="shell">
-      <p class="eyebrow">Freebooters on the Frontier</p>
-      <h1>Freebooters Table</h1>
-      <p class="lede">
-        Enter the shared 6-digit site PIN to unlock the table. Game UI, dice, and
-        sheets arrive in later slices.
-      </p>
+    <section id="gate" class="gate" hidden>
+      <main class="gate-shell">
+        <p class="eyebrow">Freebooters on the Frontier</p>
+        <h1>Freebooters Table</h1>
+        <p class="lede">
+          Enter the shared 6-digit site PIN to reach the game table.
+        </p>
 
-      <form id="pin-form" class="pin-form" autocomplete="one-time-code">
-        <label for="pin">Site PIN</label>
-        <div class="pin-row">
-          <input
-            id="pin"
-            name="pin"
-            type="password"
-            inputmode="numeric"
-            pattern="\d{6}"
-            maxlength="6"
-            minlength="6"
-            required
-            placeholder="••••••"
-          />
-          <button type="submit">Unlock</button>
+        <form id="pin-form" class="pin-form" autocomplete="one-time-code">
+          <label for="pin">Site PIN</label>
+          <div class="pin-row">
+            <input
+              id="pin"
+              name="pin"
+              type="password"
+              inputmode="numeric"
+              pattern="\d{6}"
+              maxlength="6"
+              minlength="6"
+              required
+              placeholder="••••••"
+            />
+            <button type="submit">Unlock</button>
+          </div>
+        </form>
+
+        <p id="gate-status" class="status" aria-live="polite"></p>
+      </main>
+    </section>
+
+    <section id="table-app" class="table-app" hidden>
+      <header class="table-topbar">
+        <div class="brand-block">
+          <p class="eyebrow">Freebooters on the Frontier</p>
+          <h1 class="table-title">Freebooters Table</h1>
         </div>
-      </form>
+        <div class="topbar-actions">
+          <label class="display-name">
+            <span>You</span>
+            <input
+              id="display-name"
+              type="text"
+              maxlength="32"
+              value="Judge"
+              aria-label="Your display name"
+            />
+          </label>
+          <button type="button" id="logout" class="ghost-btn">Leave</button>
+        </div>
+      </header>
 
-      <p id="auth" class="status" aria-live="polite">Checking session…</p>
-      <p id="status" class="status" aria-live="polite">Checking health…</p>
-    </main>
-    <script src="/app.js" defer></script>
+      <div class="table-layout">
+        <aside class="presence-panel" aria-label="Who is at the table">
+          <h2>At the table</h2>
+          <p class="panel-note">
+            Presence chrome — live join/leave arrives in the realtime slice.
+          </p>
+          <ul id="presence-list" class="presence-list"></ul>
+        </aside>
+
+        <div class="table-main">
+          <div class="tab-chrome">
+            <div
+              id="tab-list"
+              class="tab-list"
+              role="tablist"
+              aria-label="Open documents"
+            ></div>
+            <div class="tab-actions">
+              <span id="tab-budget" class="tab-budget" aria-live="polite"></span>
+              <button type="button" id="open-doc" class="ghost-btn">
+                Open sample sheet
+              </button>
+            </div>
+          </div>
+
+          <div class="surface-wrap">
+            <div
+              id="table-surface"
+              class="table-surface"
+              role="tabpanel"
+              aria-live="polite"
+            >
+              <div id="surface-empty" class="surface-empty">
+                <p>Your table is blank.</p>
+                <p class="muted">
+                  Open a document tab to place one sheet on your personal view.
+                  Dice will land here for everyone later.
+                </p>
+              </div>
+              <div id="surface-doc" class="surface-doc" hidden></div>
+              <div class="dice-layer" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="/app.js"></script>
   </body>
 </html>

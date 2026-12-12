@@ -8,13 +8,15 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 
 ## Status
 
-**Done:** `scaffold-local`, `pin-session`
+**Done:** `scaffold-local`, `pin-session`, `table-shell`
 
 - Node/TS app with SQLite under `./data/app.db` (gitignored)
 - 6-digit PIN auth: scrypt-hashed PIN, rate limits, HttpOnly session cookie
 - REST under `/api/*` and WebSocket `/ws` require a valid session
+- Post-auth **game table shell**: blank personal surface, presence list chrome (stub until realtime), tab chrome with viewport-scaled max tabs, one document on the table at a time
 - One-command local run via `npm` or Docker Compose
-- Minimal PIN unlock page at `/` (table UI / dice / sheets / chargen come later)
+
+Not yet: live presence/dice, real sheets, chargen, PaaS deploy.
 
 ## Quick start (npm)
 
@@ -26,7 +28,14 @@ npm install
 npm run dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Health (public): [http://127.0.0.1:3000/health](http://127.0.0.1:3000/health).
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Enter PIN `123456` (default) to reach the table. Health (public): [http://127.0.0.1:3000/health](http://127.0.0.1:3000/health).
+
+### View the table shell
+
+1. `npm run dev` → open `http://127.0.0.1:3000`
+2. Unlock with the site PIN
+3. You should see the blank felt surface, **At the table** presence chrome, and tab bar
+4. Click **Open sample sheet** to place a stub document on *your* surface; switch/close tabs — only one document shows at a time; tab limit shrinks on narrower windows
 
 ## Verify PIN session locally
 
@@ -98,7 +107,7 @@ src/
   ws/placeholder.ts  # gated /ws
   app.ts
   index.ts
-public/              # PIN unlock placeholder
+public/              # PIN gate + post-auth table shell (app.js, table.js)
 assets/template/     # Roll20 sheet for later sheet-adapt
 vendor/              # FotF2e Basic Rules PDF
 data/                # SQLite (gitignored contents)
@@ -115,7 +124,6 @@ data/                # SQLite (gitignored contents)
 
 ## Next slices
 
-1. **table-shell** — blank table, presence chrome, tabs  
-2. **realtime-presence-dice** — shared dice + presence  
-3. **sheet-adapt** / **chargen-flow**  
-4. **local-acceptance** then **paas-deploy**
+1. **realtime-presence-dice** — shared dice + live presence on this shell  
+2. **sheet-adapt** / **chargen-flow**  
+3. **local-acceptance** then **paas-deploy**
