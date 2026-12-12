@@ -127,6 +127,8 @@ export function renderCharacterSheet({
   onChange,
   /** Fired after Dead archives the sheet (soft — caller closes tab). */
   onMarkedDead,
+  /** Soft sync after specialized writes (xp/marks/stash) — refresh revision. */
+  onServerSync,
 }) {
   mount.replaceChildren();
   const doc = structuredClone(character.document);
@@ -135,15 +137,34 @@ export function renderCharacterSheet({
   let levelUpBusy = false;
   /** Player-owned sheets lock class / heritage / hp_max / xp / level; judges edit freely. */
   const playerFieldLock = !isJudge;
+  /** @type {Map<string, HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>} */
+  const fieldInputs = new Map();
+  /** @type {HTMLTextAreaElement | null} */
+  let heritageInput = null;
 
   const root = el("div", {
     className: `ft-sheet ${readOnly ? "ft-readonly" : ""}`,
   });
 
+  function currentRevision() {
+    return Math.max(1, Math.floor(Number(character.revision) || 1));
+  }
+
+  function noteServerCharacter(serverCharacter) {
+    if (!serverCharacter) return;
+    if (serverCharacter.revision != null) {
+      character.revision = serverCharacter.revision;
+    }
+    onServerSync?.(serverCharacter);
+  }
+
   function scheduleSave() {
     if (readOnly) return;
     window.clearTimeout(saveTimer);
-    saveTimer = window.setTimeout(() => onChange?.(collect()), 350);
+    saveTimer = window.setTimeout(
+      () => onChange?.(collect(), { expectedRevision: currentRevision() }),
+      350,
+    );
   }
 
   function collect() {
@@ -168,16 +189,18 @@ export function renderCharacterSheet({
     Object.assign(doc, nextDoc);
     renderCharacterSheet({
       mount,
-      character: { ...character, document: doc },
+      character: { ...character, document: doc, revision: character.revision },
       readOnly,
       judgeMode,
       isJudge,
       onChange,
       onMarkedDead,
+      onServerSync,
     });
   }
 
   function bindNumber(key, input, { locked = false } = {}) {
+    fieldInputs.set(key, input);
     input.value = String(doc[key] ?? "");
     input.disabled = readOnly || locked;
     input.addEventListener("input", () => {
@@ -203,6 +226,7 @@ export function renderCharacterSheet({
   }
 
   function bindText(key, input, { locked = false } = {}) {
+    fieldInputs.set(key, input);
     input.value = String(doc[key] ?? "");
     input.disabled = readOnly || locked;
     input.addEventListener("input", () => {
@@ -211,6 +235,69 @@ export function renderCharacterSheet({
       scheduleSave();
     });
     return input;
+  }
+
+  /**
+   * Soft in-place document apply — keep DOM mounted; skip overwriting the
+   * focused field so typing is not yanked by remote/WS patches.
+   */
+  function softApplyDocument(nextDoc, { preserveFocus = true } = {}) {
+    if (!nextDoc || typeof nextDoc !== "object") return;
+    const active = document.activeElement;
+    const hasMarks = Object.prototype.hasOwnProperty.call(
+      nextDoc,
+      "ability_marks",
+    );
+
+    for (const [key, input] of fieldInputs) {
+      if (nextDoc[key] === undefined) continue;
+      // Keep in-progress typing; next save may 409 and refresh cleanly.
+      if (preserveFocus && active === input) continue;
+      doc[key] = nextDoc[key];
+      input.value = String(nextDoc[key] ?? "");
+    }
+
+    if (nextDoc.heritage !== undefined) {
+      if (!(preserveFocus && heritageInput && active === heritageInput)) {
+        doc.heritage = nextDoc.heritage;
+        if (heritageInput) {
+          heritageInput.value = heritageDisplayName(doc.heritage);
+        }
+      }
+    }
+
+    if (nextDoc.class !== undefined) {
+      const classEl = fieldInputs.get("class");
+      if (!(preserveFocus && classEl && active === classEl)) {
+        doc.class = nextDoc.class;
+        if (classEl) classEl.value = doc.class || "Fighter";
+      }
+    }
+
+    if (hasMarks && nextDoc.ability_marks && typeof nextDoc.ability_marks === "object") {
+      ensureLevelingFields(doc);
+      doc.ability_marks = {
+        ...doc.ability_marks,
+        ...nextDoc.ability_marks,
+      };
+    }
+    for (const key of [...MARKABLE, "luck"]) {
+      if (typeof syncAbilityUi === "function") syncAbilityUi(key);
+    }
+
+    if (Array.isArray(nextDoc.gear)) {
+      const gearFocused = gearList.contains?.(active);
+      doc.gear = structuredClone(nextDoc.gear);
+      if (!gearFocused) renderGear();
+    }
+
+    if (Array.isArray(nextDoc.advanced_moves)) {
+      doc.advanced_moves = [...nextDoc.advanced_moves];
+    }
+
+    if (typeof syncStashControls === "function") syncStashControls();
+    if (typeof syncXpControls === "function") syncXpControls();
+    refreshDerived();
   }
 
   const modSpans = {};
@@ -254,10 +341,12 @@ export function renderCharacterSheet({
   }
   classSelect.value = doc.class || "Fighter";
   classSelect.disabled = readOnly || playerFieldLock;
+  fieldInputs.set("class", classSelect);
   classSelect.addEventListener("change", () => {
     if (readOnly || playerFieldLock) return;
     doc.class = classSelect.value;
-    onChange?.(collect());
+    onChange?.(collect(), { expectedRevision: currentRevision() });
+    // Class change reshapes playbook UI — full remount is intentional here.
     remount(doc);
   });
 
@@ -363,9 +452,19 @@ export function renderCharacterSheet({
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ delta }),
+        body: JSON.stringify({
+          delta,
+          expectedRevision: currentRevision(),
+        }),
       });
       const data = await res.json();
+      if (res.status === 409 && data.character) {
+        softApplyDocument(data.character.document ?? {}, {
+          preserveFocus: true,
+        });
+        noteServerCharacter(data.character);
+        throw new Error(data.error || "conflict");
+      }
       if (!res.ok || !data.ok) {
         throw new Error(data.error || `HTTP ${res.status}`);
       }
@@ -374,10 +473,13 @@ export function renderCharacterSheet({
         doc.xp = serverXp;
         syncXpControls();
       }
+      noteServerCharacter(data.character);
     } catch (err) {
       console.error("award xp failed", err);
-      doc.xp = prev;
-      syncXpControls();
+      if (String(err?.message || err) !== "conflict") {
+        doc.xp = prev;
+        syncXpControls();
+      }
     } finally {
       xpBusy = false;
       if (!readOnly) markXpBtn.disabled = false;
@@ -541,10 +643,18 @@ export function renderCharacterSheet({
           body: JSON.stringify({
             ability,
             count: Math.min(ABILITY_MARK_CAPACITY, snapshot.marks + 1),
+            expectedRevision: currentRevision(),
           }),
         },
       );
       const data = await res.json();
+      if (res.status === 409 && data.character) {
+        softApplyDocument(data.character.document ?? {}, {
+          preserveFocus: true,
+        });
+        noteServerCharacter(data.character);
+        throw new Error("conflict");
+      }
       if (!res.ok || !data.ok) {
         throw new Error(data.error || `HTTP ${res.status}`);
       }
@@ -556,12 +666,15 @@ export function renderCharacterSheet({
         doc[ability] = serverDoc[ability];
         syncAbilityUi(ability);
       }
+      noteServerCharacter(data.character);
     } catch (err) {
       console.error("ability marks failed", err);
-      doc.ability_marks[ability] = snapshot.marks;
-      doc[`${ability}_max`] = snapshot.perm;
-      doc[ability] = snapshot.temp;
-      syncAbilityUi(ability);
+      if (String(err?.message || err) !== "conflict") {
+        doc.ability_marks[ability] = snapshot.marks;
+        doc[`${ability}_max`] = snapshot.perm;
+        doc[ability] = snapshot.temp;
+        syncAbilityUi(ability);
+      }
     } finally {
       marksBusy = false;
       if (ui && !readOnly) ui.markBtn.disabled = false;
@@ -883,6 +996,7 @@ export function renderCharacterSheet({
         levelUpBusy = true;
         confirm.disabled = true;
         try {
+          body.expectedRevision = currentRevision();
           const res = await fetch(`/api/characters/${character.id}/level-up`, {
             method: "POST",
             credentials: "same-origin",
@@ -890,6 +1004,16 @@ export function renderCharacterSheet({
             body: JSON.stringify(body),
           });
           const payload = await res.json();
+          if (res.status === 409 && payload.character) {
+            softApplyDocument(payload.character.document ?? {}, {
+              preserveFocus: false,
+            });
+            noteServerCharacter(payload.character);
+            errLine.textContent = "Conflict — refreshed; try again.";
+            levelUpBusy = false;
+            confirm.disabled = false;
+            return;
+          }
           if (!res.ok) {
             errLine.textContent = `Failed: ${payload.error || res.status}`;
             levelUpBusy = false;
@@ -900,7 +1024,7 @@ export function renderCharacterSheet({
           if (next) {
             Object.assign(doc, next);
             ensureLevelingFields(doc);
-            onChange?.(collect());
+            noteServerCharacter(payload.character);
             remount(doc);
           }
         } catch (err) {
@@ -961,6 +1085,7 @@ export function renderCharacterSheet({
           // Name only — heritage ability text is not listed here (Slice I).
           input.value = heritageDisplayName(doc.heritage);
           input.disabled = readOnly || playerFieldLock;
+          heritageInput = input;
           input.addEventListener("input", () => {
             if (readOnly || playerFieldLock) return;
             setHeritageDisplayName(doc, input.value);
@@ -1179,9 +1304,16 @@ export function renderCharacterSheet({
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: "{}",
+        body: JSON.stringify({ expectedRevision: currentRevision() }),
       });
       const data = await res.json();
+      if (res.status === 409 && data.character) {
+        softApplyDocument(data.character.document ?? {}, {
+          preserveFocus: true,
+        });
+        noteServerCharacter(data.character);
+        throw new Error("conflict");
+      }
       if (!res.ok || !data.ok) {
         throw new Error(data.error || `HTTP ${res.status}`);
       }
@@ -1193,13 +1325,16 @@ export function renderCharacterSheet({
         syncStashControls();
         syncXpControls();
       }
+      noteServerCharacter(data.character);
     } catch (err) {
       console.error("stash failed", err);
-      doc.silver_on_hand = prevOnHand;
-      doc.silver_in_stash = prevStash;
-      doc.xp = prevXp;
-      syncStashControls();
-      syncXpControls();
+      if (String(err?.message || err) !== "conflict") {
+        doc.silver_on_hand = prevOnHand;
+        doc.silver_in_stash = prevStash;
+        doc.xp = prevXp;
+        syncStashControls();
+        syncXpControls();
+      }
     } finally {
       stashBusy = false;
       syncStashControls();
@@ -1216,7 +1351,7 @@ export function renderCharacterSheet({
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: "{}",
+        body: JSON.stringify({ expectedRevision: currentRevision() }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
@@ -1265,26 +1400,29 @@ export function renderCharacterSheet({
   refreshDerived();
 
   return {
-    applyDocument(nextDoc) {
-      // Soft apply for remote patches — avoid full remount when possible.
-      Object.assign(doc, nextDoc);
-      syncStashControls();
-      syncXpControls();
-      remount(doc);
+    applyDocument(nextDoc, opts = {}) {
+      softApplyDocument(nextDoc, {
+        preserveFocus: opts.preserveFocus !== false,
+      });
+      if (opts.revision != null) {
+        character.revision = opts.revision;
+      }
     },
     softApplyTreasure(nextDoc) {
-      if (!nextDoc || typeof nextDoc !== "object") return;
-      if (nextDoc.silver_on_hand !== undefined) {
-        doc.silver_on_hand = nextDoc.silver_on_hand;
-      }
-      if (nextDoc.silver_in_stash !== undefined) {
-        doc.silver_in_stash = nextDoc.silver_in_stash;
-      }
-      if (nextDoc.xp !== undefined) {
-        doc.xp = nextDoc.xp;
-      }
-      syncStashControls();
-      syncXpControls();
+      softApplyDocument(
+        {
+          silver_on_hand: nextDoc?.silver_on_hand,
+          silver_in_stash: nextDoc?.silver_in_stash,
+          xp: nextDoc?.xp,
+        },
+        { preserveFocus: true },
+      );
+    },
+    setRevision(revision) {
+      if (revision != null) character.revision = revision;
+    },
+    getRevision() {
+      return currentRevision();
     },
     destroy() {
       window.clearTimeout(saveTimer);
