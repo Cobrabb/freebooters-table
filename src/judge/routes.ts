@@ -5,6 +5,7 @@ import path from "node:path";
 import type { AppDatabase } from "../db/client.js";
 import type { AppEnv } from "../config/env.js";
 import { requireJudge, type AuthedRequest } from "../auth/middleware.js";
+import { resolvePlayerId } from "../auth/player.js";
 import { transferSeatOwnership } from "../characters/store.js";
 
 /**
@@ -20,6 +21,7 @@ export function createJudgeRouter(env: AppEnv, db: AppDatabase): Router {
    * Cookie-clear reconnect: move a disconnected player's sheets onto a
    * connected player's ft_player id.
    * Body: { fromOwnerId, toOwnerId, toOwnerName? }
+   * Judge cannot transfer their own seat / sheets (Slice M).
    */
   router.post("/takeover-seat", (req: AuthedRequest, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -33,7 +35,14 @@ export function createJudgeRouter(env: AppEnv, db: AppDatabase): Router {
       res.status(400).json({ ok: false, error: "bad_owner" });
       return;
     }
-    const result = transferSeatOwnership(db, fromOwnerId, toOwnerId, toOwnerName);
+    const judgePlayerId = resolvePlayerId(req, res, env);
+    if (fromOwnerId === judgePlayerId) {
+      res.status(400).json({ ok: false, error: "cannot_transfer_own_seat" });
+      return;
+    }
+    const result = transferSeatOwnership(db, fromOwnerId, toOwnerId, toOwnerName, {
+      forbidFromOwnerId: judgePlayerId,
+    });
     if (!result.ok) {
       res.status(400).json({ ok: false, error: result.error });
       return;

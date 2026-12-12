@@ -66,6 +66,8 @@ function getDisplayName() {
   if (isUsableDisplayName(fromInput)) return fromInput.slice(0, 32);
   const stored = readStoredDisplayName();
   if (stored) return stored;
+  // Judge sessions skip the name prompt; presence still needs a label.
+  if (isJudge) return "Judge";
   return "";
 }
 
@@ -86,10 +88,22 @@ function setDisplayName(name) {
 
 /**
  * Ask once for a display name when none is stored.
+ * Judge sessions skip the prompt entirely (Slice M).
  * Never block the UI: cancel / empty leaves the topbar input focused.
- * Does not invent a "Judge" default (Slice J); intentional "Judge" is fine.
+ * Does not invent a "Judge" default for players (Slice J); intentional "Judge" is fine.
  */
 function ensureDisplayName() {
+  if (isJudge) {
+    const name = getDisplayName();
+    if (
+      displayNameInput instanceof HTMLInputElement &&
+      !displayNameInput.value.trim()
+    ) {
+      // Show label in the topbar without writing the name cookie.
+      displayNameInput.value = name;
+    }
+    return name;
+  }
   let name = getDisplayName();
   if (isUsableDisplayName(name)) {
     return setDisplayName(name);
@@ -112,6 +126,9 @@ async function refreshCharacters() {
   if (typeof data.isJudge === "boolean") {
     isJudge = data.isJudge;
     table.setJudgeMode?.(isJudge);
+  }
+  if (typeof data.playerId === "string" && data.playerId) {
+    table.setSelfPlayerId?.(data.playerId);
   }
   table.setCharacters(data.characters ?? []);
   return data;
@@ -211,11 +228,15 @@ async function takeoverSeat(fromOwnerId, toOwnerId, toOwnerName) {
     setWsStatus("Seat transfer rejected — judge PIN required", "err");
     return;
   }
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    setWsStatus(`Seat transfer failed (${res.status})`, "err");
+    const reason =
+      data.error === "cannot_transfer_own_seat"
+        ? "Can’t transfer your own judge seat"
+        : `Seat transfer failed (${res.status})`;
+    setWsStatus(reason, "err");
     return;
   }
-  const data = await res.json().catch(() => ({}));
   await refreshCharacters();
   setWsStatus(
     `Transferred ${data.moved ?? 0} sheet(s) to ${toOwnerName || "player"}`,
@@ -556,6 +577,9 @@ async function checkSession() {
   const data = await res.json().catch(() => ({}));
   isJudge = !!data.isJudge;
   table.setJudgeMode?.(isJudge);
+  if (typeof data.playerId === "string" && data.playerId) {
+    table.setSelfPlayerId?.(data.playerId);
+  }
   return true;
 }
 
@@ -595,6 +619,11 @@ pinForm?.addEventListener("submit", async (event) => {
       return;
     }
     if (pinInput instanceof HTMLInputElement) pinInput.value = "";
+    isJudge = !!data.isJudge;
+    table.setJudgeMode?.(isJudge);
+    if (typeof data.playerId === "string" && data.playerId) {
+      table.setSelfPlayerId?.(data.playerId);
+    }
     await showTable();
   } catch (err) {
     showGate(
@@ -617,6 +646,7 @@ logoutBtn?.addEventListener("click", async () => {
   }
   isJudge = false;
   table.setJudgeMode?.(false);
+  table.setSelfPlayerId?.(null);
   showGate("Signed out. Enter the PIN to return.", "ok");
 });
 

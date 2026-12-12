@@ -410,9 +410,13 @@ export function transferSeatOwnership(
   fromOwnerId: string,
   toOwnerId: string,
   toOwnerName?: string,
+  opts: { forbidFromOwnerId?: string } = {},
 ): { ok: true; moved: number } | { ok: false; error: string } {
   if (!fromOwnerId || !toOwnerId) return { ok: false, error: "bad_owner" };
   if (fromOwnerId === toOwnerId) return { ok: false, error: "same_owner" };
+  if (opts.forbidFromOwnerId && fromOwnerId === opts.forbidFromOwnerId) {
+    return { ok: false, error: "cannot_transfer_own_seat" };
+  }
   const label =
     (toOwnerName || "").trim().slice(0, 32) ||
     (

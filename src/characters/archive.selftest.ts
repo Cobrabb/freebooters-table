@@ -101,6 +101,23 @@ const after = getCharacter(db, seatChar.id);
 assert.equal(after?.ownerId, ownerB);
 assert.equal(after?.ownerName, "Bea");
 
+// Slice M: judge cannot transfer their own seat
+const judgeSeat = createCharacter(db, ownerB, "JudgeSheet", "Judge");
+const blocked = transferSeatOwnership(db, ownerB, ownerA, "Ada", {
+  forbidFromOwnerId: ownerB,
+});
+assert.equal(blocked.ok, false);
+if (!blocked.ok) assert.equal(blocked.error, "cannot_transfer_own_seat");
+assert.equal(getCharacter(db, judgeSeat.id)?.ownerId, ownerB);
+
+// forbidFromOwnerId does not block transferring someone else's seat
+const other = createCharacter(db, ownerA, "Other", "Ada");
+const allowed = transferSeatOwnership(db, ownerA, ownerB, "Judge", {
+  forbidFromOwnerId: ownerB,
+});
+assert.equal(allowed.ok, true);
+assert.equal(getCharacter(db, other.id)?.ownerId, ownerB);
+
 db.close();
 fs.rmSync(tmpDir, { recursive: true, force: true });
 
