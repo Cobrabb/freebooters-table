@@ -96,6 +96,8 @@ function parseRow(row: CharacterDbRow): CharacterRow {
 }
 
 function toSummary(full: CharacterRow): CharacterSummary {
+  // Dead freebooters always count as archived in roster payloads.
+  const archived = full.archived || full.dead;
   return {
     id: full.id,
     ownerId: full.ownerId,
@@ -103,7 +105,7 @@ function toSummary(full: CharacterRow): CharacterSummary {
     name: full.name,
     class: full.document.class,
     level: full.document.level,
-    archived: full.archived,
+    archived,
     dead: full.dead,
     inheritanceClaimed: full.inheritanceClaimed,
     stash: Math.max(
@@ -260,6 +262,10 @@ export function setCharacterArchived(
   // Only judges may restore (unarchive) a sheet.
   if (!archived && !opts.asJudge) {
     return { ok: false, error: "judge_required" };
+  }
+  // Dead freebooters stay in the archived list — cannot be restored.
+  if (!archived && existing.dead) {
+    return { ok: false, error: "dead" };
   }
   const check = assertExpectedRevision(
     existing.revision,

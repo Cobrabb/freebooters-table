@@ -53,6 +53,7 @@ function summaryPayload(character: {
   revision?: number;
   updatedAt: string;
 }) {
+  const dead = !!character.dead;
   return {
     id: character.id,
     ownerId: character.ownerId,
@@ -60,8 +61,8 @@ function summaryPayload(character: {
     name: character.name,
     class: character.document.class,
     level: character.document.level,
-    archived: character.archived,
-    dead: !!character.dead,
+    archived: !!character.archived || dead,
+    dead,
     inheritanceClaimed: !!character.inheritanceClaimed,
     stash: Math.max(
       0,
@@ -123,8 +124,11 @@ function characterResponse(
   asJudge: boolean,
 ) {
   const ownedByMe = character.ownerId === playerId;
+  const dead = !!character.dead;
   return {
     ...character,
+    archived: !!character.archived || dead,
+    dead,
     ownedByMe,
     canEdit: ownedByMe || asJudge,
   };

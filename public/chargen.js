@@ -316,21 +316,92 @@ export function createChargenWizard({
 
   function renderInherit(step) {
     const stash = Number(step.options?.stash) || 0;
-    const xp = Number(step.options?.xp) || stash;
-    const silver = Number(step.options?.silver) || stash * 10;
+    const silverPer = Number(step.options?.silverPerCircle) || 10;
     const name = step.options?.name || "the dead freebooter";
     const line = document.createElement("p");
     line.textContent = `${name} · ${stash} stash`;
     body.append(line);
-    addBtn(
-      `${xp} XP`,
-      () => choose({ choice: "xp" }).catch(fail),
+
+    const form = document.createElement("div");
+    form.className = "chargen-pane__inherit";
+
+    const xpLabel = document.createElement("label");
+    xpLabel.textContent = "XP";
+    const xpInput = document.createElement("input");
+    xpInput.type = "number";
+    xpInput.min = "0";
+    xpInput.max = String(stash);
+    xpInput.step = "1";
+    xpInput.value = String(stash);
+    xpInput.className = "chargen-pane__input chargen-pane__input--num";
+    xpLabel.append(xpInput);
+
+    const silverLabel = document.createElement("label");
+    silverLabel.textContent = "Silver circles";
+    const silverInput = document.createElement("input");
+    silverInput.type = "number";
+    silverInput.min = "0";
+    silverInput.max = String(stash);
+    silverInput.step = "1";
+    silverInput.value = "0";
+    silverInput.className = "chargen-pane__input chargen-pane__input--num";
+    silverLabel.append(silverInput);
+
+    const summary = document.createElement("p");
+    summary.className = "panel-note";
+
+    function readSplit() {
+      const xp = Math.floor(Number(xpInput.value));
+      const silverCircles = Math.floor(Number(silverInput.value));
+      return { xp, silverCircles };
+    }
+
+    function syncSummary() {
+      const { xp, silverCircles } = readSplit();
+      const ok =
+        Number.isFinite(xp) &&
+        Number.isFinite(silverCircles) &&
+        xp >= 0 &&
+        silverCircles >= 0 &&
+        xp + silverCircles === stash;
+      const sp = (Number.isFinite(silverCircles) ? silverCircles : 0) * silverPer;
+      summary.textContent = ok
+        ? `${xp} XP + ${sp} sp`
+        : `Must total ${stash} circles`;
+      confirmBtn.disabled = !ok;
+    }
+
+    // Keep the two fields complementary when one changes (still editable both ways).
+    xpInput.addEventListener("input", () => {
+      const xp = Math.max(0, Math.min(stash, Math.floor(Number(xpInput.value) || 0)));
+      xpInput.value = String(xp);
+      silverInput.value = String(stash - xp);
+      syncSummary();
+    });
+    silverInput.addEventListener("input", () => {
+      const silverCircles = Math.max(
+        0,
+        Math.min(stash, Math.floor(Number(silverInput.value) || 0)),
+      );
+      silverInput.value = String(silverCircles);
+      xpInput.value = String(stash - silverCircles);
+      syncSummary();
+    });
+
+    form.append(xpLabel, silverLabel, summary);
+    body.append(form);
+
+    let confirmBtn = null;
+    confirmBtn = addBtn(
+      "Take inheritance",
+      () => {
+        const { xp, silverCircles } = readSplit();
+        if (xp + silverCircles !== stash) return;
+        choose({ xp, silverCircles }).catch(fail);
+      },
       true,
     );
-    addBtn(
-      `${silver} silver pieces`,
-      () => choose({ choice: "silver" }).catch(fail),
-    );
+    syncSummary();
   }
 
   function renderChooseExtras(step) {
@@ -480,6 +551,7 @@ export function createChargenWizard({
     btn.textContent = label;
     btn.addEventListener("click", onClick);
     actions.append(btn);
+    return btn;
   }
 
   function fail(err) {

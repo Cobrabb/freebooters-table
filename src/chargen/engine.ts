@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import { abilityMod, emptyDocument, type CharacterDocument } from "../characters/document.js";
+import { splitInheritance } from "../characters/stash.js";
 import { parseFormula, rollDice } from "../dice/roll.js";
 import {
   ABILITIES,
@@ -57,7 +58,10 @@ export type InheritanceOffer = {
 };
 
 export type InheritanceChoice = InheritanceOffer & {
-  choice: "xp" | "silver";
+  /** Stash circles taken as XP (1 circle = 1 XP). */
+  xp: number;
+  /** Stash circles taken as silver (1 circle = 10 sp). */
+  silverCircles: number;
 };
 
 export function stepOrder(state: ChargenState): ChargenStepId[] {
@@ -179,10 +183,12 @@ function formatStepResult(
   switch (id) {
     case "inherit": {
       if (!state.inheritance) return null;
-      if (state.inheritance.choice === "xp") {
-        return `${state.inheritance.stash} XP from ${state.inheritance.name}`;
-      }
-      return `${state.inheritance.stash * 10} sp from ${state.inheritance.name}`;
+      const { xp, silverCircles, name } = state.inheritance;
+      const parts: string[] = [];
+      if (xp > 0) parts.push(`${xp} XP`);
+      if (silverCircles > 0) parts.push(`${silverCircles * 10} sp`);
+      if (parts.length === 0) return `nothing from ${name}`;
+      return `${parts.join(" + ")} from ${name}`;
     }
     case "class":
       return state.class ?? null;
@@ -381,9 +387,9 @@ export function stepView(state: ChargenState): StepView {
           characterId: offer?.characterId,
           name: offer?.name,
           stash,
-          xp: stash,
-          silver: stash * 10,
-          choices: ["xp", "silver"],
+          maxXp: stash,
+          maxSilver: stash * 10,
+          silverPerCircle: 10,
         },
         summary: state.inheritance,
       };
@@ -631,15 +637,34 @@ export function chooseStep(
   if (step === "inherit") {
     const offer = state.inheritanceOffer;
     if (!offer || offer.stash < 1) throw new Error("no_inheritance");
-    const choice = String(payload.choice || "");
-    if (choice !== "xp" && choice !== "silver") {
+
+    let xpCircles: number;
+    let silverCircles: number;
+
+    // Preferred: explicit split of stash circles between XP and silver.
+    if (payload.xp != null || payload.silverCircles != null) {
+      xpCircles = Math.floor(Number(payload.xp));
+      silverCircles = Math.floor(Number(payload.silverCircles));
+    } else if (payload.choice === "xp") {
+      // Legacy all-XP / all-silver payloads still accepted.
+      xpCircles = offer.stash;
+      silverCircles = 0;
+    } else if (payload.choice === "silver") {
+      xpCircles = 0;
+      silverCircles = offer.stash;
+    } else {
       throw new Error("invalid_choice");
     }
+
+    const split = splitInheritance(offer.stash, xpCircles, silverCircles);
+    if (!split.ok) throw new Error("invalid_split");
+
     state.inheritance = {
       characterId: offer.characterId,
       name: offer.name,
       stash: offer.stash,
-      choice,
+      xp: split.xpCircles,
+      silverCircles: split.silverCircles,
     };
     state.lockedSteps.inherit = true;
     advance(state);
@@ -1331,11 +1356,16 @@ export function buildCharacterDocument(state: ChargenState): CharacterDocument {
   doc.gear = state.gear?.items ?? [];
   doc.carried = doc.gear.reduce((s, g) => s + (Number(g.weight) || 0), 0);
   doc.silver_on_hand = state.silver?.total ?? 0;
-  if (state.inheritance?.choice === "silver") {
-    doc.silver_on_hand += state.inheritance.stash * 10;
-  }
-  if (state.inheritance?.choice === "xp") {
-    doc.xp = Math.max(0, Math.min(300, state.inheritance.stash));
+  if (state.inheritance) {
+    const split = splitInheritance(
+      state.inheritance.stash,
+      state.inheritance.xp,
+      state.inheritance.silverCircles,
+    );
+    if (split.ok) {
+      doc.silver_on_hand += split.silver;
+      doc.xp = Math.max(0, Math.min(300, split.xp));
+    }
   }
   return doc;
 }
