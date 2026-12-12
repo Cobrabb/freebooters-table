@@ -102,6 +102,72 @@ export function createCharacterRouter(
     });
   });
 
+  /**
+   * Owner or judge awards XP without a free-form PATCH (xp is player-locked).
+   * Body: { delta?: number } — defaults to +1; clamped to [0, 300].
+   */
+  router.post("/:id/xp", (req: AuthedRequest, res) => {
+    const playerId = resolvePlayerId(req, res, env);
+    const asJudge = isJudgeSession(req.session);
+    const id = String(req.params.id);
+    const character = getCharacter(db, id);
+    if (!character) {
+      res.status(404).json({ ok: false, error: "not_found" });
+      return;
+    }
+    if (character.ownerId !== playerId && !asJudge) {
+      res.status(403).json({ ok: false, error: "forbidden" });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const rawDelta =
+      body.delta === undefined || body.delta === null ? 1 : Number(body.delta);
+    const delta = Math.floor(rawDelta);
+    if (!Number.isFinite(delta) || delta === 0) {
+      res.status(400).json({ ok: false, error: "bad_delta" });
+      return;
+    }
+
+    const current = Math.floor(Number(character.document.xp) || 0);
+    const nextXp = Math.max(0, Math.min(300, current + delta));
+    const result = updateCharacter(
+      db,
+      id,
+      playerId,
+      { xp: nextXp },
+      { asJudge },
+    );
+    if (!result.ok) {
+      const status =
+        result.error === "not_found"
+          ? 404
+          : result.error === "forbidden"
+            ? 403
+            : 400;
+      res.status(status).json({ ok: false, error: result.error });
+      return;
+    }
+
+    const ownedByMe = result.character.ownerId === playerId;
+    events.broadcastCharacter?.({
+      type: "character.updated",
+      character: {
+        ...summaryPayload(result.character),
+        document: result.character.document,
+      },
+    });
+
+    res.json({
+      ok: true,
+      character: {
+        ...result.character,
+        ownedByMe,
+        canEdit: ownedByMe || asJudge,
+      },
+    });
+  });
+
   router.get("/:id/level-up", (req: AuthedRequest, res) => {
     const asJudge = isJudgeSession(req.session);
     const id = String(req.params.id);

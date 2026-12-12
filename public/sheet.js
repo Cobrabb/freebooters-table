@@ -340,19 +340,51 @@ export function renderCharacterSheet({
     }
   }
 
+  let xpBusy = false;
+
   const markXpBtn = el("button", {
     type: "button",
     className: "ghost-btn",
     text: "+1 XP",
-    onClick: () => {
-      // XP is locked on player PATCH — owners/judges award via dedicated
-      // POST /xp (wired below after Slice I merge). Optimistic local bump
-      // keeps the sheet from remounting.
-      if (readOnly) return;
-      doc.xp = Math.min(300, Math.floor(Number(doc.xp) || 0) + 1);
+  });
+
+  async function awardXpDelta(delta = 1) {
+    if (readOnly || xpBusy) return;
+    xpBusy = true;
+    markXpBtn.disabled = true;
+    const prev = Math.floor(Number(doc.xp) || 0);
+    // Optimistic in-place bump — do not remount the sheet.
+    doc.xp = Math.max(0, Math.min(300, prev + delta));
+    syncXpControls();
+    try {
+      const res = await fetch(`/api/characters/${character.id}/xp`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ delta }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      const serverXp = Math.floor(Number(data.character?.document?.xp));
+      if (Number.isFinite(serverXp)) {
+        doc.xp = serverXp;
+        syncXpControls();
+      }
+    } catch (err) {
+      console.error("award xp failed", err);
+      doc.xp = prev;
       syncXpControls();
-      onChange?.(collect());
-    },
+    } finally {
+      xpBusy = false;
+      if (!readOnly) markXpBtn.disabled = false;
+    }
+  }
+
+  // XP is locked on player PATCH — owners/judges use POST /xp.
+  markXpBtn.addEventListener("click", () => {
+    void awardXpDelta(1);
   });
   if (readOnly) {
     markXpBtn.disabled = true;
@@ -575,7 +607,9 @@ export function renderCharacterSheet({
             className: "ft-hint",
             text: data.error
               ? `Cannot level up (${data.error}).`
-              : `Need XP greater than ${data.threshold ?? threshold}.`,
+              : `Need XP greater than ${
+                  data.threshold ?? xpThreshold(doc.level)
+                }.`,
           }),
           el("button", {
             type: "button",
