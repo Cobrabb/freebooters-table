@@ -276,6 +276,29 @@ export function createTableShell({
     renderTabs();
   }
 
+  function dieShapeClass(sides) {
+    if (POLYHEDRAL.includes(sides)) return `die-d${sides}`;
+    return "die-square";
+  }
+
+  function facesForRoll(roll) {
+    if (Array.isArray(roll.faces) && roll.faces.length > 0) {
+      return roll.faces;
+    }
+    const sidesGuess = Number(
+      String(roll.formula || "").match(/d(\d+)/i)?.[1] || 6,
+    );
+    return (roll.results || []).map((value) => ({
+      sides: sidesGuess,
+      value,
+    }));
+  }
+
+  function formatMod(modifier) {
+    if (!modifier) return "";
+    return modifier > 0 ? ` + ${modifier}` : ` − ${Math.abs(modifier)}`;
+  }
+
   function landDice(roll) {
     if (!diceLayer) return;
     const cluster = document.createElement("div");
@@ -288,16 +311,19 @@ export function createTableShell({
     label.textContent = `${roll.roller} · ${roll.formula}`;
     cluster.append(label);
 
-    for (const value of roll.results) {
+    for (const face of facesForRoll(roll)) {
       const die = document.createElement("span");
-      die.className = "die";
-      die.textContent = String(value);
+      die.className = `die ${dieShapeClass(face.sides)}`;
+      die.dataset.sides = String(face.sides);
+      die.title = `d${face.sides}`;
+      die.textContent = String(face.value);
       cluster.append(die);
     }
 
     const total = document.createElement("div");
     total.className = "dice-total";
-    total.textContent = `= ${roll.total}`;
+    const mod = Number(roll.modifier) || 0;
+    total.textContent = `${formatMod(mod)} = ${roll.total}`.trim();
     cluster.append(total);
 
     diceLayer.append(cluster);
@@ -318,8 +344,9 @@ export function createTableShell({
     li.innerHTML = `<strong></strong> <span class="formula"></span> <span class="results"></span> <span class="when"></span>`;
     li.querySelector("strong").textContent = roll.roller;
     li.querySelector(".formula").textContent = roll.formula;
+    const mod = Number(roll.modifier) || 0;
     li.querySelector(".results").textContent =
-      `[${(roll.results || []).join(", ")}] = ${roll.total}`;
+      `[${(roll.results || []).join(", ")}]${formatMod(mod)} = ${roll.total}`;
     li.querySelector(".when").textContent = when;
     rollFeed.prepend(li);
     while (rollFeed.children.length > 20) {
@@ -338,17 +365,35 @@ export function createTableShell({
     for (const sides of POLYHEDRAL) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "die-btn";
+      btn.className = `die-btn die-btn-shape ${dieShapeClass(sides)}`;
       btn.textContent = `d${sides}`;
+      btn.title = `Roll 1d${sides}`;
       btn.addEventListener("click", () => onRollRequest?.(`1d${sides}`));
       diceTray.append(btn);
     }
     const twoD6 = document.createElement("button");
     twoD6.type = "button";
-    twoD6.className = "die-btn die-btn-wide";
+    twoD6.className = "die-btn die-btn-wide die-btn-shape die-d6";
     twoD6.textContent = "2d6";
     twoD6.addEventListener("click", () => onRollRequest?.("2d6"));
     diceTray.append(twoD6);
+
+    const form = document.createElement("form");
+    form.className = "dice-custom";
+    form.innerHTML = `
+      <label class="visually-hidden" for="dice-formula">Custom dice formula</label>
+      <input id="dice-formula" name="formula" type="text" maxlength="64"
+        placeholder="3d7 + -1" autocomplete="off" spellcheck="false" />
+      <button type="submit" class="die-btn die-btn-wide">Roll</button>
+    `;
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const input = form.querySelector("input");
+      const formula = (input?.value || "").trim();
+      if (!formula) return;
+      onRollRequest?.(formula);
+    });
+    diceTray.append(form);
   }
 
   createBtn?.addEventListener("click", () => onCreateCharacter?.());
