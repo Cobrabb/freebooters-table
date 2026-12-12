@@ -4,21 +4,30 @@ import { createApp } from "./app.js";
 import { openDatabase } from "./db/client.js";
 import { attachTableRealtime } from "./ws/tableRealtime.js";
 import type { CharacterEventSink } from "./characters/routes.js";
+import type { ChargenEventSink } from "./chargen/routes.js";
 
 const db = openDatabase(env);
-const events: CharacterEventSink = {};
+const events: CharacterEventSink & ChargenEventSink = {};
 const app = createApp(env, db, events);
 const server = createServer(app);
 
 const hub = attachTableRealtime(server, env, db);
 events.broadcastCharacter = (payload) => hub.broadcastCharacter(payload);
+events.broadcastRoll = (partial) =>
+  hub.broadcastRoll({
+    ...partial,
+    faces: partial.faces ?? [],
+    modifier: partial.modifier ?? 0,
+  });
 
 server.listen(env.port, env.host, () => {
   console.log(
     `Freebooters table listening on http://${env.host}:${env.port}`,
   );
   console.log(`SQLite: ${env.databasePath}`);
-  console.log("PIN session + presence/dice + character sheets enabled.");
+  console.log(
+    "PIN session + presence/dice + character sheets + chargen enabled.",
+  );
 });
 
 function shutdown(signal: string) {

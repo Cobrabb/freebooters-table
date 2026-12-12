@@ -10,6 +10,10 @@ import {
   createCharacterRouter,
   type CharacterEventSink,
 } from "./characters/routes.js";
+import {
+  createChargenRouter,
+  type ChargenEventSink,
+} from "./chargen/routes.js";
 import { resolvePlayerId } from "./auth/player.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -17,7 +21,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export function createApp(
   env: AppEnv,
   db: AppDatabase,
-  events: CharacterEventSink = {},
+  events: CharacterEventSink & ChargenEventSink = {},
 ) {
   const app = express();
   const limiter = new PinRateLimiter(
@@ -68,6 +72,7 @@ export function createApp(
     });
   });
   api.use("/characters", createCharacterRouter(env, db, events));
+  api.use("/chargen", createChargenRouter(env, db, events));
   app.use("/api", api);
 
   const publicDir = path.resolve(__dirname, "../public");

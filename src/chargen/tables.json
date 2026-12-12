@@ -1,0 +1,2693 @@
+{
+  "classTable": [
+    {
+      "min": 1,
+      "max": 6,
+      "class": "Fighter"
+    },
+    {
+      "min": 7,
+      "max": 9,
+      "class": "Thief"
+    },
+    {
+      "min": 10,
+      "max": 11,
+      "class": "Cleric"
+    },
+    {
+      "min": 12,
+      "max": 12,
+      "class": "Magic-User"
+    }
+  ],
+  "heritageByClass": {
+    "Fighter": [
+      {
+        "min": 1,
+        "max": 7,
+        "heritage": "human"
+      },
+      {
+        "min": 8,
+        "max": 8,
+        "heritage": "halfling"
+      },
+      {
+        "min": 9,
+        "max": 11,
+        "heritage": "dwarf"
+      },
+      {
+        "min": 12,
+        "max": 12,
+        "heritage": "elf"
+      }
+    ],
+    "Cleric": [
+      {
+        "min": 1,
+        "max": 7,
+        "heritage": "human"
+      },
+      {
+        "min": 8,
+        "max": 8,
+        "heritage": "halfling"
+      },
+      {
+        "min": 9,
+        "max": 11,
+        "heritage": "dwarf"
+      },
+      {
+        "min": 12,
+        "max": 12,
+        "heritage": "elf"
+      }
+    ],
+    "Thief": [
+      {
+        "min": 1,
+        "max": 7,
+        "heritage": "human"
+      },
+      {
+        "min": 8,
+        "max": 10,
+        "heritage": "halfling"
+      },
+      {
+        "min": 11,
+        "max": 11,
+        "heritage": "dwarf"
+      },
+      {
+        "min": 12,
+        "max": 12,
+        "heritage": "elf"
+      }
+    ],
+    "Magic-User": [
+      {
+        "min": 1,
+        "max": 8,
+        "heritage": "human"
+      },
+      {
+        "min": 9,
+        "max": 9,
+        "heritage": "halfling"
+      },
+      {
+        "min": 10,
+        "max": 10,
+        "heritage": "dwarf"
+      },
+      {
+        "min": 11,
+        "max": 12,
+        "heritage": "elf"
+      }
+    ]
+  },
+  "heritageMoves": {
+    "human": "When you Wrap Up, mark 1 additional XP.",
+    "halfling": "When you eat an extra ration, take +1 forward.",
+    "dwarf": "When you are underground, take +1 ongoing to Perceive.",
+    "elf": "When you move, you have perfect balance and a feather-light step."
+  },
+  "favoredByHeritage": {
+    "human": [
+      "strength",
+      "constitution",
+      "dexterity",
+      "intelligence",
+      "wisdom",
+      "charisma",
+      "luck"
+    ],
+    "halfling": [
+      "dexterity",
+      "constitution",
+      "luck"
+    ],
+    "dwarf": [
+      "strength",
+      "constitution",
+      "wisdom"
+    ],
+    "elf": [
+      "dexterity",
+      "intelligence",
+      "charisma"
+    ]
+  },
+  "hitDieByClass": {
+    "Fighter": 10,
+    "Thief": 6,
+    "Cleric": 8,
+    "Magic-User": 4
+  },
+  "alignmentByClass": {
+    "Fighter": [
+      {
+        "min": 1,
+        "max": 2,
+        "alignment": "evil"
+      },
+      {
+        "min": 3,
+        "max": 5,
+        "alignment": "chaotic"
+      },
+      {
+        "min": 6,
+        "max": 8,
+        "alignment": "neutral"
+      },
+      {
+        "min": 9,
+        "max": 10,
+        "alignment": "lawful"
+      },
+      {
+        "min": 11,
+        "max": 12,
+        "alignment": "good"
+      }
+    ],
+    "Thief": [
+      {
+        "min": 1,
+        "max": 2,
+        "alignment": "evil"
+      },
+      {
+        "min": 3,
+        "max": 6,
+        "alignment": "chaotic"
+      },
+      {
+        "min": 7,
+        "max": 10,
+        "alignment": "neutral"
+      },
+      {
+        "min": 11,
+        "max": 12,
+        "alignment": "good"
+      }
+    ],
+    "Cleric": [
+      {
+        "min": 1,
+        "max": 2,
+        "alignment": "evil"
+      },
+      {
+        "min": 3,
+        "max": 5,
+        "alignment": "chaotic"
+      },
+      {
+        "min": 6,
+        "max": 7,
+        "alignment": "neutral"
+      },
+      {
+        "min": 8,
+        "max": 10,
+        "alignment": "lawful"
+      },
+      {
+        "min": 11,
+        "max": 12,
+        "alignment": "good"
+      }
+    ],
+    "Magic-User": [
+      {
+        "min": 1,
+        "max": 3,
+        "alignment": "evil"
+      },
+      {
+        "min": 4,
+        "max": 8,
+        "alignment": "chaotic"
+      },
+      {
+        "min": 9,
+        "max": 9,
+        "alignment": "neutral"
+      },
+      {
+        "min": 10,
+        "max": 10,
+        "alignment": "lawful"
+      },
+      {
+        "min": 11,
+        "max": 12,
+        "alignment": "good"
+      }
+    ]
+  },
+  "alignmentMeta": {
+    "evil": {
+      "goal": "Inflict harm on another for personal gain.",
+      "virtues": 0,
+      "vices": 3
+    },
+    "chaotic": {
+      "goal": "Disrupt a prevailing order.",
+      "virtues": 1,
+      "vices": 2
+    },
+    "neutral": {
+      "goal": "Correct an imbalance.",
+      "virtues": 1,
+      "vices": 1
+    },
+    "lawful": {
+      "goal": "Impose or maintain order in the face of chaos.",
+      "virtues": 2,
+      "vices": 1
+    },
+    "good": {
+      "goal": "Help those in need at your own expense.",
+      "virtues": 3,
+      "vices": 0
+    }
+  },
+  "traits": [
+    {
+      "min": 1,
+      "max": 2,
+      "virtue": "ambitious",
+      "vice": "addict"
+    },
+    {
+      "min": 3,
+      "max": 4,
+      "virtue": "benevolent",
+      "vice": "aggressive"
+    },
+    {
+      "min": 5,
+      "max": 6,
+      "virtue": "bold",
+      "vice": "alcoholic"
+    },
+    {
+      "min": 7,
+      "max": 8,
+      "virtue": "brave",
+      "vice": "antagonistic"
+    },
+    {
+      "min": 9,
+      "max": 10,
+      "virtue": "charitable",
+      "vice": "arrogant"
+    },
+    {
+      "min": 11,
+      "max": 12,
+      "virtue": "chaste",
+      "vice": "boastful"
+    },
+    {
+      "min": 13,
+      "max": 14,
+      "virtue": "cautious",
+      "vice": "cheater"
+    },
+    {
+      "min": 15,
+      "max": 16,
+      "virtue": "compassionate",
+      "vice": "covetous"
+    },
+    {
+      "min": 17,
+      "max": 18,
+      "virtue": "confident",
+      "vice": "cowardly"
+    },
+    {
+      "min": 19,
+      "max": 20,
+      "virtue": "considerate",
+      "vice": "cruel"
+    },
+    {
+      "min": 21,
+      "max": 22,
+      "virtue": "cooperative",
+      "vice": "decadent"
+    },
+    {
+      "min": 23,
+      "max": 24,
+      "virtue": "courteous",
+      "vice": "deceitful"
+    },
+    {
+      "min": 25,
+      "max": 26,
+      "virtue": "creative",
+      "vice": "disloyal"
+    },
+    {
+      "min": 27,
+      "max": 28,
+      "virtue": "curious",
+      "vice": "doubtful"
+    },
+    {
+      "min": 29,
+      "max": 30,
+      "virtue": "daring",
+      "vice": "egotistical"
+    },
+    {
+      "min": 31,
+      "max": 32,
+      "virtue": "defiant",
+      "vice": "envious"
+    },
+    {
+      "min": 33,
+      "max": 34,
+      "virtue": "dependable",
+      "vice": "gluttonous"
+    },
+    {
+      "min": 35,
+      "max": 36,
+      "virtue": "determined",
+      "vice": "greedy"
+    },
+    {
+      "min": 37,
+      "max": 38,
+      "virtue": "disciplined",
+      "vice": "hasty"
+    },
+    {
+      "min": 39,
+      "max": 40,
+      "virtue": "enthusiastic",
+      "vice": "hedonist"
+    },
+    {
+      "min": 41,
+      "max": 42,
+      "virtue": "fair",
+      "vice": "impatient"
+    },
+    {
+      "min": 43,
+      "max": 44,
+      "virtue": "focused",
+      "vice": "inflexible"
+    },
+    {
+      "min": 45,
+      "max": 46,
+      "virtue": "forgiving",
+      "vice": "irritable"
+    },
+    {
+      "min": 47,
+      "max": 48,
+      "virtue": "friendly",
+      "vice": "lazy"
+    },
+    {
+      "min": 49,
+      "max": 50,
+      "virtue": "frugal",
+      "vice": "lewd"
+    },
+    {
+      "min": 51,
+      "max": 52,
+      "virtue": "funny",
+      "vice": "liar"
+    },
+    {
+      "min": 53,
+      "max": 54,
+      "virtue": "generous",
+      "vice": "lustful"
+    },
+    {
+      "min": 55,
+      "max": 56,
+      "virtue": "gregarious",
+      "vice": "mad"
+    },
+    {
+      "min": 57,
+      "max": 58,
+      "virtue": "helpful",
+      "vice": "malicious"
+    },
+    {
+      "min": 59,
+      "max": 60,
+      "virtue": "honest",
+      "vice": "manipulative"
+    },
+    {
+      "min": 61,
+      "max": 62,
+      "virtue": "honorable",
+      "vice": "merciless"
+    },
+    {
+      "min": 63,
+      "max": 64,
+      "virtue": "hopeful",
+      "vice": "moody"
+    },
+    {
+      "min": 65,
+      "max": 66,
+      "virtue": "humble",
+      "vice": "murderous"
+    },
+    {
+      "min": 67,
+      "max": 68,
+      "virtue": "idealistic",
+      "vice": "obsessive"
+    },
+    {
+      "min": 69,
+      "max": 70,
+      "virtue": "just",
+      "vice": "petulant"
+    },
+    {
+      "min": 71,
+      "max": 72,
+      "virtue": "kind",
+      "vice": "prejudiced"
+    },
+    {
+      "min": 73,
+      "max": 74,
+      "virtue": "loving",
+      "vice": "reckless"
+    },
+    {
+      "min": 75,
+      "max": 76,
+      "virtue": "loyal",
+      "vice": "resentful"
+    },
+    {
+      "min": 77,
+      "max": 78,
+      "virtue": "merciful",
+      "vice": "rude"
+    },
+    {
+      "min": 79,
+      "max": 80,
+      "virtue": "orderly",
+      "vice": "ruthless"
+    },
+    {
+      "min": 81,
+      "max": 82,
+      "virtue": "patient",
+      "vice": "self-pitying"
+    },
+    {
+      "min": 83,
+      "max": 84,
+      "virtue": "persistent",
+      "vice": "selfish"
+    },
+    {
+      "min": 85,
+      "max": 86,
+      "virtue": "pious",
+      "vice": "snobbish"
+    },
+    {
+      "min": 87,
+      "max": 88,
+      "virtue": "resourceful",
+      "vice": "stingy"
+    },
+    {
+      "min": 89,
+      "max": 90,
+      "virtue": "respectful",
+      "vice": "stubborn"
+    },
+    {
+      "min": 91,
+      "max": 92,
+      "virtue": "responsible",
+      "vice": "vain"
+    },
+    {
+      "min": 93,
+      "max": 94,
+      "virtue": "selfless",
+      "vice": "vengeful"
+    },
+    {
+      "min": 95,
+      "max": 96,
+      "virtue": "steadfast",
+      "vice": "wasteful"
+    },
+    {
+      "min": 97,
+      "max": 98,
+      "virtue": "tactful",
+      "vice": "wrathful"
+    },
+    {
+      "min": 99,
+      "max": 100,
+      "virtue": "tolerant",
+      "vice": "zealous"
+    }
+  ],
+  "appearance": {
+    "fighter": [
+      {
+        "min": 1,
+        "max": 2,
+        "detail": "big feet"
+      },
+      {
+        "min": 3,
+        "max": 4,
+        "detail": "big mouth"
+      },
+      {
+        "min": 5,
+        "max": 6,
+        "detail": "braids"
+      },
+      {
+        "min": 7,
+        "max": 8,
+        "detail": "broad shoulders"
+      },
+      {
+        "min": 9,
+        "max": 10,
+        "detail": "broken nose"
+      },
+      {
+        "min": 11,
+        "max": 12,
+        "detail": "chiseled"
+      },
+      {
+        "min": 13,
+        "max": 14,
+        "detail": "clear-eyed"
+      },
+      {
+        "min": 15,
+        "max": 16,
+        "detail": "cleft chin"
+      },
+      {
+        "min": 17,
+        "max": 18,
+        "detail": "crooked teeth"
+      },
+      {
+        "min": 19,
+        "max": 20,
+        "detail": "curly hair"
+      },
+      {
+        "min": 21,
+        "max": 22,
+        "detail": "dark skin"
+      },
+      {
+        "min": 23,
+        "max": 24,
+        "detail": "deep voice"
+      },
+      {
+        "min": 25,
+        "max": 26,
+        "detail": "gap-toothed"
+      },
+      {
+        "min": 27,
+        "max": 28,
+        "detail": "goatee"
+      },
+      {
+        "min": 29,
+        "max": 30,
+        "detail": "grubby"
+      },
+      {
+        "min": 31,
+        "max": 32,
+        "detail": "high cheekbones"
+      },
+      {
+        "min": 33,
+        "max": 34,
+        "detail": "hirsute"
+      },
+      {
+        "min": 35,
+        "max": 36,
+        "detail": "lantern jaw"
+      },
+      {
+        "min": 37,
+        "max": 38,
+        "detail": "large ears"
+      },
+      {
+        "min": 39,
+        "max": 40,
+        "detail": "large hands"
+      },
+      {
+        "min": 41,
+        "max": 42,
+        "detail": "large head"
+      },
+      {
+        "min": 43,
+        "max": 44,
+        "detail": "long-legged"
+      },
+      {
+        "min": 45,
+        "max": 46,
+        "detail": "matted hair"
+      },
+      {
+        "min": 47,
+        "max": 48,
+        "detail": "missing ear"
+      },
+      {
+        "min": 49,
+        "max": 50,
+        "detail": "missing eye"
+      },
+      {
+        "min": 51,
+        "max": 52,
+        "detail": "missing finger"
+      },
+      {
+        "min": 53,
+        "max": 54,
+        "detail": "missing teeth"
+      },
+      {
+        "min": 55,
+        "max": 56,
+        "detail": "notable facial hair"
+      },
+      {
+        "min": 57,
+        "max": 58,
+        "detail": "notable nose"
+      },
+      {
+        "min": 59,
+        "max": 60,
+        "detail": "notable smell"
+      },
+      {
+        "min": 61,
+        "max": 62,
+        "detail": "perfect posture"
+      },
+      {
+        "min": 63,
+        "max": 64,
+        "detail": "pockmarked"
+      },
+      {
+        "min": 65,
+        "max": 66,
+        "detail": "raspy voice"
+      },
+      {
+        "min": 67,
+        "max": 68,
+        "detail": "rosy cheeks"
+      },
+      {
+        "min": 69,
+        "max": 70,
+        "detail": "scarred"
+      },
+      {
+        "min": 71,
+        "max": 72,
+        "detail": "squinting gaze"
+      },
+      {
+        "min": 73,
+        "max": 74,
+        "detail": "tattoos"
+      },
+      {
+        "min": 75,
+        "max": 76,
+        "detail": "shaved head"
+      },
+      {
+        "min": 77,
+        "max": 78,
+        "detail": "smelly"
+      },
+      {
+        "min": 79,
+        "max": 80,
+        "detail": "smiling"
+      },
+      {
+        "min": 81,
+        "max": 82,
+        "detail": "squint"
+      },
+      {
+        "min": 83,
+        "max": 84,
+        "detail": "steely gaze"
+      },
+      {
+        "min": 85,
+        "max": 86,
+        "detail": "stubble"
+      },
+      {
+        "min": 87,
+        "max": 88,
+        "detail": "tattoos"
+      },
+      {
+        "min": 89,
+        "max": 90,
+        "detail": "unibrow"
+      },
+      {
+        "min": 91,
+        "max": 92,
+        "detail": "unsmiling"
+      },
+      {
+        "min": 93,
+        "max": 94,
+        "detail": "well-scrubbed"
+      },
+      {
+        "min": 95,
+        "max": 96,
+        "detail": "wild hair"
+      },
+      {
+        "min": 97,
+        "max": 98,
+        "detail": "youthful"
+      },
+      {
+        "min": 99,
+        "max": 100,
+        "detail": "CROSS:thief"
+      }
+    ],
+    "thief": [
+      {
+        "min": 1,
+        "max": 2,
+        "detail": "broken nose"
+      },
+      {
+        "min": 3,
+        "max": 4,
+        "detail": "chin whiskers"
+      },
+      {
+        "min": 5,
+        "max": 6,
+        "detail": "clean-shaven"
+      },
+      {
+        "min": 7,
+        "max": 8,
+        "detail": "clear-eyed"
+      },
+      {
+        "min": 9,
+        "max": 10,
+        "detail": "crooked teeth"
+      },
+      {
+        "min": 11,
+        "max": 12,
+        "detail": "curly hair"
+      },
+      {
+        "min": 13,
+        "max": 14,
+        "detail": "dark skin"
+      },
+      {
+        "min": 15,
+        "max": 16,
+        "detail": "deep voice"
+      },
+      {
+        "min": 17,
+        "max": 18,
+        "detail": "disfigured"
+      },
+      {
+        "min": 19,
+        "max": 20,
+        "detail": "disheveled"
+      },
+      {
+        "min": 21,
+        "max": 22,
+        "detail": "gap-toothed"
+      },
+      {
+        "min": 23,
+        "max": 24,
+        "detail": "gaunt"
+      },
+      {
+        "min": 25,
+        "max": 26,
+        "detail": "goatee"
+      },
+      {
+        "min": 27,
+        "max": 28,
+        "detail": "hirsute"
+      },
+      {
+        "min": 29,
+        "max": 30,
+        "detail": "lazy eye"
+      },
+      {
+        "min": 31,
+        "max": 32,
+        "detail": "limp"
+      },
+      {
+        "min": 33,
+        "max": 34,
+        "detail": "little mouth"
+      },
+      {
+        "min": 35,
+        "max": 36,
+        "detail": "long fingers"
+      },
+      {
+        "min": 37,
+        "max": 38,
+        "detail": "matted hair"
+      },
+      {
+        "min": 39,
+        "max": 40,
+        "detail": "missing eye"
+      },
+      {
+        "min": 41,
+        "max": 42,
+        "detail": "missing finger"
+      },
+      {
+        "min": 43,
+        "max": 44,
+        "detail": "missing teeth"
+      },
+      {
+        "min": 45,
+        "max": 46,
+        "detail": "narrowed eyes"
+      },
+      {
+        "min": 47,
+        "max": 48,
+        "detail": "notable chin"
+      },
+      {
+        "min": 49,
+        "max": 50,
+        "detail": "notable nose"
+      },
+      {
+        "min": 51,
+        "max": 52,
+        "detail": "overbite"
+      },
+      {
+        "min": 53,
+        "max": 54,
+        "detail": "pale skin"
+      },
+      {
+        "min": 55,
+        "max": 56,
+        "detail": "pencil mustache"
+      },
+      {
+        "min": 57,
+        "max": 58,
+        "detail": "perfect posture"
+      },
+      {
+        "min": 59,
+        "max": 60,
+        "detail": "pockmarked"
+      },
+      {
+        "min": 61,
+        "max": 62,
+        "detail": "pointy chin"
+      },
+      {
+        "min": 63,
+        "max": 64,
+        "detail": "poor posture"
+      },
+      {
+        "min": 65,
+        "max": 66,
+        "detail": "raspy voice"
+      },
+      {
+        "min": 67,
+        "max": 68,
+        "detail": "red-rimmed eyes"
+      },
+      {
+        "min": 69,
+        "max": 70,
+        "detail": "scarred"
+      },
+      {
+        "min": 71,
+        "max": 72,
+        "detail": "scruffy"
+      },
+      {
+        "min": 73,
+        "max": 74,
+        "detail": "shifty eyes"
+      },
+      {
+        "min": 75,
+        "max": 76,
+        "detail": "small hands"
+      },
+      {
+        "min": 77,
+        "max": 78,
+        "detail": "smelly"
+      },
+      {
+        "min": 79,
+        "max": 80,
+        "detail": "squint"
+      },
+      {
+        "min": 81,
+        "max": 82,
+        "detail": "stubble"
+      },
+      {
+        "min": 83,
+        "max": 84,
+        "detail": "stubby fingers"
+      },
+      {
+        "min": 85,
+        "max": 86,
+        "detail": "tattoos"
+      },
+      {
+        "min": 87,
+        "max": 88,
+        "detail": "twitchy"
+      },
+      {
+        "min": 89,
+        "max": 90,
+        "detail": "unsmiling"
+      },
+      {
+        "min": 91,
+        "max": 92,
+        "detail": "unwashed"
+      },
+      {
+        "min": 93,
+        "max": 94,
+        "detail": "well-groomed"
+      },
+      {
+        "min": 95,
+        "max": 96,
+        "detail": "whispery voice"
+      },
+      {
+        "min": 97,
+        "max": 98,
+        "detail": "widow\u2019s peak"
+      },
+      {
+        "min": 99,
+        "max": 100,
+        "detail": "CROSS:magic-user"
+      }
+    ],
+    "cleric": [
+      {
+        "min": 1,
+        "max": 2,
+        "detail": "big feet"
+      },
+      {
+        "min": 3,
+        "max": 4,
+        "detail": "blazing eyes"
+      },
+      {
+        "min": 5,
+        "max": 6,
+        "detail": "bright eyes"
+      },
+      {
+        "min": 7,
+        "max": 8,
+        "detail": "bushy eyebrows"
+      },
+      {
+        "min": 9,
+        "max": 10,
+        "detail": "clean-shaven"
+      },
+      {
+        "min": 11,
+        "max": 12,
+        "detail": "clear-eyed"
+      },
+      {
+        "min": 13,
+        "max": 14,
+        "detail": "cleft chin"
+      },
+      {
+        "min": 15,
+        "max": 16,
+        "detail": "crooked teeth"
+      },
+      {
+        "min": 17,
+        "max": 18,
+        "detail": "curly hair"
+      },
+      {
+        "min": 19,
+        "max": 20,
+        "detail": "dandruff"
+      },
+      {
+        "min": 21,
+        "max": 22,
+        "detail": "dark skin"
+      },
+      {
+        "min": 23,
+        "max": 24,
+        "detail": "deep voice"
+      },
+      {
+        "min": 25,
+        "max": 26,
+        "detail": "flagellant scars"
+      },
+      {
+        "min": 27,
+        "max": 28,
+        "detail": "gaunt"
+      },
+      {
+        "min": 29,
+        "max": 30,
+        "detail": "goatee"
+      },
+      {
+        "min": 31,
+        "max": 32,
+        "detail": "gray hair"
+      },
+      {
+        "min": 33,
+        "max": 34,
+        "detail": "heavyset"
+      },
+      {
+        "min": 35,
+        "max": 36,
+        "detail": "haunted eyes"
+      },
+      {
+        "min": 37,
+        "max": 38,
+        "detail": "high forehead"
+      },
+      {
+        "min": 39,
+        "max": 40,
+        "detail": "hirsute"
+      },
+      {
+        "min": 41,
+        "max": 42,
+        "detail": "large hands"
+      },
+      {
+        "min": 43,
+        "max": 44,
+        "detail": "long beard"
+      },
+      {
+        "min": 45,
+        "max": 46,
+        "detail": "missing teeth"
+      },
+      {
+        "min": 47,
+        "max": 48,
+        "detail": "notable nose"
+      },
+      {
+        "min": 49,
+        "max": 50,
+        "detail": "notable smell"
+      },
+      {
+        "min": 51,
+        "max": 52,
+        "detail": "pale skin"
+      },
+      {
+        "min": 53,
+        "max": 54,
+        "detail": "perfect posture"
+      },
+      {
+        "min": 55,
+        "max": 56,
+        "detail": "piercing gaze"
+      },
+      {
+        "min": 57,
+        "max": 58,
+        "detail": "pockmarked"
+      },
+      {
+        "min": 59,
+        "max": 60,
+        "detail": "ragged"
+      },
+      {
+        "min": 61,
+        "max": 62,
+        "detail": "rosy cheeks"
+      },
+      {
+        "min": 63,
+        "max": 64,
+        "detail": "scarred"
+      },
+      {
+        "min": 65,
+        "max": 66,
+        "detail": "shaved head"
+      },
+      {
+        "min": 67,
+        "max": 68,
+        "detail": "shining eyes"
+      },
+      {
+        "min": 69,
+        "max": 70,
+        "detail": "smelly"
+      },
+      {
+        "min": 71,
+        "max": 72,
+        "detail": "smiling"
+      },
+      {
+        "min": 73,
+        "max": 74,
+        "detail": "square chin"
+      },
+      {
+        "min": 75,
+        "max": 76,
+        "detail": "square-shouldered"
+      },
+      {
+        "min": 77,
+        "max": 78,
+        "detail": "strange marks"
+      },
+      {
+        "min": 79,
+        "max": 80,
+        "detail": "stubble"
+      },
+      {
+        "min": 81,
+        "max": 82,
+        "detail": "tattoos"
+      },
+      {
+        "min": 83,
+        "max": 84,
+        "detail": "thundering voice"
+      },
+      {
+        "min": 85,
+        "max": 86,
+        "detail": "tonsure"
+      },
+      {
+        "min": 87,
+        "max": 88,
+        "detail": "unblinking gaze"
+      },
+      {
+        "min": 89,
+        "max": 90,
+        "detail": "unwashed"
+      },
+      {
+        "min": 91,
+        "max": 92,
+        "detail": "warty"
+      },
+      {
+        "min": 93,
+        "max": 94,
+        "detail": "well-fed"
+      },
+      {
+        "min": 95,
+        "max": 96,
+        "detail": "well-scrubbed"
+      },
+      {
+        "min": 97,
+        "max": 98,
+        "detail": "wild-eyed"
+      },
+      {
+        "min": 99,
+        "max": 100,
+        "detail": "CROSS:fighter"
+      }
+    ],
+    "magic-user": [
+      {
+        "min": 1,
+        "max": 2,
+        "detail": "acid scars"
+      },
+      {
+        "min": 3,
+        "max": 4,
+        "detail": "aged"
+      },
+      {
+        "min": 5,
+        "max": 6,
+        "detail": "bald"
+      },
+      {
+        "min": 7,
+        "max": 8,
+        "detail": "black teeth"
+      },
+      {
+        "min": 9,
+        "max": 10,
+        "detail": "booming voice"
+      },
+      {
+        "min": 11,
+        "max": 12,
+        "detail": "burn scars"
+      },
+      {
+        "min": 13,
+        "max": 14,
+        "detail": "bushy eyebrows"
+      },
+      {
+        "min": 15,
+        "max": 16,
+        "detail": "chin whiskers"
+      },
+      {
+        "min": 17,
+        "max": 18,
+        "detail": "crooked teeth"
+      },
+      {
+        "min": 19,
+        "max": 20,
+        "detail": "curly hair"
+      },
+      {
+        "min": 21,
+        "max": 22,
+        "detail": "dark skin"
+      },
+      {
+        "min": 23,
+        "max": 24,
+        "detail": "discolored skin"
+      },
+      {
+        "min": 25,
+        "max": 26,
+        "detail": "disfigured"
+      },
+      {
+        "min": 27,
+        "max": 28,
+        "detail": "forked tongue"
+      },
+      {
+        "min": 29,
+        "max": 30,
+        "detail": "gaunt"
+      },
+      {
+        "min": 31,
+        "max": 32,
+        "detail": "glowing eyes"
+      },
+      {
+        "min": 33,
+        "max": 34,
+        "detail": "gnarled hands"
+      },
+      {
+        "min": 35,
+        "max": 36,
+        "detail": "goatee"
+      },
+      {
+        "min": 37,
+        "max": 38,
+        "detail": "gray hair"
+      },
+      {
+        "min": 39,
+        "max": 40,
+        "detail": "haggard"
+      },
+      {
+        "min": 41,
+        "max": 42,
+        "detail": "hairless"
+      },
+      {
+        "min": 43,
+        "max": 44,
+        "detail": "high forehead"
+      },
+      {
+        "min": 45,
+        "max": 46,
+        "detail": "hooded eyes"
+      },
+      {
+        "min": 47,
+        "max": 48,
+        "detail": "hunchback"
+      },
+      {
+        "min": 49,
+        "max": 50,
+        "detail": "limp"
+      },
+      {
+        "min": 51,
+        "max": 52,
+        "detail": "long beard"
+      },
+      {
+        "min": 53,
+        "max": 54,
+        "detail": "long fingernails"
+      },
+      {
+        "min": 55,
+        "max": 56,
+        "detail": "long hair"
+      },
+      {
+        "min": 57,
+        "max": 58,
+        "detail": "lumpy skull"
+      },
+      {
+        "min": 59,
+        "max": 60,
+        "detail": "mismatched eyes"
+      },
+      {
+        "min": 61,
+        "max": 62,
+        "detail": "missing teeth"
+      },
+      {
+        "min": 63,
+        "max": 64,
+        "detail": "no eyebrows"
+      },
+      {
+        "min": 65,
+        "max": 66,
+        "detail": "oily skin"
+      },
+      {
+        "min": 67,
+        "max": 68,
+        "detail": "pale skin"
+      },
+      {
+        "min": 69,
+        "max": 70,
+        "detail": "piercing gaze"
+      },
+      {
+        "min": 71,
+        "max": 72,
+        "detail": "pockmarked"
+      },
+      {
+        "min": 73,
+        "max": 74,
+        "detail": "raspy voice"
+      },
+      {
+        "min": 75,
+        "max": 76,
+        "detail": "sallow"
+      },
+      {
+        "min": 77,
+        "max": 78,
+        "detail": "scarred"
+      },
+      {
+        "min": 79,
+        "max": 80,
+        "detail": "skeletal hands"
+      },
+      {
+        "min": 81,
+        "max": 82,
+        "detail": "smelly"
+      },
+      {
+        "min": 83,
+        "max": 84,
+        "detail": "strange marks"
+      },
+      {
+        "min": 85,
+        "max": 86,
+        "detail": "striking nose"
+      },
+      {
+        "min": 87,
+        "max": 88,
+        "detail": "sunken eyes"
+      },
+      {
+        "min": 89,
+        "max": 90,
+        "detail": "tattoos"
+      },
+      {
+        "min": 91,
+        "max": 92,
+        "detail": "terrible posture"
+      },
+      {
+        "min": 93,
+        "max": 94,
+        "detail": "warty"
+      },
+      {
+        "min": 95,
+        "max": 96,
+        "detail": "white hair"
+      },
+      {
+        "min": 97,
+        "max": 98,
+        "detail": "wild hair"
+      },
+      {
+        "min": 99,
+        "max": 100,
+        "detail": "widow\u2019s peak"
+      }
+    ]
+  },
+  "fighterWeapons": [
+    "blackjack/sap",
+    "staff",
+    "knife",
+    "hatchet",
+    "dagger",
+    "club/cudgel",
+    "mace",
+    "shortsword",
+    "warhammer",
+    "pick",
+    "axe",
+    "sword",
+    "spear",
+    "flail",
+    "polearm",
+    "great hammer",
+    "great axe",
+    "great sword",
+    "throwing knife",
+    "sling",
+    "shortbow",
+    "light crossbow",
+    "longbow",
+    "heavy crossbow"
+  ],
+  "thiefExpertise": [
+    "Stealth",
+    "Acrobatics",
+    "Locks",
+    "Traps",
+    "Poison",
+    "Treasure",
+    "Disguise",
+    "Negotiation"
+  ],
+  "randomItems": [
+    {
+      "min": 1,
+      "max": 1,
+      "item": "abacus"
+    },
+    {
+      "min": 2,
+      "max": 2,
+      "item": "bag of salt"
+    },
+    {
+      "min": 3,
+      "max": 3,
+      "item": "battered helmet"
+    },
+    {
+      "min": 4,
+      "max": 4,
+      "item": "battered shield"
+    },
+    {
+      "min": 5,
+      "max": 5,
+      "item": "broken sword"
+    },
+    {
+      "min": 6,
+      "max": 6,
+      "item": "bestiary"
+    },
+    {
+      "min": 7,
+      "max": 7,
+      "item": "bird cage & pet bird"
+    },
+    {
+      "min": 8,
+      "max": 8,
+      "item": "book"
+    },
+    {
+      "min": 9,
+      "max": 9,
+      "item": "bottle of perfume"
+    },
+    {
+      "min": 10,
+      "max": 10,
+      "item": "box of candles"
+    },
+    {
+      "min": 11,
+      "max": 11,
+      "item": "bucket of pitch"
+    },
+    {
+      "min": 12,
+      "max": 12,
+      "item": "bundle of furs"
+    },
+    {
+      "min": 13,
+      "max": 13,
+      "item": "cask of grog"
+    },
+    {
+      "min": 14,
+      "max": 14,
+      "item": "cast iron pot"
+    },
+    {
+      "min": 15,
+      "max": 15,
+      "item": "cheap jewelry/locket"
+    },
+    {
+      "min": 16,
+      "max": 16,
+      "item": "child\u2019s doll"
+    },
+    {
+      "min": 17,
+      "max": 17,
+      "item": "clay jar of honey"
+    },
+    {
+      "min": 18,
+      "max": 18,
+      "item": "clay pipe & bag of tobacco"
+    },
+    {
+      "min": 19,
+      "max": 19,
+      "item": "clay pot of lard"
+    },
+    {
+      "min": 20,
+      "max": 20,
+      "item": "coded message"
+    },
+    {
+      "min": 21,
+      "max": 21,
+      "item": "coin pouch (3d6 sp)"
+    },
+    {
+      "min": 22,
+      "max": 22,
+      "item": "copper lantern & lamp oil"
+    },
+    {
+      "min": 23,
+      "max": 23,
+      "item": "cow"
+    },
+    {
+      "min": 24,
+      "max": 24,
+      "item": "crate of wine"
+    },
+    {
+      "min": 25,
+      "max": 25,
+      "item": "donkey"
+    },
+    {
+      "min": 26,
+      "max": 26,
+      "item": "eyepatch"
+    },
+    {
+      "min": 27,
+      "max": 27,
+      "item": "fancy belt/girdle"
+    },
+    {
+      "min": 28,
+      "max": 28,
+      "item": "fine dwarven hammer & chisel"
+    },
+    {
+      "min": 29,
+      "max": 29,
+      "item": "fine dwarven warhammer"
+    },
+    {
+      "min": 30,
+      "max": 30,
+      "item": "fine elven quiver & arrows"
+    },
+    {
+      "min": 31,
+      "max": 31,
+      "item": "fine elven shortbow"
+    },
+    {
+      "min": 32,
+      "max": 32,
+      "item": "fine leather armor"
+    },
+    {
+      "min": 33,
+      "max": 33,
+      "item": "fine whetstone"
+    },
+    {
+      "min": 34,
+      "max": 34,
+      "item": "fishing net"
+    },
+    {
+      "min": 35,
+      "max": 35,
+      "item": "fishing pole & basket"
+    },
+    {
+      "min": 36,
+      "max": 36,
+      "item": "flask of home remedy"
+    },
+    {
+      "min": 37,
+      "max": 37,
+      "item": "flawed gemstone"
+    },
+    {
+      "min": 38,
+      "max": 38,
+      "item": "fur-lined cloak"
+    },
+    {
+      "min": 39,
+      "max": 39,
+      "item": "gardening tools"
+    },
+    {
+      "min": 40,
+      "max": 40,
+      "item": "good luck charm"
+    },
+    {
+      "min": 41,
+      "max": 41,
+      "item": "hand mirror"
+    },
+    {
+      "min": 42,
+      "max": 42,
+      "item": "hand of glory"
+    },
+    {
+      "min": 43,
+      "max": 43,
+      "item": "handful of strange seeds"
+    },
+    {
+      "min": 44,
+      "max": 44,
+      "item": "handsaw"
+    },
+    {
+      "min": 45,
+      "max": 45,
+      "item": "hatchet"
+    },
+    {
+      "min": 46,
+      "max": 46,
+      "item": "heirloom banner"
+    },
+    {
+      "min": 47,
+      "max": 47,
+      "item": "heirloom chalice"
+    },
+    {
+      "min": 48,
+      "max": 48,
+      "item": "heirloom healer\u2019s kit"
+    },
+    {
+      "min": 49,
+      "max": 49,
+      "item": "heirloom shield"
+    },
+    {
+      "min": 50,
+      "max": 50,
+      "item": "heirloom sword"
+    },
+    {
+      "min": 51,
+      "max": 51,
+      "item": "heirloom walking stick"
+    },
+    {
+      "min": 52,
+      "max": 52,
+      "item": "herbs & poultices"
+    },
+    {
+      "min": 53,
+      "max": 53,
+      "item": "hoe"
+    },
+    {
+      "min": 54,
+      "max": 54,
+      "item": "holy symbol"
+    },
+    {
+      "min": 55,
+      "max": 55,
+      "item": "hourglass"
+    },
+    {
+      "min": 56,
+      "max": 56,
+      "item": "hunting dog"
+    },
+    {
+      "min": 57,
+      "max": 57,
+      "item": "huntsman\u2019s horn"
+    },
+    {
+      "min": 58,
+      "max": 58,
+      "item": "iron shackles"
+    },
+    {
+      "min": 59,
+      "max": 59,
+      "item": "jar of pickled monster part"
+    },
+    {
+      "min": 60,
+      "max": 60,
+      "item": "jar of narcotic"
+    },
+    {
+      "min": 61,
+      "max": 61,
+      "item": "lute"
+    },
+    {
+      "min": 62,
+      "max": 62,
+      "item": "music box"
+    },
+    {
+      "min": 63,
+      "max": 63,
+      "item": "nautical chart"
+    },
+    {
+      "min": 64,
+      "max": 64,
+      "item": "notable cloak/robes"
+    },
+    {
+      "min": 65,
+      "max": 65,
+      "item": "notable gloves/gauntlets"
+    },
+    {
+      "min": 66,
+      "max": 66,
+      "item": "notable hat/cap/hood/helmet"
+    },
+    {
+      "min": 67,
+      "max": 67,
+      "item": "notable shoes/boots/sandals"
+    },
+    {
+      "min": 68,
+      "max": 68,
+      "item": "ocarina/flute"
+    },
+    {
+      "min": 69,
+      "max": 69,
+      "item": "pet mouse/rat/cat/snake/crow"
+    },
+    {
+      "min": 70,
+      "max": 70,
+      "item": "piece of jewelry"
+    },
+    {
+      "min": 71,
+      "max": 71,
+      "item": "pitchfork"
+    },
+    {
+      "min": 72,
+      "max": 72,
+      "item": "pouch of bandages"
+    },
+    {
+      "min": 73,
+      "max": 73,
+      "item": "pouch of gold dust"
+    },
+    {
+      "min": 74,
+      "max": 74,
+      "item": "pouch of knucklebones"
+    },
+    {
+      "min": 75,
+      "max": 75,
+      "item": "prayer book"
+    },
+    {
+      "min": 76,
+      "max": 76,
+      "item": "preserved monster paw"
+    },
+    {
+      "min": 77,
+      "max": 77,
+      "item": "promissory note"
+    },
+    {
+      "min": 78,
+      "max": 78,
+      "item": "retainer (NPC)"
+    },
+    {
+      "min": 79,
+      "max": 79,
+      "item": "rope (50\u2019) & grappling hook"
+    },
+    {
+      "min": 80,
+      "max": 80,
+      "item": "riding horse"
+    },
+    {
+      "min": 81,
+      "max": 81,
+      "item": "rusty key"
+    },
+    {
+      "min": 82,
+      "max": 82,
+      "item": "sack of grain"
+    },
+    {
+      "min": 83,
+      "max": 83,
+      "item": "sack of jerky"
+    },
+    {
+      "min": 84,
+      "max": 84,
+      "item": "shiny stone"
+    },
+    {
+      "min": 85,
+      "max": 85,
+      "item": "signet ring"
+    },
+    {
+      "min": 86,
+      "max": 86,
+      "item": "skeleton key"
+    },
+    {
+      "min": 87,
+      "max": 87,
+      "item": "small drum"
+    },
+    {
+      "min": 88,
+      "max": 88,
+      "item": "small humanoid skull"
+    },
+    {
+      "min": 89,
+      "max": 89,
+      "item": "soapstone idol"
+    },
+    {
+      "min": 90,
+      "max": 90,
+      "item": "spell scroll"
+    },
+    {
+      "min": 91,
+      "max": 91,
+      "item": "strange egg"
+    },
+    {
+      "min": 92,
+      "max": 92,
+      "item": "taxidermied creature"
+    },
+    {
+      "min": 93,
+      "max": 93,
+      "item": "tinderbox & 1d6 torches"
+    },
+    {
+      "min": 94,
+      "max": 94,
+      "item": "tinker\u2019s kit"
+    },
+    {
+      "min": 95,
+      "max": 95,
+      "item": "traveling trunk"
+    },
+    {
+      "min": 96,
+      "max": 96,
+      "item": "treasure map"
+    },
+    {
+      "min": 97,
+      "max": 97,
+      "item": "vial of strange fluid"
+    },
+    {
+      "min": 98,
+      "max": 98,
+      "item": "wanted poster"
+    },
+    {
+      "min": 99,
+      "max": 99,
+      "item": "wooden figurine"
+    },
+    {
+      "min": 100,
+      "max": 100,
+      "item": "wooden mask"
+    }
+  ],
+  "spellParts": {
+    "templates": [
+      {
+        "min": 1,
+        "max": 2,
+        "pattern": "{element} {form}"
+      },
+      {
+        "min": 3,
+        "max": 4,
+        "pattern": "{adjective} {form}"
+      },
+      {
+        "min": 5,
+        "max": 6,
+        "pattern": "{adjective} {element}"
+      },
+      {
+        "min": 7,
+        "max": 7,
+        "pattern": "{form} of {element}"
+      },
+      {
+        "min": 8,
+        "max": 8,
+        "pattern": "{form} of {adjective} {element}"
+      },
+      {
+        "min": 9,
+        "max": 9,
+        "pattern": "{wizard}'s {adjective} {form}"
+      },
+      {
+        "min": 10,
+        "max": 10,
+        "pattern": "{wizard}'s {adjective} {element}"
+      },
+      {
+        "min": 11,
+        "max": 11,
+        "pattern": "{wizard}'s {form} of {element}"
+      },
+      {
+        "min": 12,
+        "max": 12,
+        "pattern": "{wizard}'s {element} {form}"
+      }
+    ],
+    "form": [
+      "Armor",
+      "Arrow",
+      "Aura",
+      "Bane",
+      "Beast",
+      "Blade",
+      "Blast",
+      "Blessing",
+      "Blob",
+      "Blood",
+      "Bolt",
+      "Bond",
+      "Boon",
+      "Brain",
+      "Burst",
+      "Call",
+      "Charm",
+      "Circle",
+      "Claw",
+      "Cloak",
+      "Cone",
+      "Crown",
+      "Cube",
+      "Cup",
+      "Curse",
+      "Dagger",
+      "Dart",
+      "Demon",
+      "Disturbance",
+      "Door",
+      "Eye",
+      "Eyes",
+      "Face",
+      "Fang",
+      "Feast",
+      "Finger",
+      "Fissure",
+      "Fist",
+      "Gate",
+      "Gaze",
+      "Glamer",
+      "Globe",
+      "Golem",
+      "Guard",
+      "Guide",
+      "Guise",
+      "Halo",
+      "Hammer",
+      "Hand",
+      "Heart",
+      "Helm",
+      "Horn",
+      "Lock",
+      "Mantle",
+      "Mark",
+      "Memory",
+      "Mind",
+      "Mouth",
+      "Noose",
+      "Oath",
+      "Oracle",
+      "Pattern",
+      "Pet",
+      "Pillar",
+      "Pocket",
+      "Portal",
+      "Pyramid",
+      "Ray",
+      "Rune",
+      "Scream",
+      "Seal",
+      "Sentinel",
+      "Servant",
+      "Shaft",
+      "Shield",
+      "Sigil",
+      "Sign",
+      "Song",
+      "Spear",
+      "Spell",
+      "Sphere",
+      "Spray",
+      "Staff",
+      "Storm",
+      "Strike",
+      "Sword",
+      "Tendril",
+      "Tongue",
+      "Tooth",
+      "Trap",
+      "Veil",
+      "Voice",
+      "Wall",
+      "Ward",
+      "Wave",
+      "Weapon",
+      "Weave",
+      "Whisper",
+      "Wings",
+      "Word"
+    ],
+    "element": [
+      "Acid",
+      "Aether",
+      "Air",
+      "Anger",
+      "Ash",
+      "Avarice",
+      "Balance",
+      "Blight",
+      "Blood",
+      "Bone",
+      "Bones",
+      "Brimstone",
+      "Clay",
+      "Cloud",
+      "Copper",
+      "Cosmos",
+      "Dark",
+      "Death",
+      "Deceit",
+      "Despair",
+      "Destiny",
+      "Dimension",
+      "Doom",
+      "Dust",
+      "Earth",
+      "Ember",
+      "Energy",
+      "Envy",
+      "Fear",
+      "Fire",
+      "Fog",
+      "Force",
+      "Fury",
+      "Glory",
+      "Gluttony",
+      "Gold",
+      "Greed",
+      "Hate",
+      "Hatred",
+      "Health",
+      "Heat",
+      "History",
+      "Hope",
+      "Ice",
+      "Iron",
+      "Justice",
+      "Knowledge",
+      "Lead",
+      "Lies",
+      "Life",
+      "Light",
+      "Lightning",
+      "Lore",
+      "Love",
+      "Lust",
+      "Metal",
+      "Might",
+      "Mist",
+      "Moon",
+      "Mud",
+      "Nature",
+      "Oil",
+      "Pain",
+      "Perception",
+      "Plane",
+      "Plant",
+      "Poison",
+      "Quicksilver",
+      "Revulsion",
+      "Rot",
+      "Salt",
+      "Shadow",
+      "Sight",
+      "Silver",
+      "Smoke",
+      "Soil",
+      "Soul",
+      "Souls",
+      "Sound",
+      "Spirit",
+      "Stars",
+      "Steam",
+      "Steel",
+      "Stone",
+      "Storm",
+      "Sun",
+      "Terror",
+      "Time",
+      "Treasure",
+      "Truth",
+      "Vanity",
+      "Venom",
+      "Vermin",
+      "Void",
+      "Water",
+      "Will",
+      "Wind",
+      "Wisdom",
+      "Wood",
+      "Youth"
+    ],
+    "adjective": [
+      "All-Knowing",
+      "All-Seeing",
+      "Arcane",
+      "Befuddling",
+      "Binding",
+      "Black",
+      "Blazing",
+      "Blinding",
+      "Bloody",
+      "Bright",
+      "Cacophonous",
+      "Cerulean",
+      "Concealing",
+      "Confusing",
+      "Consuming",
+      "Crimson",
+      "Damnable",
+      "Dark",
+      "Deflecting",
+      "Delicate",
+      "Demonic",
+      "Devastating",
+      "Devilish",
+      "Diminishing",
+      "Draining",
+      "Eldritch",
+      "Empowering",
+      "Enlightening",
+      "Ensorcelling",
+      "Entangling",
+      "Enveloping",
+      "Erratic",
+      "Evil",
+      "Excruciating",
+      "Expanding",
+      "Extra-Planar",
+      "Fearsome",
+      "Flaming",
+      "Floating",
+      "Freezing",
+      "Glittering",
+      "Gyrating",
+      "Helpful",
+      "Hindering",
+      "Icy",
+      "Illusory",
+      "Incredible",
+      "Inescapable",
+      "Ingenious",
+      "Instant",
+      "Invigorating",
+      "Invisible",
+      "Invulnerable",
+      "Liberating",
+      "Maddening",
+      "Magnificent",
+      "Many-Colored",
+      "Mighty",
+      "Most-Excellent",
+      "Omnipotent",
+      "Oozing",
+      "Penultimate",
+      "Pestilential",
+      "Piercing",
+      "Poisonous",
+      "Prismatic",
+      "Raging",
+      "Rejuvenating",
+      "Restorative",
+      "Screaming",
+      "Sensitive",
+      "Shimmering",
+      "Shining",
+      "Silent",
+      "Sleeping",
+      "Slow",
+      "Smoking",
+      "Sorcerer's",
+      "Strange",
+      "Stupefying",
+      "Terrible",
+      "Thirsty",
+      "Thundering",
+      "Trans-dimensional",
+      "Transmuting",
+      "Ultimate",
+      "Uncontrollable",
+      "Unseen",
+      "Unstoppable",
+      "Untiring",
+      "Vengeful",
+      "Vexing",
+      "Violent",
+      "Violet",
+      "Viridian",
+      "Voracious",
+      "Weakening",
+      "White",
+      "Wondrous",
+      "Yellow"
+    ],
+    "wiz1": [
+      "A-",
+      "Ab-",
+      "Aga-",
+      "Alha-",
+      "Appol-",
+      "Apu-",
+      "Arne-",
+      "Asmo-",
+      "Baha-",
+      "Bal-",
+      "Barba-",
+      "Bol-",
+      "By-",
+      "Can-",
+      "Cinni-",
+      "Cir-",
+      "Cyn-",
+      "Cyto-",
+      "Dar-",
+      "Darg-",
+      "De-",
+      "Des-",
+      "Dra-",
+      "Dul-",
+      "Elez-",
+      "Ely-",
+      "Ez-",
+      "Fal-",
+      "Faral-",
+      "Flo-",
+      "Fol-",
+      "Gaili-",
+      "Garg-",
+      "Gast-",
+      "Gil-",
+      "Gy-",
+      "Haz-",
+      "Heca-",
+      "Her-",
+      "Hog-",
+      "Hur-",
+      "I-",
+      "Ik-",
+      "Ilde-",
+      "In-",
+      "Jas-",
+      "Jir-",
+      "Ju-",
+      "Krak-",
+      "Kul-",
+      "Laf-",
+      "Long-",
+      "Ma-",
+      "Mer-",
+      "Mercu-",
+      "Mor-",
+      "Mune-",
+      "Munno",
+      "Murz-",
+      "Naf-",
+      "O-",
+      "Osh",
+      "Pande-",
+      "Pander-",
+      "Par-",
+      "Per-",
+      "Quel-",
+      "Ra-",
+      "Ragga-",
+      "Rhi-",
+      "Satan-",
+      "Satur-",
+      "Semi-",
+      "Sera-",
+      "She-",
+      "Shrue-",
+      "Sloo-",
+      "Sol-",
+      "T'-",
+      "Tcha-",
+      "Tol-",
+      "Tub-",
+      "Tur-",
+      "U-",
+      "Vag-",
+      "Val-",
+      "Vance-",
+      "Ver-",
+      "Vish-",
+      "Wa-",
+      "Win-",
+      "Xa-",
+      "Yu-",
+      "Za-",
+      "Zal-",
+      "Zan-",
+      "Zili-",
+      "Zim-",
+      "Zuur-",
+      "Zza-"
+    ],
+    "wiz2": [
+      "-ak",
+      "-alto",
+      "-ana",
+      "-anti",
+      "-aris",
+      "-ark",
+      "-asta",
+      "-balia",
+      "-bus",
+      "-by",
+      "-cas",
+      "-ce",
+      "-derol",
+      "-deus",
+      "-din",
+      "-dok",
+      "-dor",
+      "-dred",
+      "-driar",
+      "-dula",
+      "-dun",
+      "-dustin",
+      "-er",
+      "-fant",
+      "-fia",
+      "-fonse",
+      "-gad",
+      "-gax",
+      "-glana",
+      "-goria",
+      "-goth",
+      "-heer",
+      "-houlik",
+      "-ia",
+      "-iala",
+      "-iana",
+      "-ingar",
+      "-ista",
+      "-jan",
+      "-jobulon",
+      "-kan",
+      "-kang",
+      "-konn",
+      "-lah",
+      "-leius",
+      "-leo",
+      "-leou",
+      "-lin",
+      "-lonia",
+      "-lonius",
+      "-loo",
+      "-lume",
+      "-ma",
+      "-mas",
+      "-mast",
+      "-mia",
+      "-miel",
+      "-motto",
+      "-moulian",
+      "-mut",
+      "-nak",
+      "-nia",
+      "-nish",
+      "-nob",
+      "-o",
+      "-ol",
+      "-ool",
+      "-pa",
+      "-pheus",
+      "-phim",
+      "-por",
+      "-quint",
+      "-ramis",
+      "-rezzin",
+      "-ro",
+      "-rrak",
+      "-ry",
+      "-sira",
+      "-sta",
+      "-te",
+      "-teria",
+      "-thakk",
+      "-thalon",
+      "-tine",
+      "-toomb",
+      "-torr",
+      "-troya",
+      "-tur",
+      "-tuva",
+      "-u",
+      "-valva",
+      "-vance",
+      "-vilk",
+      "-wink",
+      "-xa",
+      "-yop",
+      "-zant",
+      "-zark",
+      "-zirian",
+      "-zred"
+    ]
+  }
+}
