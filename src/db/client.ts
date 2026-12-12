@@ -59,9 +59,33 @@ function migrate(db: AppDatabase): void {
     );
   }
 
+  // Feedback / suggestions (Slice B). Judge moderation (Slice C) uses these names.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS suggestions (
+      id TEXT PRIMARY KEY NOT NULL,
+      author_id TEXT NOT NULL,
+      author_name TEXT NOT NULL DEFAULT 'Player',
+      body TEXT NOT NULL,
+      plus_count INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS suggestion_votes (
+      suggestion_id TEXT NOT NULL,
+      voter_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (suggestion_id, voter_id),
+      FOREIGN KEY (suggestion_id) REFERENCES suggestions(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS suggestions_created_at_idx
+      ON suggestions (created_at DESC);
+  `);
+
   const upsertSchema = db.prepare(
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "4" });
+  upsertSchema.run({ key: "schema_version", value: "5" });
 }

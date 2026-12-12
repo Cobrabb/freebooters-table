@@ -3,8 +3,10 @@
  */
 
 import { renderCharacterSheet } from "./sheet.js";
+import { renderFeedbackBoard } from "./feedback.js";
 
 const POLYHEDRAL = [4, 6, 8, 10, 12, 20, 100];
+const FEEDBACK_TAB_ID = "tab-feedback";
 
 function tabCapacity(width = window.innerWidth) {
   if (width < 480) return 2;
@@ -23,6 +25,9 @@ export function createTableShell({
   onPeepCharacter,
   onPatchCharacter,
   onArchiveCharacter,
+  onOpenSuggestions,
+  onCreateSuggestion,
+  onUpvoteSuggestion,
 }) {
   const presenceList = root.querySelector("#presence-list");
   const presenceNote = root.querySelector("#presence-note");
@@ -30,13 +35,14 @@ export function createTableShell({
   const tabList = root.querySelector("#tab-list");
   const tabBudget = root.querySelector("#tab-budget");
   const createBtn = root.querySelector("#create-character");
+  const feedbackBtn = root.querySelector("#open-feedback");
   const surfaceEmpty = root.querySelector("#surface-empty");
   const surfaceDoc = root.querySelector("#surface-doc");
   const diceLayer = root.querySelector("#dice-layer");
   const rollFeed = root.querySelector("#roll-feed");
   const diceTray = root.querySelector("#dice-tray");
 
-  /** @type {{ id: string; title: string; characterId: string; ownedByMe: boolean; character?: any }[]} */
+  /** @type {{ id: string; kind: "character" | "feedback"; title: string; characterId?: string; ownedByMe?: boolean; character?: any }[]} */
   let openTabs = [];
   /** @type {string | null} */
   let activeId = null;
@@ -48,11 +54,13 @@ export function createTableShell({
   let presenceRaw = [];
   /** @type {any[]} */
   let characters = [];
+  /** @type {any[]} */
+  let suggestionItems = [];
   /** @type {Set<string>} */
   const expandedPlayers = new Set();
   /** @type {Set<string>} */
   const showArchivedByPlayer = new Set();
-  /** @type {ReturnType<typeof renderCharacterSheet> | null} */
+  /** @type {ReturnType<typeof renderCharacterSheet> | ReturnType<typeof renderFeedbackBoard> | null} */
   let sheetView = null;
 
   function nameCmp(a, b) {
@@ -323,7 +331,31 @@ export function createTableShell({
     sheetView?.destroy?.();
     sheetView = null;
 
-    if (!doc || !doc.character) {
+    if (!doc) {
+      surfaceEmpty.hidden = false;
+      surfaceDoc.hidden = true;
+      surfaceDoc.replaceChildren();
+      return;
+    }
+
+    if (doc.kind === "feedback") {
+      surfaceEmpty.hidden = true;
+      surfaceDoc.hidden = false;
+      surfaceDoc.replaceChildren();
+      sheetView = renderFeedbackBoard({
+        mount: surfaceDoc,
+        items: suggestionItems,
+        onCreate(body) {
+          void onCreateSuggestion?.(body);
+        },
+        onUpvote(id) {
+          void onUpvoteSuggestion?.(id);
+        },
+      });
+      return;
+    }
+
+    if (!doc.character) {
       surfaceEmpty.hidden = false;
       surfaceDoc.hidden = true;
       surfaceDoc.replaceChildren();
@@ -370,7 +402,9 @@ export function createTableShell({
 
   async function openCharacterTab(character) {
     const max = tabCapacity();
-    const existing = openTabs.find((t) => t.characterId === character.id);
+    const existing = openTabs.find(
+      (t) => t.kind === "character" && t.characterId === character.id,
+    );
     if (existing) {
       activeId = existing.id;
       existing.character = character;
@@ -388,6 +422,7 @@ export function createTableShell({
       ...openTabs,
       {
         id,
+        kind: "character",
         title: character.name || "Character",
         characterId: character.id,
         ownedByMe: !!character.ownedByMe,
@@ -398,8 +433,113 @@ export function createTableShell({
     renderTabs();
   }
 
+  function openFeedbackTab() {
+    const existing = openTabs.find((t) => t.kind === "feedback");
+    if (existing) {
+      activeId = existing.id;
+      renderTabs();
+      void onOpenSuggestions?.();
+      return;
+    }
+    const max = tabCapacity();
+    if (openTabs.length >= max) {
+      tabBudget.textContent = `Tab limit ${max} for this screen width — close a tab first`;
+      return;
+    }
+    openTabs = [
+      ...openTabs,
+      {
+        id: FEEDBACK_TAB_ID,
+        kind: "feedback",
+        title: "Suggestions",
+      },
+    ];
+    activeId = FEEDBACK_TAB_ID;
+    renderTabs();
+    void onOpenSuggestions?.();
+  }
+
+  function normalizeSuggestion(raw) {
+    if (!raw || typeof raw !== "object") return raw;
+    const plusCount =
+      typeof raw.plusCount === "number"
+        ? raw.plusCount
+        : typeof raw.votes === "number"
+          ? raw.votes
+          : 0;
+    return {
+      ...raw,
+      plusCount,
+      votes: plusCount,
+    };
+  }
+
+  function setSuggestionItems(items) {
+    suggestionItems = (items ?? []).map(normalizeSuggestion);
+    const tab = openTabs.find((t) => t.kind === "feedback");
+    if (tab && tab.id === activeId) renderSurface();
+  }
+
+  function applySuggestionEvent(msg) {
+    if (!msg || typeof msg !== "object") return;
+    if (msg.type === "suggestion.cleared") {
+      suggestionItems = [];
+      if (openTabs.some((t) => t.kind === "feedback" && t.id === activeId)) {
+        renderSurface();
+      }
+      return;
+    }
+    const deletedId = msg.suggestionId ?? msg.id;
+    if (msg.type === "suggestion.deleted" && deletedId) {
+      suggestionItems = suggestionItems.filter(
+        (item) => item.id !== deletedId,
+      );
+      if (openTabs.some((t) => t.kind === "feedback" && t.id === activeId)) {
+        renderSurface();
+      }
+      return;
+    }
+    if (
+      (msg.type === "suggestion.created" ||
+        msg.type === "suggestion.updated") &&
+      (msg.suggestion || msg.item)
+    ) {
+      const next = normalizeSuggestion(msg.suggestion || msg.item);
+      const idx = suggestionItems.findIndex((item) => item.id === next.id);
+      if (idx >= 0) {
+        const prev = suggestionItems[idx];
+        suggestionItems[idx] = {
+          ...prev,
+          ...next,
+          votedByMe:
+            typeof next.votedByMe === "boolean"
+              ? next.votedByMe
+              : prev.votedByMe,
+          ownedByMe:
+            typeof next.ownedByMe === "boolean"
+              ? next.ownedByMe
+              : prev.ownedByMe,
+        };
+      } else {
+        suggestionItems = [
+          {
+            ...next,
+            votedByMe: !!next.votedByMe,
+            ownedByMe: !!next.ownedByMe,
+          },
+          ...suggestionItems,
+        ];
+      }
+      if (openTabs.some((t) => t.kind === "feedback" && t.id === activeId)) {
+        renderSurface();
+      }
+    }
+  }
+
   function applyCharacterUpdate(character) {
-    const tab = openTabs.find((t) => t.characterId === character.id);
+    const tab = openTabs.find(
+      (t) => t.kind === "character" && t.characterId === character.id,
+    );
     if (!tab) {
       // Roster refresh only.
       const idx = characters.findIndex((c) => c.id === character.id);
@@ -575,6 +715,7 @@ export function createTableShell({
   }
 
   createBtn?.addEventListener("click", () => onCreateCharacter?.());
+  feedbackBtn?.addEventListener("click", () => openFeedbackTab());
 
   let resizeTimer = 0;
   window.addEventListener("resize", () => {
@@ -592,6 +733,9 @@ export function createTableShell({
     setPresence,
     setCharacters,
     openCharacterTab,
+    openFeedbackTab,
+    setSuggestionItems,
+    applySuggestionEvent,
     applyCharacterUpdate,
     handleRoll,
     refreshPresence() {

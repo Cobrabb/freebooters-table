@@ -121,6 +121,62 @@ async function patchCharacter(id, document) {
   await refreshCharacters();
 }
 
+async function refreshSuggestions() {
+  const res = await fetch("/api/suggestions", { credentials: "same-origin" });
+  if (!res.ok) throw new Error(`suggestions HTTP ${res.status}`);
+  const data = await res.json();
+  table.setSuggestionItems(data.suggestions ?? []);
+  return data;
+}
+
+async function createSuggestion(body) {
+  const res = await fetch("/api/suggestions", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ body, authorName: getDisplayName() }),
+  });
+  if (!res.ok) {
+    setWsStatus(`Suggestion failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json();
+  if (data.suggestion) {
+    table.applySuggestionEvent({
+      type: "suggestion.created",
+      suggestion: data.suggestion,
+    });
+  }
+  try {
+    await refreshSuggestions();
+  } catch {
+    // Keep optimistic card if list refresh blips.
+  }
+}
+
+async function upvoteSuggestion(id) {
+  const res = await fetch(`/api/suggestions/${id}/upvote`, {
+    method: "POST",
+    credentials: "same-origin",
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const reason =
+      data.error === "own_card"
+        ? "Can’t +1 your own card"
+        : `+1 failed (${res.status})`;
+    setWsStatus(reason, "err");
+    return;
+  }
+  const data = await res.json();
+  if (data.suggestion) {
+    table.applySuggestionEvent({
+      type: "suggestion.updated",
+      suggestion: data.suggestion,
+    });
+  }
+}
+
 const table = createTableShell({
   root: tableApp,
   getDisplayName,
@@ -132,6 +188,16 @@ const table = createTableShell({
   onPeepCharacter: peepCharacter,
   onPatchCharacter: patchCharacter,
   onArchiveCharacter: archiveCharacter,
+  onOpenSuggestions: () => {
+    refreshSuggestions().catch((err) => {
+      setWsStatus(
+        `Suggestions failed: ${err instanceof Error ? err.message : String(err)}`,
+        "err",
+      );
+    });
+  },
+  onCreateSuggestion: createSuggestion,
+  onUpvoteSuggestion: upvoteSuggestion,
 });
 
 const chargen = createChargenWizard({
@@ -185,6 +251,11 @@ function startRealtime() {
         table.applyCharacterUpdate(msg.character);
         refreshCharacters().catch(() => {});
       }
+    },
+    onSuggestion(msg) {
+      table.applySuggestionEvent(msg);
+      // Re-fetch so votedByMe / ownedByMe stay accurate for this player.
+      refreshSuggestions().catch(() => {});
     },
     onWelcome() {},
     onStatus: setWsStatus,

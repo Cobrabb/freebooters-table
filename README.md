@@ -8,7 +8,7 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 
 ## Status
 
-**Done:** `scaffold-local`, `pin-session`, `table-shell`, `realtime-presence-dice`, `sheet-adapt`
+**Done:** `scaffold-local`, `pin-session`, `table-shell`, `realtime-presence-dice`, `sheet-adapt`, `chargen-flow`, `feedback-cards`
 
 - Node/TS app with SQLite under `./data/app.db` (gitignored)
 - 6-digit PIN auth: scrypt-hashed PIN, rate limits, HttpOnly session cookie
@@ -17,9 +17,9 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 - Live WebSocket presence + server-authoritative polyhedral dice + roll feed
 - **Custom dice expressions** (e.g. `3d7 + -1`): any face size 2–1000, numeric modifiers; polyhedral shapes for standard dice, square for weird faces
 - **Character sheets** adapted from the Roll20 Freebooters template: SQLite JSON, owner edit / others read-only, treasure/gear/stash persist, peep opens on *your* table only
+- Guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls)
+- **Suggestions** tab: RetroTool-style note cards with +1 votes via `/api/suggestions` + `suggestions` / `suggestion_votes` tables, live WS updates (judge `DELETE` remove/clear reserved for judge slice)
 - One-command local run via `npm` or Docker Compose
-
-**Also:** guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls) on the chargen PR / morning mondo branch.
 
 Not yet: local multi-browser acceptance gate, PaaS deploy.
 
