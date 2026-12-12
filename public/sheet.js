@@ -975,14 +975,18 @@ export function renderCharacterSheet({
         className: "ft-level-up-choice-pop",
         hidden: "true",
       });
+      /** @type {HTMLElement | null} */
+      let choiceHost = null;
 
       function hideChoicePop() {
         selectedChoice = null;
         choicePop.hidden = true;
         choicePop.replaceChildren();
+        if (choicePop.parentElement) choicePop.remove();
+        choiceHost = null;
       }
 
-      function showChoicePop(move) {
+      function showChoicePop(move, host) {
         const options = Array.isArray(move.choices) ? move.choices : [];
         choicePop.replaceChildren();
         selectedChoice = null;
@@ -1007,6 +1011,11 @@ export function renderCharacterSheet({
           );
         }
         choicePop.append(list);
+        if (choiceHost !== host) {
+          if (choicePop.parentElement) choicePop.remove();
+          host.append(choicePop);
+          choiceHost = host;
+        }
         choicePop.hidden = false;
       }
 
@@ -1030,7 +1039,7 @@ export function renderCharacterSheet({
               value: move.id,
               onChange: () => {
                 selectedMove = move.id;
-                if (move.choiceBacked) showChoicePop(move);
+                if (move.choiceBacked) showChoicePop(move, block);
                 else hideChoicePop();
               },
             }),
@@ -1045,9 +1054,11 @@ export function renderCharacterSheet({
             ]),
           ],
         );
-        formBody.append(row);
+        const block = el("div", { className: "ft-level-up-move-block" }, [
+          row,
+        ]);
+        formBody.append(block);
       }
-      formBody.append(choicePop);
     }
 
     const errLine = el("p", { className: "ft-hint ft-level-up-err", text: "" });

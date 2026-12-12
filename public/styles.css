@@ -1065,6 +1065,11 @@ body {
   cursor: pointer;
 }
 
+.ft-level-up-move-block {
+  display: grid;
+  gap: 0.35rem;
+}
+
 .ft-level-up-move {
   padding: 0.35rem 0.4rem;
   border: 1px solid var(--sheet-line);
@@ -1077,13 +1082,11 @@ body {
 }
 
 .ft-level-up-choice-pop {
-  position: relative;
-  margin: 0.15rem 0 0.35rem 1.4rem;
-  padding: 0.55rem 0.65rem;
-  border: 1px solid var(--sheet-accent, rgba(42, 92, 69, 0.55));
-  border-radius: 0.35rem;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 4px 14px rgba(20, 40, 30, 0.12);
+  margin: 0 0 0.1rem 1.15rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--sheet-line);
+  border-radius: 0.3rem;
+  background: rgba(255, 255, 255, 0.7);
 }
 
 .ft-level-up-choice-pop[hidden] {
