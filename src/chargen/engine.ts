@@ -539,13 +539,18 @@ function deriveCapacity(state: ChargenState): void {
   if (state.current === "capacity") advance(state);
 }
 
+/** Appearance table keys in tables.json are lowercase (`fighter`, `magic-user`). */
+function appearanceClassKey(className: string): string {
+  return classKey(className).toLowerCase();
+}
+
 function resolveAppearanceDetail(
   className: string,
   roll: number,
   depth = 0,
 ): string {
   if (depth > 3) return "notable feature";
-  const rows = chargenTables.appearance[classKey(className)] ?? [];
+  const rows = chargenTables.appearance[appearanceClassKey(className)] ?? [];
   const row = pickRange(rows, roll);
   if (!row) return "notable feature";
   if (row.detail.startsWith("CROSS:")) {
