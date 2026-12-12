@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import { emptyDocument, mergeDocument } from "../characters/document.js";
+import {
+  advancedMovesForClass,
+  FIGHTER_ADVANCED_MOVES,
+  THIEF_ADVANCED_MOVES,
+  CLERIC_ADVANCED_MOVES,
+  MAGIC_USER_ADVANCED_MOVES,
+} from "./advancedMoves.js";
+import {
+  applyLevelUp,
+  canLevelUp,
+  markAbility,
+  xpThreshold,
+} from "./leveling.js";
+
+assert.equal(xpThreshold(1), 10);
+assert.equal(xpThreshold(2), 15);
+assert.equal(xpThreshold(3), 20);
+
+assert.equal(FIGHTER_ADVANCED_MOVES.length, 13);
+assert.equal(THIEF_ADVANCED_MOVES.length, 12);
+assert.equal(CLERIC_ADVANCED_MOVES.length, 8);
+assert.equal(MAGIC_USER_ADVANCED_MOVES.length, 10);
+assert.ok(advancedMovesForClass("Magic User").some((m) => m.id === "wizard"));
+assert.ok(advancedMovesForClass("fighter").some((m) => m.id === "intimidate"));
+assert.ok(
+  !advancedMovesForClass("fighter").some((m) => m.id === "prestidigitator"),
+);
+assert.ok(advancedMovesForClass("Magic-User").some((m) => m.id === "magician"));
+
+let doc = emptyDocument("Test");
+assert.equal(canLevelUp(doc), false);
+doc = mergeDocument(doc, { xp: 10 });
+assert.equal(canLevelUp(doc), false); // need > 10
+doc = mergeDocument(doc, { xp: 11 });
+assert.equal(canLevelUp(doc), true);
+
+// Even level-up (1 → 2): mark two abilities + HP
+const even = applyLevelUp(
+  doc,
+  { kind: "even", abilities: ["strength", "constitution"] },
+  { rollDie: () => 5 },
+);
+assert.equal(even.ok, true);
+if (!even.ok) throw new Error("even failed");
+assert.equal(even.result.document.level, 2);
+assert.equal(even.result.summary.kind, "even");
+assert.equal(even.result.summary.luckHealed, 0); // already at max
+assert.equal(even.result.summary.hitDieRoll, 5);
+assert.equal(even.result.summary.hpGained, 5); // 5 + CON 0
+assert.equal(even.result.document.hp_max, 5);
+assert.equal(even.result.document.ability_marks.strength, 1);
+assert.equal(even.result.document.ability_marks.constitution, 1);
+
+// Burn luck then regain on next level
+doc = mergeDocument(even.result.document, {
+  xp: 16,
+  luck: 8,
+  luck_max: 10,
+});
+assert.equal(canLevelUp(doc), true);
+const odd = applyLevelUp(
+  doc,
+  { kind: "odd", moveId: "deflect_blows" },
+  { rollDie: () => 3 },
+);
+assert.equal(odd.ok, true);
+if (!odd.ok) throw new Error("odd failed");
+assert.equal(odd.result.document.level, 3);
+assert.equal(odd.result.summary.kind, "odd");
+assert.equal(odd.result.summary.luckHealed, 1);
+assert.equal(odd.result.document.luck, 9);
+assert.deepEqual(odd.result.document.advanced_moves, ["deflect_blows"]);
+
+// Cannot take same move twice
+doc = mergeDocument(odd.result.document, { xp: 50 });
+const again = applyLevelUp(
+  doc,
+  { kind: "odd", moveId: "deflect_blows" },
+  { rollDie: () => 1 },
+);
+assert.equal(again.ok, false);
+
+// Mark ability fills to raise max
+let marked = emptyDocument("Marks");
+for (let i = 0; i < 4; i++) marked = markAbility(marked, "dexterity");
+assert.equal(marked.ability_marks.dexterity, 4);
+assert.equal(marked.dexterity_max, 10);
+marked = markAbility(marked, "dexterity");
+assert.equal(marked.ability_marks.dexterity, 0);
+assert.equal(marked.dexterity_max, 11);
+assert.equal(marked.dexterity, 11);
+
+// Lucky Dog heals 1d6 luck
+doc = mergeDocument(emptyDocument("Lucky"), {
+  class: "Thief",
+  level: 2,
+  xp: 20,
+  luck: 5,
+  luck_max: 12,
+  advanced_moves: ["lucky_dog"],
+});
+const lucky = applyLevelUp(
+  doc,
+  { kind: "odd", moveId: "feint" },
+  { rollDie: (sides) => (sides === 6 ? 4 : 1) },
+);
+assert.equal(lucky.ok, true);
+if (!lucky.ok) throw new Error("lucky failed");
+assert.equal(lucky.result.summary.luckHealed, 4);
+assert.equal(lucky.result.document.luck, 9);
+
+// Bad choice kind rejected
+doc = mergeDocument(emptyDocument("Bad"), { xp: 11 });
+const bad = applyLevelUp(
+  doc,
+  { kind: "odd", moveId: "deflect_blows" },
+  { rollDie: () => 1 },
+);
+assert.equal(bad.ok, false);
+
+console.log("leveling.selftest: ok");
