@@ -36,7 +36,7 @@ assert.equal(canLevelUp(doc), false); // need > 10
 doc = mergeDocument(doc, { xp: 11 });
 assert.equal(canLevelUp(doc), true);
 
-// Even level-up (1 → 2): mark two abilities + HP
+// Even level-up (1 → 2): mark two abilities + HP; spend threshold XP (10), keep remainder
 const even = applyLevelUp(
   doc,
   { kind: "even", abilities: ["strength", "constitution"] },
@@ -46,12 +46,26 @@ assert.equal(even.ok, true);
 if (!even.ok) throw new Error("even failed");
 assert.equal(even.result.document.level, 2);
 assert.equal(even.result.summary.kind, "even");
+assert.equal(even.result.summary.xpSpent, 10);
+assert.equal(even.result.document.xp, 1); // 11 − 10
 assert.equal(even.result.summary.luckHealed, 0); // already at max
 assert.equal(even.result.summary.hitDieRoll, 5);
 assert.equal(even.result.summary.hpGained, 5); // 5 + CON 0
 assert.equal(even.result.document.hp_max, 5);
 assert.equal(even.result.document.ability_marks.strength, 1);
 assert.equal(even.result.document.ability_marks.constitution, 1);
+
+// Larger remainder kept (25 XP at L1 → spend 10 → 15)
+doc = mergeDocument(emptyDocument("Rich"), { xp: 25 });
+const rich = applyLevelUp(
+  doc,
+  { kind: "even", abilities: ["dexterity", "wisdom"] },
+  { rollDie: () => 3 },
+);
+assert.equal(rich.ok, true);
+if (!rich.ok) throw new Error("rich failed");
+assert.equal(rich.result.summary.xpSpent, 10);
+assert.equal(rich.result.document.xp, 15);
 
 // Burn luck then regain on next level
 doc = mergeDocument(even.result.document, {
@@ -69,6 +83,8 @@ assert.equal(odd.ok, true);
 if (!odd.ok) throw new Error("odd failed");
 assert.equal(odd.result.document.level, 3);
 assert.equal(odd.result.summary.kind, "odd");
+assert.equal(odd.result.summary.xpSpent, 15); // threshold for level 2
+assert.equal(odd.result.document.xp, 1); // 16 − 15
 assert.equal(odd.result.summary.luckHealed, 1);
 assert.equal(odd.result.document.luck, 9);
 assert.deepEqual(odd.result.document.advanced_moves, ["deflect_blows"]);
@@ -110,6 +126,8 @@ assert.equal(lucky.ok, true);
 if (!lucky.ok) throw new Error("lucky failed");
 assert.equal(lucky.result.summary.luckHealed, 4);
 assert.equal(lucky.result.document.luck, 9);
+assert.equal(lucky.result.summary.xpSpent, 15);
+assert.equal(lucky.result.document.xp, 5); // 20 − 15
 
 // Bad choice kind rejected
 doc = mergeDocument(emptyDocument("Bad"), { xp: 11 });
@@ -119,5 +137,31 @@ const bad = applyLevelUp(
   { rollDie: () => 1 },
 );
 assert.equal(bad.ok, false);
+
+// Player without enough XP cannot level
+doc = mergeDocument(emptyDocument("Poor"), { xp: 3 });
+const poor = applyLevelUp(
+  doc,
+  { kind: "even", abilities: ["strength", "constitution"] },
+  { rollDie: () => 2 },
+);
+assert.equal(poor.ok, false);
+if (poor.ok) throw new Error("poor should fail");
+assert.equal(poor.error, "xp_insufficient");
+
+// Judge bypass: level up regardless of XP; spend what you can (clamp at 0)
+doc = mergeDocument(emptyDocument("Judge"), { xp: 3 });
+const judged = applyLevelUp(
+  doc,
+  { kind: "even", abilities: ["strength", "dexterity"] },
+  { rollDie: () => 4 },
+  { bypassXp: true },
+);
+assert.equal(judged.ok, true);
+if (!judged.ok) throw new Error("judge bypass failed");
+assert.equal(judged.result.document.level, 2);
+assert.equal(judged.result.summary.xpSpent, 10);
+assert.equal(judged.result.document.xp, 0); // 3 − 10 clamped
+assert.equal(canLevelUp(mergeDocument(emptyDocument("StillPoor"), { xp: 3 })), false);
 
 console.log("leveling.selftest: ok");
