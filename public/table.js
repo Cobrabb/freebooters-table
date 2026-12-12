@@ -430,6 +430,7 @@ export function createTableShell({
       character: doc.character,
       readOnly: !canEdit,
       judgeMode: isJudge && !doc.ownedByMe,
+      isJudge,
       onChange(nextDoc) {
         if (!canEdit) return;
         doc.character = {

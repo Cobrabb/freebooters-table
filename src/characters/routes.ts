@@ -102,6 +102,7 @@ export function createCharacterRouter(
   });
 
   router.get("/:id/level-up", (req: AuthedRequest, res) => {
+    const asJudge = isJudgeSession(req.session);
     const id = String(req.params.id);
     const character = getCharacter(db, id);
     if (!character) {
@@ -110,7 +111,10 @@ export function createCharacterRouter(
     }
     const doc = character.document;
     const threshold = xpThreshold(doc.level);
-    const eligible = canLevelUp(doc);
+    const xpEligible = canLevelUp(doc);
+    const belowCap = doc.level < 20;
+    // Judges may open Level Up for testing even without enough XP.
+    const eligible = belowCap && (xpEligible || asJudge);
     const nextLevel = doc.level + 1;
     const kind = eligible ? levelUpKind(nextLevel) : null;
     res.json({
@@ -119,6 +123,8 @@ export function createCharacterRouter(
       xp: doc.xp,
       threshold,
       eligible,
+      xpEligible,
+      judgeBypass: asJudge && belowCap && !xpEligible,
       nextLevel: eligible ? nextLevel : null,
       kind,
       markableAbilities: MARKABLE_ABILITIES,
@@ -170,9 +176,12 @@ export function createCharacterRouter(
       choices = { kind: "odd", moveId };
     }
 
-    const applied = applyLevelUp(character.document, choices, {
-      rollDie: (sides) => randomInt(1, sides + 1),
-    });
+    const applied = applyLevelUp(
+      character.document,
+      choices,
+      { rollDie: (sides) => randomInt(1, sides + 1) },
+      { bypassXp: asJudge },
+    );
     if (!applied.ok) {
       res.status(400).json({ ok: false, error: applied.error });
       return;

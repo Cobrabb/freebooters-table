@@ -104,6 +104,8 @@ export function renderCharacterSheet({
   character,
   readOnly,
   judgeMode = false,
+  /** Session is judge — Level Up may bypass XP (own sheet or others). */
+  isJudge = judgeMode,
   onChange,
 }) {
   mount.replaceChildren();
@@ -147,6 +149,7 @@ export function renderCharacterSheet({
       character: { ...character, document: doc },
       readOnly,
       judgeMode,
+      isJudge,
       onChange,
     });
   }
@@ -277,14 +280,43 @@ export function renderCharacterSheet({
     banner,
   ]);
 
-  const threshold = xpThreshold(doc.level);
-  const canLevel = Number(doc.xp) > threshold && Number(doc.level) < 20;
+  const xpInput = bindNumber(
+    "xp",
+    el("input", {
+      type: "number",
+      className: "ft-input ft-input-num",
+      min: "0",
+      max: "300",
+    }),
+  );
   const xpHint = el("p", {
     className: "ft-hint ft-xp-hint",
-    text: canLevel
-      ? `XP ${doc.xp} — ready to Level Up (threshold ${threshold}).`
-      : `XP ${doc.xp} / need more than ${threshold} to level (5 + 5×level).`,
+    text: "",
   });
+  const levelUpBtn = el("button", {
+    type: "button",
+    className: "ft-btn ft-level-up-btn",
+    text: "Level Up",
+    onClick: () => openLevelUpPanel(),
+  });
+
+  function syncXpControls() {
+    const threshold = xpThreshold(doc.level);
+    const belowCap = Number(doc.level) < 20;
+    const canLevel = Number(doc.xp) > threshold && belowCap;
+    const judgeBypass = !!isJudge && belowCap && !canLevel;
+    xpInput.value = String(doc.xp ?? 0);
+    if (canLevel) {
+      xpHint.textContent = `XP ${doc.xp} — ready to Level Up (threshold ${threshold}).`;
+    } else if (judgeBypass) {
+      xpHint.textContent = `XP ${doc.xp} / need more than ${threshold} (judge may Level Up anyway).`;
+    } else {
+      xpHint.textContent = `XP ${doc.xp} / need more than ${threshold} to level (5 + 5×level).`;
+    }
+    if (!readOnly) {
+      levelUpBtn.disabled = !(canLevel || (!!isJudge && belowCap));
+    }
+  }
 
   const markXpBtn = el("button", {
     type: "button",
@@ -293,19 +325,19 @@ export function renderCharacterSheet({
     onClick: () => {
       if (readOnly) return;
       doc.xp = Math.min(300, Math.floor(Number(doc.xp) || 0) + 1);
-      remount(doc);
+      // Update XP UI in place — do not remount the whole sheet.
+      syncXpControls();
       onChange?.(collect());
     },
   });
-  if (readOnly) markXpBtn.disabled = true;
-
-  const levelUpBtn = el("button", {
-    type: "button",
-            className: "ft-btn ft-level-up-btn",
-    text: "Level Up",
-    onClick: () => openLevelUpPanel(),
+  if (readOnly) {
+    markXpBtn.disabled = true;
+    levelUpBtn.disabled = true;
+  }
+  xpInput.addEventListener("input", () => {
+    syncXpControls();
   });
-  if (readOnly || !canLevel) levelUpBtn.disabled = true;
+  syncXpControls();
 
   // 2. Vitals (combat-facing)
   const vitals = section("Vitals", "ft-section-vitals", [
@@ -334,19 +366,7 @@ export function renderCharacterSheet({
         ),
         "ft-field-stat",
       ),
-      field(
-        "XP",
-        bindNumber(
-          "xp",
-          el("input", {
-            type: "number",
-            className: "ft-input ft-input-num",
-            min: "0",
-            max: "300",
-          }),
-        ),
-        "ft-field-stat",
-      ),
+      field("XP", xpInput, "ft-field-stat"),
     ]),
     el("div", { className: "ft-xp-actions" }, [markXpBtn, levelUpBtn, xpHint]),
   ]);
