@@ -245,12 +245,7 @@ async function takeoverSeat(fromOwnerId, toOwnerId, toOwnerName) {
 }
 
 async function deleteCharacter(id, name) {
-  const label = name || "this character";
-  if (
-    !window.confirm(
-      `Permanently delete “${label}”? This cannot be undone.`,
-    )
-  ) {
+  if (!window.confirm("Are you sure?")) {
     return;
   }
   const res = await fetch(`/api/characters/${id}`, {
