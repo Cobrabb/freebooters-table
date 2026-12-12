@@ -264,7 +264,7 @@ export function createChargenWizard({
     } else if (step.mode === "roll") {
       if (step.id === "hp" && session.state.hp && !session.state.lockedSteps?.hp) {
         const p = document.createElement("p");
-        p.textContent = `HP roll: ${session.state.hp.total} (die ${session.state.hp.die} + CON ${session.state.hp.conMod}). Optional: burn 1 Luck for +1 HP.`;
+        p.textContent = `HP roll: ${session.state.hp.total} (die ${session.state.hp.die} + CON ${session.state.hp.conMod}). Optional: burn 1 temporary Luck for +1 HP.`;
         body.append(p);
         addBtn("Keep HP", () => choose({ luckBurn: false }).catch(fail), true);
         addBtn("Burn Luck +1 HP", () => choose({ luckBurn: true }).catch(fail));

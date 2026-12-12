@@ -7,7 +7,8 @@
 const CLASSES = ["Cleric", "Fighter", "Magic User", "Thief"];
 
 function abilityMod(score) {
-  const s = Math.max(3, Math.min(18, Math.floor(Number(score) || 10)));
+  const s = Math.floor(Number(score));
+  if (!Number.isFinite(s)) return 0;
   if (s <= 3) return -3;
   if (s <= 5) return -2;
   if (s <= 8) return -1;
@@ -15,6 +16,25 @@ function abilityMod(score) {
   if (s <= 15) return 1;
   if (s <= 17) return 2;
   return 3;
+}
+
+const ABILITY_KEYS = [
+  "strength",
+  "constitution",
+  "dexterity",
+  "intelligence",
+  "wisdom",
+  "charisma",
+  "luck",
+];
+
+function ensureAbilityMaxes(doc) {
+  for (const key of ABILITY_KEYS) {
+    const maxKey = `${key}_max`;
+    if (doc[maxKey] === undefined || doc[maxKey] === null || doc[maxKey] === "") {
+      doc[maxKey] = doc[key];
+    }
+  }
 }
 
 function el(tag, attrs = {}, children = []) {
@@ -58,6 +78,7 @@ export function renderCharacterSheet({
 }) {
   mount.replaceChildren();
   const doc = structuredClone(character.document);
+  ensureAbilityMaxes(doc);
   let saveTimer = 0;
 
   const root = el("div", {
@@ -92,16 +113,9 @@ export function renderCharacterSheet({
     input.addEventListener("input", () => {
       doc[key] = Number(input.value);
       if (
-        [
-          "strength",
-          "constitution",
-          "dexterity",
-          "intelligence",
-          "wisdom",
-          "charisma",
-          "luck",
-          "capacity_mod",
-        ].includes(key)
+        ABILITY_KEYS.includes(key) ||
+        ABILITY_KEYS.some((a) => `${a}_max` === key) ||
+        key === "capacity_mod"
       ) {
         refreshDerived();
       }
@@ -255,6 +269,7 @@ export function renderCharacterSheet({
   ]);
 
   function abilityBlock(label, scoreKey, modKey) {
+    const maxKey = `${scoreKey}_max`;
     const mod = el("span", {
       className: "ft-mod",
       text: String(doc[modKey] ?? 0),
@@ -262,15 +277,34 @@ export function renderCharacterSheet({
     modSpans[modKey] = mod;
     return el("div", { className: "ft-ability" }, [
       el("span", { className: "ft-ability-name", text: label }),
-      bindNumber(
-        scoreKey,
-        el("input", {
-          type: "number",
-          className: "ft-input ft-input-num",
-          min: "3",
-          max: "18",
-        }),
-      ),
+      el("div", { className: "ft-ability-scores" }, [
+        el("label", { className: "ft-ability-slot" }, [
+          el("span", { className: "ft-ability-slot-label", text: "perm" }),
+          bindNumber(
+            maxKey,
+            el("input", {
+              type: "number",
+              className: "ft-input ft-input-num",
+              min: "3",
+              max: "18",
+              "aria-label": `${label} permanent`,
+            }),
+          ),
+        ]),
+        el("label", { className: "ft-ability-slot" }, [
+          el("span", { className: "ft-ability-slot-label", text: "temp" }),
+          bindNumber(
+            scoreKey,
+            el("input", {
+              type: "number",
+              className: "ft-input ft-input-num",
+              min: "-6",
+              max: "18",
+              "aria-label": `${label} temporary`,
+            }),
+          ),
+        ]),
+      ]),
       el("span", { className: "ft-mod-wrap" }, [
         el("span", { className: "ft-mod-label", text: "mod" }),
         mod,
@@ -278,8 +312,12 @@ export function renderCharacterSheet({
     ]);
   }
 
-  // 3. Abilities
+  // 3. Abilities — permanent (max) + temporary (current); mod from temp
   const abilities = section("Abilities", "ft-section-abilities", [
+    el("p", {
+      className: "ft-hint",
+      text: "Permanent is your max. Temporary is current (burns lower this). Mod uses temporary.",
+    }),
     el("div", { className: "ft-abilities" }, [
       abilityBlock("STR", "strength", "STR"),
       abilityBlock("CON", "constitution", "CON"),
@@ -489,10 +527,12 @@ export function renderCharacterSheet({
   return {
     applyDocument(nextDoc) {
       Object.assign(doc, nextDoc);
+      ensureAbilityMaxes(doc);
       renderCharacterSheet({
         mount,
         character: { ...character, document: doc },
         readOnly,
+        judgeMode,
         onChange,
       });
     },
