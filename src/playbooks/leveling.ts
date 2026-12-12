@@ -66,31 +66,46 @@ export function getAbilityMarks(
   return Math.max(0, Math.min(ABILITY_MARK_CAPACITY, Math.floor(Number(marks) || 0)));
 }
 
+/**
+ * Set mark circles under an ability (0–5). Players may toggle anytime
+ * (level-up, move results, downtime, etc.). Filling the 5th mark raises
+ * the permanent max by 1 and clears the track.
+ */
+export function setAbilityMarkCount(
+  doc: CharacterDocument,
+  key: AbilityScoreKey,
+  count: number,
+): CharacterDocument {
+  const next = structuredClone(doc);
+  ensureAbilityMaxes(next);
+  if (!next.ability_marks) next.ability_marks = emptyMarks();
+  if (!ABILITY_SCORE_KEYS.includes(key)) return recomputeMods(next);
+
+  const target = Math.max(
+    0,
+    Math.min(ABILITY_MARK_CAPACITY, Math.floor(Number(count) || 0)),
+  );
+  if (target >= ABILITY_MARK_CAPACITY) {
+    const maxKey = scoreKeyMax(key);
+    const oldMax = getAbilityMax(next, key);
+    const newMax = Math.min(18, oldMax + 1);
+    (next as Record<string, unknown>)[maxKey] = newMax;
+    next.ability_marks[key] = 0;
+    if (next[key] >= oldMax) {
+      next[key] = newMax;
+    }
+  } else {
+    next.ability_marks[key] = target;
+  }
+  return recomputeMods(next);
+}
+
 /** Mark one circle under an ability; on the 5th mark, raise max by 1 and clear marks. */
 export function markAbility(
   doc: CharacterDocument,
   key: AbilityScoreKey,
 ): CharacterDocument {
-  const next = structuredClone(doc);
-  ensureAbilityMaxes(next);
-  const marksKey = key;
-  const currentMarks = getAbilityMarks(next, marksKey);
-  const nextMarks = currentMarks + 1;
-  if (!next.ability_marks) next.ability_marks = emptyMarks();
-  if (nextMarks >= ABILITY_MARK_CAPACITY) {
-    const maxKey = scoreKeyMax(key);
-    const oldMax = getAbilityMax(next, key);
-    const newMax = Math.min(18, oldMax + 1);
-    (next as Record<string, unknown>)[maxKey] = newMax;
-    next.ability_marks[marksKey] = 0;
-    // If current sat at the old max, raise current with the max.
-    if (next[key] >= oldMax) {
-      next[key] = newMax;
-    }
-  } else {
-    next.ability_marks[marksKey] = nextMarks;
-  }
-  return recomputeMods(next);
+  return setAbilityMarkCount(doc, key, getAbilityMarks(doc, key) + 1);
 }
 
 function emptyMarks(): CharacterDocument["ability_marks"] {
