@@ -787,7 +787,7 @@ export function createTableShell({
     form.innerHTML = `
       <label class="visually-hidden" for="dice-formula">Custom dice formula</label>
       <input id="dice-formula" name="formula" type="text" maxlength="64"
-        placeholder="3d7 + -1" autocomplete="off" spellcheck="false" />
+        placeholder="3d6+1" autocomplete="off" spellcheck="false" />
       <button type="submit" class="die-btn die-btn-wide">Roll</button>
     `;
     form.addEventListener("submit", (event) => {

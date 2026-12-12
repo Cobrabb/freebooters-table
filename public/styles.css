@@ -110,7 +110,8 @@ body {
 }
 
 .pin-form button,
-.ghost-btn {
+.ghost-btn,
+.primary-btn {
   padding: 0.65rem 1rem;
   border: 0;
   border-radius: 0.35rem;
@@ -118,12 +119,14 @@ body {
   cursor: pointer;
 }
 
-.pin-form button {
+.pin-form button,
+.primary-btn {
   background: var(--moss);
   color: #f4faf6;
 }
 
-.pin-form button:hover {
+.pin-form button:hover,
+.primary-btn:hover:not(:disabled) {
   background: #163028;
 }
 
@@ -137,7 +140,8 @@ body {
   background: rgba(31, 61, 50, 0.08);
 }
 
-.ghost-btn:disabled {
+.ghost-btn:disabled,
+.primary-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }

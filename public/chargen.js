@@ -75,6 +75,7 @@ export function createChargenWizard({
 
   async function cancel() {
     if (abandoning) return;
+    if (!window.confirm("Are you sure?")) return;
     abandoning = true;
     const id = sessionId;
     try {
