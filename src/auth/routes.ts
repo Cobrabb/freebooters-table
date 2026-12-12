@@ -11,6 +11,7 @@ import {
   destroySession,
   setSessionCookie,
 } from "./session.js";
+import { resolvePlayerId } from "./player.js";
 
 export function createAuthRouter(
   env: AppEnv,
@@ -67,8 +68,10 @@ export function createAuthRouter(
     limiter.recordSuccess(ip);
     const { token, record } = createSession(db, env, ip);
     setSessionCookie(res, env, token);
+    const playerId = resolvePlayerId(req, res, env);
     res.json({
       ok: true,
+      playerId,
       session: {
         expiresAt: record.expiresAt,
       },
@@ -82,8 +85,10 @@ export function createAuthRouter(
   });
 
   router.get("/me", requireSession(env, db), (req: AuthedRequest, res) => {
+    const playerId = resolvePlayerId(req, res, env);
     res.json({
       ok: true,
+      playerId,
       session: {
         id: req.session!.id,
         expiresAt: req.session!.expiresAt,
@@ -91,6 +96,7 @@ export function createAuthRouter(
       },
     });
   });
+
 
   return router;
 }

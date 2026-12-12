@@ -6,10 +6,19 @@ import type { AppEnv } from "./config/env.js";
 import { createAuthRouter } from "./auth/routes.js";
 import { requireSession, type AuthedRequest } from "./auth/middleware.js";
 import { PinRateLimiter } from "./auth/rateLimit.js";
+import {
+  createCharacterRouter,
+  type CharacterEventSink,
+} from "./characters/routes.js";
+import { resolvePlayerId } from "./auth/player.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-export function createApp(env: AppEnv, db: AppDatabase) {
+export function createApp(
+  env: AppEnv,
+  db: AppDatabase,
+  events: CharacterEventSink = {},
+) {
   const app = express();
   const limiter = new PinRateLimiter(
     env.pinMaxFailures,
@@ -19,9 +28,8 @@ export function createApp(env: AppEnv, db: AppDatabase) {
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
-  app.use(express.json({ limit: "64kb" }));
+  app.use(express.json({ limit: "256kb" }));
 
-  // Public liveness — no session, no PIN details.
   app.get("/health", (_req, res) => {
     let schemaVersion: string | null = null;
     try {
@@ -48,16 +56,18 @@ export function createApp(env: AppEnv, db: AppDatabase) {
 
   app.use("/auth", createAuthRouter(env, db, env.sitePinHash, limiter));
 
-  // Gated REST surface — expand in later slices.
   const api = express.Router();
   api.use(requireSession(env, db));
   api.get("/ping", (req: AuthedRequest, res) => {
+    const playerId = resolvePlayerId(req, res, env);
     res.json({
       ok: true,
       pong: true,
       sessionId: req.session!.id,
+      playerId,
     });
   });
+  api.use("/characters", createCharacterRouter(env, db, events));
   app.use("/api", api);
 
   const publicDir = path.resolve(__dirname, "../public");
