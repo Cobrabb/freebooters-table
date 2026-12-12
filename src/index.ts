@@ -5,16 +5,22 @@ import { openDatabase } from "./db/client.js";
 import { attachTableRealtime } from "./ws/tableRealtime.js";
 import type { CharacterEventSink } from "./characters/routes.js";
 import type { ChargenEventSink } from "./chargen/routes.js";
+import type { JudgeEventSink } from "./judge/routes.js";
 import type { SuggestionEventSink } from "./suggestions/routes.js";
 
 const db = openDatabase(env);
-const events: CharacterEventSink & ChargenEventSink & SuggestionEventSink = {};
+const events: CharacterEventSink &
+  ChargenEventSink &
+  SuggestionEventSink &
+  JudgeEventSink = {};
 const app = createApp(env, db, events);
 const server = createServer(app);
 
 const hub = attachTableRealtime(server, env, db);
 events.broadcastCharacter = (payload) => hub.broadcastCharacter(payload);
 events.broadcastSuggestion = (payload) => hub.broadcastSuggestion(payload);
+events.setPlayerDisplayName = (playerId, displayName) =>
+  hub.setPlayerDisplayName(playerId, displayName);
 events.broadcastRoll = (partial) =>
   hub.broadcastRoll({
     ...partial,

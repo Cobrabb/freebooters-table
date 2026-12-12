@@ -8,12 +8,13 @@ import { renderFeedbackBoard } from "./feedback.js";
 const POLYHEDRAL = [4, 6, 8, 10, 12, 20, 100];
 const FEEDBACK_TAB_ID = "tab-feedback";
 
-/** Compact SVG action icons for the character roster (Slice P). */
+/** Compact SVG action icons for the character roster (Slice P / R). */
 const ACTION_ICONS = {
   eye: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 5c-5 0-9.3 3.1-11 7.5C2.7 16.9 7 20 12 20s9.3-3.1 11-7.5C21.3 8.1 17 5 12 5zm0 12.5A5 5 0 1 1 12 7.5a5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>`,
   trash: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2zm1 6h2v9h-2V9zm4 0h2v9h-2V9zM7 9h2v9H7V9zm-1 12h12a1 1 0 0 0 1-1V8H5v12a1 1 0 0 0 1 1z"/></svg>`,
   up: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 4l-7 7h4v9h6v-9h4l-7-7z"/></svg>`,
   x: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.7 5.3 5.3 6.7 10.6 12l-5.3 5.3 1.4 1.4L12 13.4l5.3 5.3 1.4-1.4L13.4 12l5.3-5.3-1.4-1.4L12 10.6 6.7 5.3z"/></svg>`,
+  pencil: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>`,
 };
 
 function iconActionButton({ icon, label, className = "", onClick }) {
@@ -23,7 +24,9 @@ function iconActionButton({ icon, label, className = "", onClick }) {
   btn.setAttribute("aria-label", label);
   btn.title = label;
   btn.innerHTML = ACTION_ICONS[icon] || "";
-  btn.addEventListener("click", onClick);
+  if (typeof onClick === "function") {
+    btn.addEventListener("click", onClick);
+  }
   return btn;
 }
 
@@ -44,11 +47,13 @@ export function createTableShell({
   onPeepCharacter,
   onPatchCharacter,
   onArchiveCharacter,
+  onRestoreCharacter,
   onDeleteCharacter,
   onDownloadBackup,
   onClearSuggestions,
   onRemoveSuggestion,
   onTakeoverSeat,
+  onEditPlayer,
   getIsJudge,
   onOpenSuggestions,
   onCreateSuggestion,
@@ -89,8 +94,188 @@ export function createTableShell({
   const expandedPlayers = new Set();
   /** @type {Set<string>} */
   const showArchivedByPlayer = new Set();
+  /** @type {string | null} */
+  let playerEditOwnerId = null;
   /** @type {ReturnType<typeof renderCharacterSheet> | ReturnType<typeof renderFeedbackBoard> | null} */
   let sheetView = null;
+
+  function closePlayerEditMenu() {
+    playerEditOwnerId = null;
+  }
+
+  function connectedTransferTargets(fromOwnerId) {
+    const connectedSeats = presenceRaw
+      .filter(
+        (p) =>
+          p.playerId &&
+          p.playerId !== fromOwnerId &&
+          p.playerId !== selfPlayerId &&
+          p.displayName,
+      )
+      .map((p) => ({
+        playerId: p.playerId,
+        name: p.displayName,
+      }));
+    const seen = new Set();
+    const options = [];
+    for (const seat of connectedSeats) {
+      if (seen.has(seat.playerId)) continue;
+      seen.add(seat.playerId);
+      options.push(seat);
+    }
+    return options;
+  }
+
+  function buildPlayerEditMenu(group, onClose) {
+    const menu = document.createElement("div");
+    menu.className = "player-edit-menu";
+    menu.addEventListener("click", (event) => event.stopPropagation());
+
+    const form = document.createElement("form");
+    form.className = "player-edit-form";
+
+    const nameLabel = document.createElement("label");
+    nameLabel.className = "player-edit-field";
+    nameLabel.innerHTML = `<span>Display name</span>`;
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.name = "displayName";
+    nameInput.maxLength = 32;
+    nameInput.required = true;
+    nameInput.value = group.name || "";
+    nameLabel.append(nameInput);
+    form.append(nameLabel);
+
+    const deadSheets = group.characters.filter((c) => c.dead);
+    /** @type {{ characterId: string, claimed: boolean, initial: boolean }[]} */
+    const inheritanceState = deadSheets.map((c) => ({
+      characterId: c.id,
+      claimed: !!c.inheritanceClaimed,
+      initial: !!c.inheritanceClaimed,
+    }));
+
+    if (deadSheets.length > 0) {
+      const inheritBlock = document.createElement("div");
+      inheritBlock.className = "player-edit-inherit";
+      const inheritTitle = document.createElement("div");
+      inheritTitle.className = "player-edit-inherit-title";
+      inheritTitle.textContent = "Inheritance claimed";
+      inheritBlock.append(inheritTitle);
+
+      deadSheets.forEach((c, idx) => {
+        const row = document.createElement("label");
+        row.className = "player-edit-inherit-row";
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.checked = !!c.inheritanceClaimed;
+        check.addEventListener("change", () => {
+          inheritanceState[idx].claimed = check.checked;
+        });
+        const text = document.createElement("span");
+        const stash = Math.max(
+          0,
+          Math.min(100, Math.floor(Number(c.stash) || 0)),
+        );
+        text.textContent = `${c.name} · stash ${stash}`;
+        row.append(check, text);
+        inheritBlock.append(row);
+      });
+      form.append(inheritBlock);
+    }
+
+    // Offline seat transfer (same Slice M rules): not judge's own seat.
+    const canTransfer =
+      !group.connected &&
+      group.ownerId &&
+      group.ownerId !== selfPlayerId;
+    const transferOptions = canTransfer
+      ? connectedTransferTargets(group.ownerId)
+      : [];
+    if (canTransfer && transferOptions.length > 0) {
+      const transferField = document.createElement("label");
+      transferField.className = "player-edit-field";
+      transferField.innerHTML = `<span>Transfer sheets to</span>`;
+      const select = document.createElement("select");
+      select.name = "transferTo";
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "—";
+      select.append(placeholder);
+      for (const seat of transferOptions) {
+        const opt = document.createElement("option");
+        opt.value = seat.playerId;
+        opt.textContent = seat.name;
+        select.append(opt);
+      }
+      transferField.append(select);
+      form.append(transferField);
+
+      const transferBtn = document.createElement("button");
+      transferBtn.type = "button";
+      transferBtn.className = "ghost-btn";
+      transferBtn.textContent = "Transfer seat…";
+      transferBtn.addEventListener("click", () => {
+        const targetId = select.value;
+        const target = transferOptions.find((o) => o.playerId === targetId);
+        if (!target) return;
+        if (
+          !window.confirm(`Give ${group.name}'s sheets to ${target.name}?`)
+        ) {
+          return;
+        }
+        Promise.resolve(
+          onTakeoverSeat?.(group.ownerId, target.playerId, target.name),
+        )
+          .then(() => onClose?.())
+          .catch(() => {});
+      });
+      form.append(transferBtn);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "player-edit-actions";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "ghost-btn";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => onClose?.());
+    const save = document.createElement("button");
+    save.type = "submit";
+    save.className = "ghost-btn";
+    save.textContent = "Save";
+    actions.append(cancel, save);
+    form.append(actions);
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const displayName = nameInput.value.trim().slice(0, 32);
+      if (!displayName) return;
+
+      const inheritance = inheritanceState
+        .filter((row) => row.claimed !== row.initial)
+        .map((row) => ({
+          characterId: row.characterId,
+          claimed: row.claimed,
+        }));
+
+      if (inheritance.length > 0) {
+        if (!window.confirm("Are you sure?")) return;
+      }
+
+      const payload = {
+        ownerId: group.ownerId,
+        displayName,
+      };
+      if (inheritance.length > 0) payload.inheritance = inheritance;
+
+      Promise.resolve(onEditPlayer?.(payload))
+        .then(() => onClose?.())
+        .catch(() => {});
+    });
+
+    menu.append(form);
+    return menu;
+  }
 
   function nameCmp(a, b) {
     return String(a).localeCompare(String(b), undefined, {
@@ -210,6 +395,9 @@ export function createTableShell({
         const archivedCount = group.characters.filter((c) => sheetIsArchived(c))
           .length;
 
+        const headerRow = document.createElement("div");
+        headerRow.className = "player-group-header";
+
         const header = document.createElement("button");
         header.type = "button";
         header.className = "player-carrot";
@@ -227,9 +415,44 @@ export function createTableShell({
           } else {
             expandedPlayers.add(group.ownerId);
           }
+          if (playerEditOwnerId && playerEditOwnerId !== group.ownerId) {
+            closePlayerEditMenu();
+          }
           renderCharacters();
         });
-        li.append(header);
+        headerRow.append(header);
+
+        if (isJudge && group.ownerId) {
+          const editWrap = document.createElement("div");
+          editWrap.className = "player-edit-wrap";
+          const editBtn = iconActionButton({
+            icon: "pencil",
+            label: "Edit player",
+            className: "player-edit-btn",
+            onClick: (event) => {
+              event.stopPropagation();
+              if (playerEditOwnerId === group.ownerId) {
+                closePlayerEditMenu();
+              } else {
+                playerEditOwnerId = group.ownerId;
+              }
+              renderCharacters();
+            },
+          });
+          editWrap.append(editBtn);
+
+          if (playerEditOwnerId === group.ownerId) {
+            editWrap.append(
+              buildPlayerEditMenu(group, () => {
+                closePlayerEditMenu();
+                renderCharacters();
+              }),
+            );
+          }
+          headerRow.append(editWrap);
+        }
+
+        li.append(headerRow);
 
         if (!open) return li;
 
@@ -257,65 +480,6 @@ export function createTableShell({
           });
           groupControls.append(toggle);
           hasGroupControls = true;
-        }
-
-        // Judge: give a connected player the disconnected seat (cookie clear).
-        // Never offer transfer for the judge's own seat / sheets (Slice M).
-        if (
-          isJudge &&
-          !group.connected &&
-          group.ownerId &&
-          group.ownerId !== selfPlayerId
-        ) {
-          const connectedSeats = presenceRaw
-            .filter(
-              (p) =>
-                p.playerId &&
-                p.playerId !== group.ownerId &&
-                p.playerId !== selfPlayerId &&
-                p.displayName,
-            )
-            .map((p) => ({
-              playerId: p.playerId,
-              name: p.displayName,
-            }));
-          // Dedupe by playerId
-          const seen = new Set();
-          const options = [];
-          for (const seat of connectedSeats) {
-            if (seen.has(seat.playerId)) continue;
-            seen.add(seat.playerId);
-            options.push(seat);
-          }
-          if (options.length > 0) {
-            const takeoverBtn = document.createElement("button");
-            takeoverBtn.type = "button";
-            takeoverBtn.className = "ghost-btn";
-            takeoverBtn.textContent = "Transfer seat…";
-            takeoverBtn.addEventListener("click", () => {
-              const labels = options
-                .map((o, i) => `${i + 1}. ${o.name}`)
-                .join("\n");
-              const pick = window.prompt(
-                `Transfer this offline seat to which connected player?\n${labels}\n\nEnter number:`,
-                "1",
-              );
-              if (pick == null) return;
-              const idx = Math.floor(Number(pick)) - 1;
-              const target = options[idx];
-              if (!target) return;
-              if (
-                !window.confirm(
-                  `Give ${group.name}'s sheets to ${target.name}?`,
-                )
-              ) {
-                return;
-              }
-              onTakeoverSeat?.(group.ownerId, target.playerId, target.name);
-            });
-            groupControls.append(takeoverBtn);
-            hasGroupControls = true;
-          }
         }
 
         if (hasGroupControls) body.append(groupControls);
@@ -365,7 +529,7 @@ export function createTableShell({
             );
           }
 
-          // Judge-only unarchive (dead freebooters stay archived)
+          // Judge-only unarchive (living archived)
           if (archived && isJudge && !c.dead) {
             actions.append(
               iconActionButton({
@@ -374,6 +538,20 @@ export function createTableShell({
                 onClick: () => {
                   if (!window.confirm("Are you sure?")) return;
                   onArchiveCharacter?.(c.id, false);
+                },
+              }),
+            );
+          }
+
+          // Judge-only restore dead (un-dead + unarchive)
+          if (archived && isJudge && c.dead) {
+            actions.append(
+              iconActionButton({
+                icon: "up",
+                label: "Restore",
+                onClick: () => {
+                  if (!window.confirm("Are you sure?")) return;
+                  onRestoreCharacter?.(c.id);
                 },
               }),
             );
@@ -982,6 +1160,15 @@ export function createTableShell({
 
   createBtn?.addEventListener("click", () => onCreateCharacter?.());
   feedbackBtn?.addEventListener("click", () => openFeedbackTab());
+
+  document.addEventListener("click", (event) => {
+    if (!playerEditOwnerId) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest(".player-edit-wrap")) return;
+    closePlayerEditMenu();
+    renderCharacters();
+  });
 
   let resizeTimer = 0;
   window.addEventListener("resize", () => {
