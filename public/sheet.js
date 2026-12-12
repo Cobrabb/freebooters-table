@@ -22,8 +22,10 @@ const ABILITY_LABELS = {
   intelligence: "INT",
   wisdom: "WIS",
   charisma: "CHA",
-  luck: "Luck",
+  luck: "LUCK",
 };
+
+const ABILITY_MARK_CAPACITY = 5;
 
 function abilityMod(score) {
   const s = Math.floor(Number(score));
@@ -311,10 +313,14 @@ export function renderCharacterSheet({
       max: "300",
     }),
   );
-  const xpHint = el("p", {
-    className: "ft-hint ft-xp-hint",
-    text: "",
+  const xpCurrentValue = el("span", {
+    className: "ft-xp-current-value",
+    text: String(doc.xp ?? 0),
   });
+  const xpCurrent = el("div", { className: "ft-xp-current" }, [
+    el("span", { className: "ft-xp-current-label", text: "Current XP" }),
+    isJudge && !readOnly ? xpInput : xpCurrentValue,
+  ]);
   const levelUpBtn = el("button", {
     type: "button",
     className: "ft-btn ft-level-up-btn",
@@ -326,15 +332,8 @@ export function renderCharacterSheet({
     const threshold = xpThreshold(doc.level);
     const belowCap = Number(doc.level) < 20;
     const canLevel = Number(doc.xp) > threshold && belowCap;
-    const judgeBypass = !!isJudge && belowCap && !canLevel;
     xpInput.value = String(doc.xp ?? 0);
-    if (canLevel) {
-      xpHint.textContent = `XP ${doc.xp} — ready to Level Up (threshold ${threshold}).`;
-    } else if (judgeBypass) {
-      xpHint.textContent = `XP ${doc.xp} / need more than ${threshold} (judge may Level Up anyway).`;
-    } else {
-      xpHint.textContent = `XP ${doc.xp} / need more than ${threshold} to level (5 + 5×level).`;
-    }
+    xpCurrentValue.textContent = String(doc.xp ?? 0);
     if (!readOnly) {
       levelUpBtn.disabled = !(canLevel || (!!isJudge && belowCap));
     }
@@ -345,7 +344,7 @@ export function renderCharacterSheet({
   const markXpBtn = el("button", {
     type: "button",
     className: "ghost-btn",
-    text: "+1 XP",
+    text: "Mark XP",
   });
 
   async function awardXpDelta(delta = 1) {
@@ -395,33 +394,44 @@ export function renderCharacterSheet({
   });
   syncXpControls();
 
-  // XP lives in leveling UI (not vitals). Judges may edit the value freely.
-  const xpActions = [markXpBtn, levelUpBtn];
-  if (isJudge && !readOnly) {
-    xpActions.unshift(field("XP", xpInput, "ft-field-stat ft-field-xp-judge"));
-  }
-  xpActions.push(xpHint);
+  // Current XP left of Mark XP; no Level Up explainer text.
+  const xpActions = [xpCurrent, markXpBtn, levelUpBtn];
 
-  // 2. Vitals (combat-facing) — no XP input here
+  const hpInput = el("input", { type: "number", className: "ft-input ft-input-num" });
+  const hpMaxInput = el("input", {
+    type: "number",
+    className: "ft-input ft-input-num",
+  });
+  bindNumber("hp", hpInput);
+  // Raising max HP also raises current HP by the same delta (on commit).
+  let lastHpMax = Math.floor(Number(doc.hp_max) || 0);
+  hpMaxInput.value = String(doc.hp_max ?? "");
+  hpMaxInput.disabled = readOnly || playerFieldLock;
+  hpMaxInput.addEventListener("input", () => {
+    if (readOnly || playerFieldLock) return;
+    doc.hp_max = Number(hpMaxInput.value);
+    scheduleSave();
+  });
+  hpMaxInput.addEventListener("change", () => {
+    if (readOnly || playerFieldLock) return;
+    const nextMax = Math.floor(Number(hpMaxInput.value));
+    if (!Number.isFinite(nextMax)) return;
+    const delta = nextMax - lastHpMax;
+    doc.hp_max = nextMax;
+    if (delta !== 0) {
+      const nextHp = Math.max(0, Math.floor(Number(doc.hp) || 0) + delta);
+      doc.hp = nextHp;
+      hpInput.value = String(nextHp);
+      lastHpMax = nextMax;
+    }
+    scheduleSave();
+  });
+
+  // 2. Vitals (combat-facing)
   const vitals = section("Vitals", "ft-section-vitals", [
     el("div", { className: "ft-vitals-grid" }, [
-      field(
-        "HP",
-        bindNumber(
-          "hp",
-          el("input", { type: "number", className: "ft-input ft-input-num" }),
-        ),
-        "ft-field-stat",
-      ),
-      field(
-        "HP max",
-        bindNumber(
-          "hp_max",
-          el("input", { type: "number", className: "ft-input ft-input-num" }),
-          { locked: playerFieldLock },
-        ),
-        "ft-field-stat",
-      ),
+      field("HP", hpInput, "ft-field-stat"),
+      field("HP max", hpMaxInput, "ft-field-stat"),
       field(
         "Armor",
         bindNumber(
@@ -436,46 +446,88 @@ export function renderCharacterSheet({
 
   let marksBusy = false;
 
-  function marksRow(scoreKey) {
-    const marks = Math.max(
+  /** @type {Record<string, { boxes: HTMLInputElement[]; perm: HTMLInputElement; temp: HTMLInputElement; markBtn: HTMLButtonElement; row: HTMLElement }>} */
+  const abilityUi = {};
+
+  function getMarkCount(scoreKey) {
+    return Math.max(
       0,
-      Math.min(5, Math.floor(Number(doc.ability_marks?.[scoreKey]) || 0)),
+      Math.min(
+        ABILITY_MARK_CAPACITY,
+        Math.floor(Number(doc.ability_marks?.[scoreKey]) || 0),
+      ),
     );
+  }
+
+  function applyLocalMark(scoreKey) {
+    ensureLevelingFields(doc);
+    const current = getMarkCount(scoreKey);
+    const nextCount = current + 1;
+    if (nextCount >= ABILITY_MARK_CAPACITY) {
+      const maxKey = `${scoreKey}_max`;
+      const oldMax = Math.floor(Number(doc[maxKey]) || 0);
+      doc[maxKey] = Math.min(18, oldMax + 1);
+      doc.ability_marks[scoreKey] = 0;
+      doc[scoreKey] = Math.min(18, Math.floor(Number(doc[scoreKey]) || 0) + 1);
+    } else {
+      doc.ability_marks[scoreKey] = nextCount;
+    }
+  }
+
+  function syncAbilityUi(scoreKey) {
+    const ui = abilityUi[scoreKey];
+    if (!ui) return;
+    const marks = getMarkCount(scoreKey);
+    const maxKey = `${scoreKey}_max`;
+    ui.row.setAttribute(
+      "aria-label",
+      `${ABILITY_LABELS[scoreKey] || scoreKey} marks ${marks}/${ABILITY_MARK_CAPACITY}`,
+    );
+    ui.boxes.forEach((box, idx) => {
+      box.checked = idx < marks;
+    });
+    ui.perm.value = String(doc[maxKey] ?? "");
+    ui.temp.value = String(doc[scoreKey] ?? "");
+    refreshDerived();
+  }
+
+  function marksRow(scoreKey) {
+    const marks = getMarkCount(scoreKey);
+    const boxes = [];
     const row = el("div", {
       className: "ft-marks",
       role: "group",
-      "aria-label": `${ABILITY_LABELS[scoreKey] || scoreKey} marks ${marks}/5`,
-      title: readOnly
-        ? `${marks}/5 marks toward raising max`
-        : `${marks}/5 — click a circle to set marks (5th raises max)`,
+      "aria-label": `${ABILITY_LABELS[scoreKey] || scoreKey} marks ${marks}/${ABILITY_MARK_CAPACITY}`,
     });
-    for (let i = 1; i <= 5; i++) {
-      const on = i <= marks;
-      const btn = el("button", {
-        type: "button",
-        className: `ft-mark ${on ? "is-on" : ""}`,
-        text: on ? "●" : "○",
-        "aria-pressed": on ? "true" : "false",
-        "aria-label": `Set ${ABILITY_LABELS[scoreKey] || scoreKey} marks to ${i}`,
-        disabled: readOnly ? "true" : undefined,
-        onClick: () => {
-          if (readOnly || marksBusy) return;
-          const current = Math.max(
-            0,
-            Math.min(5, Math.floor(Number(doc.ability_marks?.[scoreKey]) || 0)),
-          );
-          const nextCount = current >= i ? i - 1 : i;
-          void persistAbilityMarks(scoreKey, nextCount);
-        },
+    for (let i = 1; i <= ABILITY_MARK_CAPACITY; i++) {
+      const box = el("input", {
+        type: "checkbox",
+        className: "ft-mark",
+        disabled: "true",
+        "aria-hidden": "true",
+        tabindex: "-1",
       });
-      row.append(btn);
+      box.checked = i <= marks;
+      boxes.push(box);
+      row.append(box);
     }
-    return row;
+    return { row, boxes };
   }
 
-  async function persistAbilityMarks(ability, count) {
+  async function persistAbilityMark(ability) {
     if (readOnly || marksBusy) return;
     marksBusy = true;
+    const ui = abilityUi[ability];
+    if (ui) ui.markBtn.disabled = true;
+
+    const snapshot = {
+      marks: getMarkCount(ability),
+      perm: Number(doc[`${ability}_max`]),
+      temp: Number(doc[ability]),
+    };
+    applyLocalMark(ability);
+    syncAbilityUi(ability);
+
     try {
       const res = await fetch(
         `/api/characters/${character.id}/ability-marks`,
@@ -483,18 +535,33 @@ export function renderCharacterSheet({
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ability, count }),
+          body: JSON.stringify({
+            ability,
+            count: Math.min(ABILITY_MARK_CAPACITY, snapshot.marks + 1),
+          }),
         },
       );
       const data = await res.json();
       if (!res.ok || !data.ok) {
         throw new Error(data.error || `HTTP ${res.status}`);
       }
-      ensureLevelingFields(data.character.document);
-      remount(data.character.document);
+      const serverDoc = data.character?.document;
+      if (serverDoc) {
+        ensureLevelingFields(serverDoc);
+        doc.ability_marks[ability] = serverDoc.ability_marks?.[ability] ?? 0;
+        doc[`${ability}_max`] = serverDoc[`${ability}_max`];
+        doc[ability] = serverDoc[ability];
+        syncAbilityUi(ability);
+      }
     } catch (err) {
       console.error("ability marks failed", err);
+      doc.ability_marks[ability] = snapshot.marks;
+      doc[`${ability}_max`] = snapshot.perm;
+      doc[ability] = snapshot.temp;
+      syncAbilityUi(ability);
+    } finally {
       marksBusy = false;
+      if (ui && !readOnly) ui.markBtn.disabled = false;
     }
   }
 
@@ -505,35 +572,58 @@ export function renderCharacterSheet({
       text: String(doc[modKey] ?? 0),
     });
     modSpans[modKey] = mod;
+    const { row, boxes } = marksRow(scoreKey);
+    const permInput = bindNumber(
+      maxKey,
+      el("input", {
+        type: "number",
+        className: "ft-input ft-input-num",
+        min: "3",
+        max: "18",
+        "aria-label": `${label} permanent`,
+      }),
+    );
+    const tempInput = bindNumber(
+      scoreKey,
+      el("input", {
+        type: "number",
+        className: "ft-input ft-input-num",
+        min: "-6",
+        max: "18",
+        "aria-label": `${label} temporary`,
+      }),
+    );
+    const markBtn = el("button", {
+      type: "button",
+      className: "ghost-btn ft-mark-btn",
+      text: "Mark",
+      "aria-label": `Mark ${label}`,
+      disabled: readOnly ? "true" : undefined,
+      onClick: () => {
+        void persistAbilityMark(scoreKey);
+      },
+    });
+    abilityUi[scoreKey] = {
+      boxes,
+      perm: permInput,
+      temp: tempInput,
+      markBtn,
+      row,
+    };
     return el("div", { className: "ft-ability" }, [
-      el("span", { className: "ft-ability-name", text: label }),
-      marksRow(scoreKey),
+      el("div", { className: "ft-ability-heading" }, [
+        el("span", { className: "ft-ability-name", text: label }),
+        markBtn,
+      ]),
+      row,
       el("div", { className: "ft-ability-scores" }, [
         el("label", { className: "ft-ability-slot" }, [
           el("span", { className: "ft-ability-slot-label", text: "perm" }),
-          bindNumber(
-            maxKey,
-            el("input", {
-              type: "number",
-              className: "ft-input ft-input-num",
-              min: "3",
-              max: "18",
-              "aria-label": `${label} permanent`,
-            }),
-          ),
+          permInput,
         ]),
         el("label", { className: "ft-ability-slot" }, [
           el("span", { className: "ft-ability-slot-label", text: "temp" }),
-          bindNumber(
-            scoreKey,
-            el("input", {
-              type: "number",
-              className: "ft-input ft-input-num",
-              min: "-6",
-              max: "18",
-              "aria-label": `${label} temporary`,
-            }),
-          ),
+          tempInput,
         ]),
       ]),
       el("span", { className: "ft-mod-wrap" }, [
@@ -543,7 +633,7 @@ export function renderCharacterSheet({
     ]);
   }
 
-  // 3. Ability scores (STR…Luck) + mark circles
+  // 3. Ability scores (STR…LUCK) + non-editable mark checkboxes
   const abilityScores = section("Ability Scores", "ft-section-abilities", [
     el("div", { className: "ft-abilities" }, [
       abilityBlock("STR", "strength", "STR"),
@@ -552,19 +642,16 @@ export function renderCharacterSheet({
       abilityBlock("INT", "intelligence", "INT"),
       abilityBlock("WIS", "wisdom", "WIS"),
       abilityBlock("CHA", "charisma", "CHA"),
-      abilityBlock("Luck", "luck", "LUC"),
+      abilityBlock("LUCK", "luck", "LUC"),
     ]),
-    el("p", {
-      className: "ft-hint",
-      text: "Perm is the ability max; temp is current (may burn below 3). Click mark circles anytime (5 → +1 max). Even-level Level Up also marks 2 abilities (not Luck).",
-    }),
   ]);
 
   // 4. Unified Abilities: class defaults + heritage + gained advanced only
   const abilitiesList = el("div", { className: "ft-moves-list ft-abilities-list" });
   const abilitiesStatus = el("p", {
     className: "ft-hint",
-    text: "Loading abilities…",
+    text: "",
+    hidden: "true",
   });
 
   function moveCard(move, kindLabel) {
@@ -617,16 +704,10 @@ export function renderCharacterSheet({
         abilitiesList.append(moveCard(move, "advanced"));
       }
 
-      const parts = [];
-      if (starting.length) parts.push(`${starting.length} class`);
-      if (heritage) parts.push("heritage");
-      if (gainedAdvanced.length) {
-        parts.push(`${gainedAdvanced.length} advanced`);
-      }
-      abilitiesStatus.textContent = parts.length
-        ? `Showing ${parts.join(" · ")}. Advanced Moves appear here after you gain them on odd Level Ups.`
-        : "No class abilities found for this sheet.";
+      abilitiesStatus.hidden = true;
+      abilitiesStatus.textContent = "";
     } catch (err) {
+      abilitiesStatus.hidden = false;
       abilitiesStatus.textContent = `Could not load abilities: ${
         err instanceof Error ? err.message : String(err)
       }`;
@@ -707,13 +788,6 @@ export function renderCharacterSheet({
     const title = el("h3", {
       className: "ft-level-up-title",
       text: `Level Up → ${nextLevel} (${kind})`,
-    });
-    const blurb = el("p", {
-      className: "ft-hint",
-      text:
-        kind === "even"
-          ? "Mark 2 different abilities (not Luck). Max HP increases by hit die + CON (min 1). You also regain 1 burned Luck."
-          : "Choose a new Advanced Move from your playbook. You also regain 1 burned Luck.",
     });
 
     const formBody = el("div", { className: "ft-level-up-form" });
@@ -847,7 +921,6 @@ export function renderCharacterSheet({
 
     levelUpPanel.replaceChildren(
       title,
-      blurb,
       formBody,
       errLine,
       el("div", { className: "ft-xp-actions" }, [confirm, cancel]),
@@ -1016,10 +1089,6 @@ export function renderCharacterSheet({
       field("Capacity", capacityInput, "ft-field-stat"),
       field("Carried", carriedInput, "ft-field-stat"),
     ]),
-    el("p", {
-      className: "ft-hint",
-      text: "Capacity = STR mod + Load. Over capacity (up to 2×) is −1 ongoing; you cannot carry more than 2×.",
-    }),
   ]);
 
   // 6. Treasure
@@ -1051,10 +1120,6 @@ export function renderCharacterSheet({
         "ft-field-stat",
       ),
     ]),
-    el("p", {
-      className: "ft-hint",
-      text: "1 stash circle = 100 sp = 1 XP (enter 0–100).",
-    }),
   ]);
 
   root.append(
