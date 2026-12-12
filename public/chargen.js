@@ -1,5 +1,6 @@
 /**
  * Guided Basic Rules chargen wizard — choose or roll; no rerolls.
+ * Opens as a right-hand pane so the table stays usable.
  */
 
 export function createChargenWizard({
@@ -10,32 +11,91 @@ export function createChargenWizard({
 }) {
   let sessionId = null;
   let session = null;
+  /** @type {{ rolls: Array<{ formula: string; results: number[]; total: number; modifier?: number }>; context: string } | null} */
+  let lastRoll = null;
+  let abandoning = false;
 
-  const overlay = document.createElement("div");
-  overlay.className = "chargen-overlay";
-  overlay.hidden = true;
-  overlay.innerHTML = `
-    <div class="chargen-panel" role="dialog" aria-modal="true" aria-labelledby="chargen-title">
-      <header class="chargen-header">
+  const pane = document.createElement("aside");
+  pane.className = "chargen-pane";
+  pane.hidden = true;
+  pane.setAttribute("aria-label", "Character creation");
+  pane.innerHTML = `
+    <div class="chargen-pane__shell" role="region" aria-labelledby="chargen-title">
+      <header class="chargen-pane__header">
         <h2 id="chargen-title">Roll up a character</h2>
-        <button type="button" class="ghost-btn chargen-close" aria-label="Close">×</button>
+        <button type="button" class="ghost-btn chargen-pane__cancel" aria-label="Cancel character creation">
+          Cancel
+        </button>
       </header>
-      <p class="chargen-progress panel-note"></p>
-      <div class="chargen-body"></div>
-      <footer class="chargen-actions"></footer>
+      <p class="chargen-pane__progress panel-note"></p>
+      <div class="chargen-pane__last-roll" hidden aria-live="polite"></div>
+      <div class="chargen-pane__body"></div>
+      <footer class="chargen-pane__actions"></footer>
     </div>
   `;
-  root.append(overlay);
+  root.append(pane);
 
-  const body = overlay.querySelector(".chargen-body");
-  const actions = overlay.querySelector(".chargen-actions");
-  const progress = overlay.querySelector(".chargen-progress");
-  overlay.querySelector(".chargen-close")?.addEventListener("click", close);
+  const body = pane.querySelector(".chargen-pane__body");
+  const actions = pane.querySelector(".chargen-pane__actions");
+  const progress = pane.querySelector(".chargen-pane__progress");
+  const lastRollEl = pane.querySelector(".chargen-pane__last-roll");
+  pane
+    .querySelector(".chargen-pane__cancel")
+    ?.addEventListener("click", () => {
+      cancel().catch(fail);
+    });
 
-  function close() {
-    overlay.hidden = true;
+  function setOpen(open) {
+    pane.hidden = !open;
+    root.classList.toggle("chargen-pane-open", open);
+  }
+
+  function clearLocal() {
     sessionId = null;
     session = null;
+    lastRoll = null;
+    if (lastRollEl) {
+      lastRollEl.hidden = true;
+      lastRollEl.replaceChildren();
+    }
+  }
+
+  async function abandonServerSession(id) {
+    if (!id) return;
+    try {
+      await api(`/${id}`, { method: "DELETE" });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      // Already gone or already committed — local close is still fine.
+      if (msg !== "not_found" && msg !== "already_committed") throw err;
+    }
+  }
+
+  async function cancel() {
+    if (abandoning) return;
+    abandoning = true;
+    const id = sessionId;
+    try {
+      // Only abandon uncommitted sessions; committed sheets stay.
+      if (id && !session?.characterId) {
+        await abandonServerSession(id);
+      }
+      clearLocal();
+      setOpen(false);
+      body?.replaceChildren();
+      actions?.replaceChildren();
+      if (progress) progress.textContent = "";
+    } finally {
+      abandoning = false;
+    }
+  }
+
+  function closeAfterCommit() {
+    clearLocal();
+    setOpen(false);
+    body?.replaceChildren();
+    actions?.replaceChildren();
+    if (progress) progress.textContent = "";
   }
 
   async function api(path, init) {
@@ -52,13 +112,18 @@ export function createChargenWizard({
   }
 
   async function start() {
+    if (sessionId && !session?.characterId) {
+      await abandonServerSession(sessionId);
+      clearLocal();
+    }
     const data = await api("/", {
       method: "POST",
       body: "{}",
     });
     sessionId = data.session.id;
     session = data.session;
-    overlay.hidden = false;
+    lastRoll = null;
+    setOpen(true);
     render();
   }
 
@@ -77,6 +142,12 @@ export function createChargenWizard({
       body: JSON.stringify({ ...payload, displayName: getDisplayName() }),
     });
     session = data.session;
+    if (Array.isArray(data.rolls) && data.rolls.length > 0) {
+      lastRoll = {
+        rolls: data.rolls,
+        context: typeof data.context === "string" ? data.context : "",
+      };
+    }
     render();
   }
 
@@ -85,8 +156,42 @@ export function createChargenWizard({
       method: "POST",
       body: JSON.stringify({ ownerName: getDisplayName() }),
     });
-    close();
+    closeAfterCommit();
     onCommitted?.(data.character);
+  }
+
+  function renderLastRoll() {
+    if (!lastRollEl) return;
+    if (!lastRoll || lastRoll.rolls.length === 0) {
+      lastRollEl.hidden = true;
+      lastRollEl.replaceChildren();
+      return;
+    }
+    lastRollEl.hidden = false;
+    lastRollEl.replaceChildren();
+
+    const label = document.createElement("p");
+    label.className = "chargen-pane__last-roll-label";
+    label.textContent = lastRoll.context
+      ? `Previous roll (${lastRoll.context.replace(/^chargen:/, "")})`
+      : "Previous roll";
+    lastRollEl.append(label);
+
+    const list = document.createElement("ul");
+    list.className = "chargen-pane__last-roll-list";
+    for (const r of lastRoll.rolls) {
+      const li = document.createElement("li");
+      const faces = Array.isArray(r.results) ? r.results.join(", ") : "";
+      const mod =
+        typeof r.modifier === "number" && r.modifier !== 0
+          ? ` ${r.modifier > 0 ? "+" : ""}${r.modifier}`
+          : "";
+      li.textContent = faces
+        ? `${r.formula} → [${faces}]${mod} = ${r.total}`
+        : `${r.formula} = ${r.total}`;
+      list.append(li);
+    }
+    lastRollEl.append(list);
   }
 
   function render() {
@@ -95,9 +200,10 @@ export function createChargenWizard({
     progress.textContent = `Step: ${step.title}${step.locked ? " (locked)" : ""} · No rerolls`;
     body.replaceChildren();
     actions.replaceChildren();
+    renderLastRoll();
 
     const summary = document.createElement("div");
-    summary.className = "chargen-summary";
+    summary.className = "chargen-pane__summary";
     summary.textContent = summarizeState(session.state);
     body.append(summary);
 
@@ -106,6 +212,7 @@ export function createChargenWizard({
       p.textContent = "Character complete. Commit to create the sheet.";
       body.append(p);
       addBtn("Commit to table", () => commit().catch(fail), true);
+      addBtn("Cancel", () => cancel().catch(fail));
       return;
     }
 
@@ -136,24 +243,33 @@ export function createChargenWizard({
     } else if (step.mode === "choose") {
       renderChooseExtras(step);
     } else if (step.mode === "derived") {
-      addBtn("Continue", () => {
-        // derived steps auto-advance server-side; refresh
-        api(`/${sessionId}`).then((d) => {
-          session = d.session;
-          render();
-        });
-      }, true);
+      addBtn(
+        "Continue",
+        () => {
+          api(`/${sessionId}`).then((d) => {
+            session = d.session;
+            render();
+          });
+        },
+        true,
+      );
     } else if (step.mode === "input") {
       const input = document.createElement("input");
       input.type = "text";
       input.maxLength = 64;
       input.placeholder = "Character name";
-      input.className = "chargen-input";
+      input.className = "chargen-pane__input";
       body.append(input);
-      addBtn("Set name", () => {
-        choose({ name: input.value }).catch(fail);
-      }, true);
+      addBtn(
+        "Set name",
+        () => {
+          choose({ name: input.value }).catch(fail);
+        },
+        true,
+      );
     }
+
+    addBtn("Cancel", () => cancel().catch(fail));
   }
 
   function renderChooseExtras(step) {
@@ -186,7 +302,7 @@ export function createChargenWizard({
           : "Pick two favored for +1 each, or one favored for +2.";
       body.append(note);
       const picks = document.createElement("div");
-      picks.className = "chargen-bumps";
+      picks.className = "chargen-pane__bumps";
       const values = {};
       for (const ab of [
         "strength",
@@ -229,7 +345,7 @@ export function createChargenWizard({
         const fields = {};
         for (const f of ["deity", "domain1", "domain2", "tenet"]) {
           const input = document.createElement("input");
-          input.className = "chargen-input";
+          input.className = "chargen-pane__input";
           input.placeholder = f;
           input.addEventListener("change", () => {
             fields[f] = input.value;
@@ -243,7 +359,11 @@ export function createChargenWizard({
           const p = document.createElement("p");
           p.textContent = `Spells (locked): ${spells.join("; ")}`;
           body.append(p);
-          addBtn("Accept spells", () => choose({ acceptSpells: true }).catch(fail), true);
+          addBtn(
+            "Accept spells",
+            () => choose({ acceptSpells: true }).catch(fail),
+            true,
+          );
         } else {
           addBtn("Roll 2 spell names", () => roll().catch(fail), true);
         }
@@ -262,7 +382,7 @@ export function createChargenWizard({
     /** @type {string | null} */
     let gender = null;
     const genderRow = document.createElement("div");
-    genderRow.className = "chargen-actions";
+    genderRow.className = "chargen-pane__actions";
     for (const g of genders) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -324,5 +444,5 @@ export function createChargenWizard({
     return bits.join(" · ") || "Begin with class.";
   }
 
-  return { start, close };
+  return { start, close: cancel, cancel };
 }

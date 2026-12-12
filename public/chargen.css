@@ -1,0 +1,173 @@
+/**
+ * Chargen right pane — scoped so parallel table/sheet/feedback work can merge.
+ * Opens beside the table without a blocking overlay.
+ */
+
+.table-app.chargen-pane-open .table-topbar,
+.table-app.chargen-pane-open .table-layout {
+  padding-right: min(26rem, 42vw);
+  transition: padding-right var(--motion, 220ms ease);
+}
+
+@media (max-width: 900px) {
+  .table-app.chargen-pane-open .table-topbar,
+  .table-app.chargen-pane-open .table-layout {
+    padding-right: min(22rem, 88vw);
+  }
+}
+
+.chargen-pane {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  width: min(26rem, 42vw);
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  animation: chargen-pane-in 280ms var(--motion, 220ms ease) both;
+}
+
+.chargen-pane[hidden] {
+  display: none !important;
+}
+
+.chargen-pane__shell {
+  pointer-events: auto;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0.85rem 0.95rem 1rem;
+  background: rgba(238, 245, 240, 0.96);
+  color: var(--ink, #0f1a17);
+  border-left: 1px solid var(--line, rgba(15, 26, 23, 0.16));
+  box-shadow: -10px 0 28px rgba(12, 22, 18, 0.12);
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+}
+
+.chargen-pane__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.chargen-pane__header h2 {
+  margin: 0;
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 1.25rem;
+  line-height: 1.2;
+  color: var(--moss, #1f3d32);
+}
+
+.chargen-pane__cancel {
+  flex-shrink: 0;
+}
+
+.chargen-pane__progress {
+  flex-shrink: 0;
+  margin: 0.55rem 0 0.35rem;
+}
+
+.chargen-pane__last-roll {
+  flex-shrink: 0;
+  margin: 0 0 0.55rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line, rgba(15, 26, 23, 0.16));
+  border-radius: 0.35rem;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.chargen-pane__last-roll[hidden] {
+  display: none !important;
+}
+
+.chargen-pane__last-roll-label {
+  margin: 0 0 0.3rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--leaf, #3f7a5c);
+}
+
+.chargen-pane__last-roll-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink, #0f1a17);
+}
+
+.chargen-pane__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  gap: 0.65rem;
+  align-content: start;
+  margin: 0.15rem 0 0.75rem;
+  padding-right: 0.15rem;
+}
+
+.chargen-pane__summary {
+  font-size: 0.82rem;
+  color: var(--muted, #4a5c54);
+  line-height: 1.4;
+}
+
+.chargen-pane__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.chargen-pane__input {
+  width: 100%;
+  font: inherit;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line, rgba(15, 26, 23, 0.16));
+  border-radius: 0.35rem;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+.chargen-pane__bumps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: 0.35rem;
+}
+
+.chargen-pane__bumps label {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+}
+
+.chargen-pane__bumps input {
+  width: 3rem;
+}
+
+@keyframes chargen-pane-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .chargen-pane {
+    width: min(22rem, 88vw);
+  }
+}
