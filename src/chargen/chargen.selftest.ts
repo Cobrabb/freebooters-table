@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   buildCharacterDocument,
   chooseStep,
+  decisionHistory,
   emptyChargenState,
   rollStep,
   type ChargenState,
@@ -15,8 +16,23 @@ function bumpFor(state: ChargenState) {
 }
 
 let state = emptyChargenState();
+{
+  const hist = decisionHistory(state);
+  assert.equal(hist[0]?.pending, true);
+  assert.equal(hist[0]?.id, "class");
+  assert.equal(hist.length, 1);
+}
 state = rollStep(state).state; // class
 assert.ok(state.class);
+{
+  const hist = decisionHistory(state);
+  assert.equal(hist[0]?.pending, true);
+  assert.equal(hist[0]?.id, "heritage");
+  assert.equal(hist[1]?.id, "class");
+  assert.equal(hist[1]?.result, state.class);
+  assert.equal(hist[1]?.pending, false);
+  assert.ok(!String(hist[1]?.result).includes("d12"));
+}
 state = rollStep(state).state; // heritage
 assert.ok(state.heritage);
 state = rollStep(state).state; // abilities
@@ -63,6 +79,18 @@ state = rollStep(state).state; // gear
 state = rollStep(state).state; // silver
 state = chooseStep(state, { name: "Test Freebooter" });
 assert.equal(state.current, "done");
+{
+  const hist = decisionHistory(state);
+  assert.equal(hist[0]?.id, "done");
+  assert.ok(hist.some((e) => e.id === "name" && e.result === "Test Freebooter"));
+  // Reverse chrono after the head: name is the latest completed step.
+  const prior = hist.filter((e) => e.id !== "done");
+  assert.equal(prior[0]?.id, "name");
+  for (const entry of prior) {
+    assert.equal(entry.pending, false);
+    assert.ok(entry.result && !/\bd\d+\b/.test(entry.result));
+  }
+}
 const doc = buildCharacterDocument(state);
 assert.equal(doc.character_name, "Test Freebooter");
 assert.ok(doc.hp_max >= 1);

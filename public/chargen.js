@@ -29,6 +29,7 @@ export function createChargenWizard({
       </header>
       <p class="chargen-pane__progress panel-note"></p>
       <div class="chargen-pane__last-roll" hidden aria-live="polite"></div>
+      <div class="chargen-pane__history" aria-label="Decision history"></div>
       <div class="chargen-pane__body"></div>
       <footer class="chargen-pane__actions"></footer>
     </div>
@@ -36,6 +37,7 @@ export function createChargenWizard({
   root.append(pane);
 
   const body = pane.querySelector(".chargen-pane__body");
+  const historyEl = pane.querySelector(".chargen-pane__history");
   const actions = pane.querySelector(".chargen-pane__actions");
   const progress = pane.querySelector(".chargen-pane__progress");
   const lastRollEl = pane.querySelector(".chargen-pane__last-roll");
@@ -83,6 +85,7 @@ export function createChargenWizard({
       clearLocal();
       setOpen(false);
       body?.replaceChildren();
+      historyEl?.replaceChildren();
       actions?.replaceChildren();
       if (progress) progress.textContent = "";
     } finally {
@@ -94,6 +97,7 @@ export function createChargenWizard({
     clearLocal();
     setOpen(false);
     body?.replaceChildren();
+    historyEl?.replaceChildren();
     actions?.replaceChildren();
     if (progress) progress.textContent = "";
   }
@@ -194,6 +198,43 @@ export function createChargenWizard({
     lastRollEl.append(list);
   }
 
+  function renderHistory() {
+    if (!historyEl) return;
+    historyEl.replaceChildren();
+    const entries = Array.isArray(session?.history) ? session.history : [];
+    if (entries.length === 0) {
+      historyEl.hidden = true;
+      return;
+    }
+    historyEl.hidden = false;
+
+    const heading = document.createElement("p");
+    heading.className = "chargen-pane__history-label";
+    heading.textContent = "Decisions";
+    historyEl.append(heading);
+
+    const list = document.createElement("ol");
+    list.className = "chargen-pane__history-list";
+    for (const entry of entries) {
+      const li = document.createElement("li");
+      li.className = entry.pending
+        ? "chargen-pane__history-item chargen-pane__history-item--next"
+        : "chargen-pane__history-item";
+
+      const name = document.createElement("span");
+      name.className = "chargen-pane__history-name";
+      name.textContent = entry.pending ? `Next · ${entry.name}` : entry.name;
+
+      const result = document.createElement("span");
+      result.className = "chargen-pane__history-result";
+      result.textContent = entry.pending ? "Choose or roll below" : entry.result || "—";
+
+      li.append(name, result);
+      list.append(li);
+    }
+    historyEl.append(list);
+  }
+
   function render() {
     if (!session) return;
     const step = session.step;
@@ -201,11 +242,7 @@ export function createChargenWizard({
     body.replaceChildren();
     actions.replaceChildren();
     renderLastRoll();
-
-    const summary = document.createElement("div");
-    summary.className = "chargen-pane__summary";
-    summary.textContent = summarizeState(session.state);
-    body.append(summary);
+    renderHistory();
 
     if (step.id === "done") {
       const p = document.createElement("p");
@@ -426,22 +463,6 @@ export function createChargenWizard({
       `Chargen: ${err instanceof Error ? err.message : String(err)}`,
       "err",
     );
-  }
-
-  function summarizeState(state) {
-    const bits = [];
-    if (state.class) bits.push(state.class);
-    if (state.heritage) bits.push(state.heritage);
-    if (state.alignment) bits.push(state.alignment);
-    if (state.abilities) {
-      bits.push(
-        `STR ${state.abilities.strength} CON ${state.abilities.constitution} DEX ${state.abilities.dexterity} INT ${state.abilities.intelligence} WIS ${state.abilities.wisdom} CHA ${state.abilities.charisma} Luck ${state.abilities.luck}`,
-      );
-    }
-    if (state.hp) bits.push(`HP ${state.hp.total}`);
-    if (state.silver) bits.push(`${state.silver.total} sp`);
-    if (state.name) bits.push(state.name);
-    return bits.join(" · ") || "Begin with class.";
   }
 
   return { start, close: cancel, cancel };
