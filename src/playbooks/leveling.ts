@@ -67,9 +67,9 @@ export function getAbilityMarks(
 }
 
 /**
- * Set mark circles under an ability (0–5). Players may toggle anytime
- * (level-up, move results, downtime, etc.). Filling the 5th mark raises
- * the permanent max by 1 and clears the track.
+ * Set mark circles under an ability (0–5). Players may mark anytime
+ * (level-up, move results, downtime, etc.). Filling the 5th mark clears
+ * the track and raises permanent and temporary by 1.
  */
 export function setAbilityMarkCount(
   doc: CharacterDocument,
@@ -91,9 +91,8 @@ export function setAbilityMarkCount(
     const newMax = Math.min(18, oldMax + 1);
     (next as Record<string, unknown>)[maxKey] = newMax;
     next.ability_marks[key] = 0;
-    if (next[key] >= oldMax) {
-      next[key] = newMax;
-    }
+    // Filling the track raises permanent and temporary by 1.
+    next[key] = Math.min(18, Math.floor(Number(next[key]) || 0) + 1);
   } else {
     next.ability_marks[key] = target;
   }
@@ -314,6 +313,7 @@ export function applyLevelUp(
     const conMod = abilityMod(next.constitution);
     const hpGained = Math.max(1, hitDieRoll + conMod);
     next.hp_max = Math.max(0, next.hp_max + hpGained);
+    next.hp = Math.max(0, Math.floor(Number(next.hp) || 0) + hpGained);
     summary.hitDieRoll = hitDieRoll;
     summary.hpGained = hpGained;
   } else {
