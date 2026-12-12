@@ -99,4 +99,15 @@ assert.ok(doc.hp_max >= 1);
 assert.equal(doc.luck_max, state.abilities?.luck);
 assert.equal(doc.luck, state.abilitiesTemp?.luck);
 assert.ok(doc.gear.length > 0);
+assert.ok(
+  !doc.gear.some((g) => /^Expertise:/i.test(g.description)),
+  "expertise must not be gear",
+);
+if (doc.class === "Fighter") {
+  assert.ok(doc.favored_weapons.length >= 1);
+  assert.equal(doc.expertise.length, 0);
+} else if (doc.class === "Thief") {
+  assert.deepEqual(doc.expertise, ["Stealth"]);
+  assert.equal(doc.favored_weapons.length, 0);
+}
 console.log("chargen.selftest: ok", doc.class, doc.heritage.split("—")[0]?.trim());

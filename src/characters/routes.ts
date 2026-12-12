@@ -458,6 +458,8 @@ export function createCharacterRouter(
       markableAbilities: MARKABLE_ABILITIES,
       moves: availableAdvancedMoves(doc, eligible ? nextLevel : doc.level),
       advancedMoves: doc.advanced_moves || [],
+      favoredWeapons: doc.favored_weapons || [],
+      expertise: doc.expertise || [],
     });
   });
 
@@ -501,7 +503,9 @@ export function createCharacterRouter(
         res.status(400).json({ ok: false, error: "bad_choices" });
         return;
       }
-      choices = { kind: "odd", moveId };
+      const choice =
+        typeof body.choice === "string" ? body.choice : undefined;
+      choices = { kind: "odd", moveId, choice };
     }
 
     const applied = applyLevelUp(

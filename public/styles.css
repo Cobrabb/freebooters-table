@@ -1076,6 +1076,47 @@ body {
   color: #8a2f2f;
 }
 
+.ft-level-up-choice-pop {
+  position: relative;
+  margin: 0.15rem 0 0.35rem 1.4rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--sheet-accent, rgba(42, 92, 69, 0.55));
+  border-radius: 0.35rem;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 14px rgba(20, 40, 30, 0.12);
+}
+
+.ft-level-up-choice-pop[hidden] {
+  display: none !important;
+}
+
+.ft-level-up-choice-list {
+  display: grid;
+  gap: 0.3rem;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+}
+
+.ft-level-up-choice-option {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.ft-move-picks {
+  margin-left: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--sheet-accent, #2a5c45);
+  font-weight: 600;
+}
+
+.ft-move-choice-list {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.85rem;
+}
+
 @media (max-width: 42rem) {
   .ft-abilities {
     grid-template-columns: repeat(2, minmax(0, 7.25rem));
