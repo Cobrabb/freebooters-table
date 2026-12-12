@@ -48,10 +48,18 @@ if (judgeRestore.ok) assert.equal(judgeRestore.character.archived, false);
 
 // Stash then die → inheritance offer
 const doomed = createCharacter(db, ownerA, "Doomed", "Ada");
-const stashed = updateCharacter(db, doomed.id, ownerA, {
-  silver_in_stash: 5,
-  silver_on_hand: 0,
-});
+const doomedFresh = getCharacter(db, doomed.id);
+assert.ok(doomedFresh);
+const stashed = updateCharacter(
+  db,
+  doomed.id,
+  ownerA,
+  {
+    silver_in_stash: 5,
+    silver_on_hand: 0,
+  },
+  { expectedRevision: doomedFresh!.revision },
+);
 assert.equal(stashed.ok, true);
 
 assert.equal(findInheritanceOffer(db, ownerA), null);

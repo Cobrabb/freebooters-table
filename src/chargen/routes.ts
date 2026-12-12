@@ -200,7 +200,9 @@ export function createChargenRouter(
         document.character_name,
         ownerName,
       );
-      const updated = updateCharacter(db, character.id, playerId, document);
+      const updated = updateCharacter(db, character.id, playerId, document, {
+        expectedRevision: character.revision,
+      });
       if (!updated.ok) {
         res.status(500).json({ ok: false, error: "commit_failed" });
         return;
@@ -219,6 +221,7 @@ export function createChargenRouter(
           class: updated.character.document.class,
           level: updated.character.document.level,
           archived: updated.character.archived,
+          revision: updated.character.revision,
           updatedAt: updated.character.updatedAt,
         },
       });

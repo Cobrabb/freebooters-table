@@ -514,7 +514,7 @@ export function createTableShell({
       readOnly: !canEdit,
       judgeMode: isJudge && !doc.ownedByMe,
       isJudge,
-      onChange(nextDoc) {
+      onChange(nextDoc, meta = {}) {
         if (!canEdit) return;
         doc.character = {
           ...doc.character,
@@ -524,7 +524,14 @@ export function createTableShell({
         doc.title = nextDoc.character_name || doc.title;
         // Update tab title only — remounting the sheet would steal focus mid-edit.
         renderTabChrome();
-        onPatchCharacter?.(doc.characterId, nextDoc);
+        const expectedRevision =
+          meta.expectedRevision ?? doc.character.revision ?? 1;
+        onPatchCharacter?.(doc.characterId, nextDoc, expectedRevision);
+      },
+      onServerSync(serverCharacter) {
+        if (!serverCharacter) return;
+        // Soft revision/document sync from specialized writes — no remount.
+        applyCharacterUpdate(serverCharacter, { soft: true });
       },
       onMarkedDead(character) {
         // Soft close tab — do not remount the sheet; roster updates in place.
@@ -532,7 +539,7 @@ export function createTableShell({
           (t) => t.kind === "character" && t.characterId === character.id,
         );
         if (tab) closeTab(tab.id);
-        applyCharacterUpdate(character);
+        applyCharacterUpdate(character, { soft: true });
       },
     });
   }
@@ -705,7 +712,7 @@ export function createTableShell({
     }
   }
 
-  function applyCharacterUpdate(character) {
+  function applyCharacterUpdate(character, opts = {}) {
     const tab = openTabs.find(
       (t) => t.kind === "character" && t.characterId === character.id,
     );
@@ -725,6 +732,7 @@ export function createTableShell({
             character.inheritanceClaimed ??
             characters[idx].inheritanceClaimed,
           stash: character.stash ?? characters[idx].stash,
+          revision: character.revision ?? characters[idx].revision,
           ownerName: character.ownerName ?? characters[idx].ownerName,
           updatedAt: character.updatedAt,
         };
@@ -740,24 +748,53 @@ export function createTableShell({
     );
     tab.ownedByMe = character.ownedByMe ?? tab.ownedByMe;
     tab.canEdit = canEdit;
+    const nextDocument = character.document ?? tab.character.document;
     tab.character = {
       ...tab.character,
       ...character,
       ownedByMe: tab.ownedByMe,
       canEdit,
-      document: character.document ?? tab.character.document,
+      document: nextDocument,
+      revision: character.revision ?? tab.character.revision ?? 1,
     };
     tab.title = character.name || tab.title;
-    if (tab.id === activeId) {
-      // Owner already has live edits in the mounted sheet; remounting drops focus.
-      if (tab.ownedByMe && sheetView) {
-        renderTabChrome();
-        return;
-      }
-      renderSurface();
-    } else {
-      renderTabChrome();
+
+    // Also keep roster row in sync when the sheet is open.
+    const rosterIdx = characters.findIndex((c) => c.id === character.id);
+    if (rosterIdx >= 0) {
+      characters[rosterIdx] = {
+        ...characters[rosterIdx],
+        name: character.name ?? characters[rosterIdx].name,
+        class: character.class ?? characters[rosterIdx].class,
+        level: character.level ?? characters[rosterIdx].level,
+        archived: character.archived ?? characters[rosterIdx].archived,
+        dead: character.dead ?? characters[rosterIdx].dead,
+        inheritanceClaimed:
+          character.inheritanceClaimed ??
+          characters[rosterIdx].inheritanceClaimed,
+        stash: character.stash ?? characters[rosterIdx].stash,
+        revision: character.revision ?? characters[rosterIdx].revision,
+        ownerName: character.ownerName ?? characters[rosterIdx].ownerName,
+        updatedAt: character.updatedAt ?? characters[rosterIdx].updatedAt,
+      };
     }
+
+    if (tab.id === activeId && sheetView) {
+      // Soft/in-place: judge editing others + players receiving live WS patches.
+      if (character.document && typeof sheetView.applyDocument === "function") {
+        sheetView.applyDocument(character.document, {
+          preserveFocus: opts.preserveFocus !== false,
+          revision: tab.character.revision,
+        });
+      } else if (typeof sheetView.setRevision === "function") {
+        sheetView.setRevision(tab.character.revision);
+      }
+      renderTabChrome();
+      if (rosterIdx >= 0) renderCharacters();
+      return;
+    }
+    renderTabChrome();
+    if (rosterIdx >= 0) renderCharacters();
   }
 
   function enforceCapacity() {
@@ -906,6 +943,13 @@ export function createTableShell({
     resizeTimer = window.setTimeout(enforceCapacity, 120);
   });
 
+  function getOpenCharacter(characterId) {
+    const tab = openTabs.find(
+      (t) => t.kind === "character" && t.characterId === characterId,
+    );
+    return tab?.character ?? null;
+  }
+
   return {
     mount() {
       buildDiceTray();
@@ -918,6 +962,7 @@ export function createTableShell({
     setCharacters,
     setJudgeMode,
     setSelfPlayerId,
+    getOpenCharacter,
     openCharacterTab,
     removeCharacter,
     openFeedbackTab,

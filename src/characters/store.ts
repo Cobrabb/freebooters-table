@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { AppDatabase } from "../db/client.js";
 import {
+  assertExpectedRevision,
+  nextRevision,
+  REVISION_CONFLICT,
+} from "../db/revision.js";
+import {
   emptyDocument,
   mergeDocument,
   type CharacterDocument,
@@ -15,6 +20,7 @@ export type CharacterRow = {
   dead: boolean;
   inheritanceClaimed: boolean;
   document: CharacterDocument;
+  revision: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -30,6 +36,7 @@ export type CharacterSummary = {
   dead: boolean;
   inheritanceClaimed: boolean;
   stash: number;
+  revision: number;
   updatedAt: string;
 };
 
@@ -38,6 +45,18 @@ export type InheritanceOffer = {
   name: string;
   stash: number;
 };
+
+export type CharacterWriteOpts = {
+  asJudge?: boolean;
+  /** Client-held revision; stale or missing → conflict. */
+  expectedRevision?: number;
+  /** When false, missing expectedRevision is allowed (rare admin paths). */
+  requireRevision?: boolean;
+};
+
+export type CharacterWriteResult =
+  | { ok: true; character: CharacterRow }
+  | { ok: false; error: string; revision?: number; character?: CharacterRow };
 
 type CharacterDbRow = {
   id: string;
@@ -48,6 +67,7 @@ type CharacterDbRow = {
   dead?: number | null;
   inheritance_claimed?: number | null;
   document_json: string;
+  revision?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -69,6 +89,7 @@ function parseRow(row: CharacterDbRow): CharacterRow {
     dead: Number(row.dead) === 1,
     inheritanceClaimed: Number(row.inheritance_claimed) === 1,
     document,
+    revision: Math.max(1, Math.floor(Number(row.revision) || 1)),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -89,11 +110,38 @@ function toSummary(full: CharacterRow): CharacterSummary {
       0,
       Math.min(100, Math.floor(Number(full.document.silver_in_stash) || 0)),
     ),
+    revision: full.revision,
     updatedAt: full.updatedAt,
   };
 }
 
-const CHARACTER_SELECT = `SELECT id, owner_id, owner_name, name, archived, dead, inheritance_claimed, document_json, created_at, updated_at
+function conflictResult(existing: CharacterRow): CharacterWriteResult {
+  return {
+    ok: false,
+    error: REVISION_CONFLICT,
+    revision: existing.revision,
+    character: existing,
+  };
+}
+
+function gateWrite(
+  existing: CharacterRow,
+  ownerId: string,
+  opts: CharacterWriteOpts,
+): CharacterWriteResult | null {
+  if (!opts.asJudge && existing.ownerId !== ownerId) {
+    return { ok: false, error: "forbidden" };
+  }
+  const check = assertExpectedRevision(
+    existing.revision,
+    opts.expectedRevision,
+    { require: opts.requireRevision !== false },
+  );
+  if (!check.ok) return conflictResult(existing);
+  return null;
+}
+
+const CHARACTER_SELECT = `SELECT id, owner_id, owner_name, name, archived, dead, inheritance_claimed, document_json, revision, created_at, updated_at
        FROM characters`;
 
 export function listCharacters(db: AppDatabase): CharacterSummary[] {
@@ -125,8 +173,8 @@ export function createCharacter(
   const now = new Date().toISOString();
   const label = ownerName.trim().slice(0, 32) || "Player";
   db.prepare(
-    `INSERT INTO characters (id, owner_id, owner_name, name, archived, dead, inheritance_claimed, document_json, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?, ?)`,
+    `INSERT INTO characters (id, owner_id, owner_name, name, archived, dead, inheritance_claimed, document_json, revision, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 0, 0, 0, ?, 1, ?, ?)`,
   ).run(
     id,
     ownerId,
@@ -144,28 +192,54 @@ export function updateCharacter(
   id: string,
   ownerId: string,
   patch: Record<string, unknown>,
-  opts: { asJudge?: boolean } = {},
-): { ok: true; character: CharacterRow } | { ok: false; error: string } {
+  opts: CharacterWriteOpts = {},
+): CharacterWriteResult {
   const existing = getCharacter(db, id);
   if (!existing) return { ok: false, error: "not_found" };
-  if (!opts.asJudge && existing.ownerId !== ownerId) {
-    return { ok: false, error: "forbidden" };
-  }
+  const gated = gateWrite(existing, ownerId, opts);
+  if (gated) return gated;
 
   const document = mergeDocument(existing.document, patch);
   const now = new Date().toISOString();
+  const revision = nextRevision(existing.revision);
+  let changes = 0;
   if (opts.asJudge) {
-    db.prepare(
-      `UPDATE characters
-       SET name = ?, document_json = ?, updated_at = ?
-       WHERE id = ?`,
-    ).run(document.character_name, JSON.stringify(document), now, id);
+    changes = db
+      .prepare(
+        `UPDATE characters
+         SET name = ?, document_json = ?, updated_at = ?, revision = ?
+         WHERE id = ? AND revision = ?`,
+      )
+      .run(
+        document.character_name,
+        JSON.stringify(document),
+        now,
+        revision,
+        id,
+        existing.revision,
+      ).changes;
   } else {
-    db.prepare(
-      `UPDATE characters
-       SET name = ?, document_json = ?, updated_at = ?
-       WHERE id = ? AND owner_id = ?`,
-    ).run(document.character_name, JSON.stringify(document), now, id, ownerId);
+    changes = db
+      .prepare(
+        `UPDATE characters
+         SET name = ?, document_json = ?, updated_at = ?, revision = ?
+         WHERE id = ? AND owner_id = ? AND revision = ?`,
+      )
+      .run(
+        document.character_name,
+        JSON.stringify(document),
+        now,
+        revision,
+        id,
+        ownerId,
+        existing.revision,
+      ).changes;
+  }
+
+  if (changes === 0) {
+    const latest = getCharacter(db, id);
+    if (!latest) return { ok: false, error: "not_found" };
+    return conflictResult(latest);
   }
 
   return { ok: true, character: getCharacter(db, id)! };
@@ -176,8 +250,8 @@ export function setCharacterArchived(
   id: string,
   ownerId: string,
   archived: boolean,
-  opts: { asJudge?: boolean } = {},
-): { ok: true; character: CharacterRow } | { ok: false; error: string } {
+  opts: CharacterWriteOpts = {},
+): CharacterWriteResult {
   const existing = getCharacter(db, id);
   if (!existing) return { ok: false, error: "not_found" };
   if (!opts.asJudge && existing.ownerId !== ownerId) {
@@ -187,16 +261,43 @@ export function setCharacterArchived(
   if (!archived && !opts.asJudge) {
     return { ok: false, error: "judge_required" };
   }
+  const check = assertExpectedRevision(
+    existing.revision,
+    opts.expectedRevision,
+    { require: opts.requireRevision === true },
+  );
+  if (!check.ok) return conflictResult(existing);
 
   const now = new Date().toISOString();
+  const revision = nextRevision(existing.revision);
+  let changes = 0;
   if (opts.asJudge) {
-    db.prepare(
-      `UPDATE characters SET archived = ?, updated_at = ? WHERE id = ?`,
-    ).run(archived ? 1 : 0, now, id);
+    changes = db
+      .prepare(
+        `UPDATE characters SET archived = ?, updated_at = ?, revision = ?
+         WHERE id = ? AND revision = ?`,
+      )
+      .run(archived ? 1 : 0, now, revision, id, existing.revision).changes;
   } else {
-    db.prepare(
-      `UPDATE characters SET archived = ?, updated_at = ? WHERE id = ? AND owner_id = ?`,
-    ).run(archived ? 1 : 0, now, id, ownerId);
+    changes = db
+      .prepare(
+        `UPDATE characters SET archived = ?, updated_at = ?, revision = ?
+         WHERE id = ? AND owner_id = ? AND revision = ?`,
+      )
+      .run(
+        archived ? 1 : 0,
+        now,
+        revision,
+        id,
+        ownerId,
+        existing.revision,
+      ).changes;
+  }
+
+  if (changes === 0) {
+    const latest = getCharacter(db, id);
+    if (!latest) return { ok: false, error: "not_found" };
+    return conflictResult(latest);
   }
 
   return { ok: true, character: getCharacter(db, id)! };
@@ -207,13 +308,19 @@ export function markCharacterDead(
   db: AppDatabase,
   id: string,
   ownerId: string,
-  opts: { asJudge?: boolean } = {},
-): { ok: true; character: CharacterRow } | { ok: false; error: string } {
+  opts: CharacterWriteOpts = {},
+): CharacterWriteResult {
   const existing = getCharacter(db, id);
   if (!existing) return { ok: false, error: "not_found" };
   if (!opts.asJudge && existing.ownerId !== ownerId) {
     return { ok: false, error: "forbidden" };
   }
+  const check = assertExpectedRevision(
+    existing.revision,
+    opts.expectedRevision,
+    { require: opts.requireRevision === true },
+  );
+  if (!check.ok) return conflictResult(existing);
 
   const stash = Math.max(
     0,
@@ -221,18 +328,30 @@ export function markCharacterDead(
   );
   const claimed = stash <= 0 ? 1 : existing.inheritanceClaimed ? 1 : 0;
   const now = new Date().toISOString();
+  const revision = nextRevision(existing.revision);
+  let changes = 0;
   if (opts.asJudge) {
-    db.prepare(
-      `UPDATE characters
-       SET archived = 1, dead = 1, inheritance_claimed = ?, updated_at = ?
-       WHERE id = ?`,
-    ).run(claimed, now, id);
+    changes = db
+      .prepare(
+        `UPDATE characters
+         SET archived = 1, dead = 1, inheritance_claimed = ?, updated_at = ?, revision = ?
+         WHERE id = ? AND revision = ?`,
+      )
+      .run(claimed, now, revision, id, existing.revision).changes;
   } else {
-    db.prepare(
-      `UPDATE characters
-       SET archived = 1, dead = 1, inheritance_claimed = ?, updated_at = ?
-       WHERE id = ? AND owner_id = ?`,
-    ).run(claimed, now, id, ownerId);
+    changes = db
+      .prepare(
+        `UPDATE characters
+         SET archived = 1, dead = 1, inheritance_claimed = ?, updated_at = ?, revision = ?
+         WHERE id = ? AND owner_id = ? AND revision = ?`,
+      )
+      .run(claimed, now, revision, id, ownerId, existing.revision).changes;
+  }
+
+  if (changes === 0) {
+    const latest = getCharacter(db, id);
+    if (!latest) return { ok: false, error: "not_found" };
+    return conflictResult(latest);
   }
 
   return { ok: true, character: getCharacter(db, id)! };
@@ -279,8 +398,9 @@ export function claimInheritance(
   if (!existing.dead) return { ok: false, error: "not_dead" };
   const now = new Date().toISOString();
   db.prepare(
-    `UPDATE characters SET inheritance_claimed = 1, updated_at = ? WHERE id = ? AND owner_id = ?`,
-  ).run(now, characterId, ownerId);
+    `UPDATE characters SET inheritance_claimed = 1, updated_at = ?, revision = ?
+     WHERE id = ? AND owner_id = ?`,
+  ).run(now, nextRevision(existing.revision), characterId, ownerId);
   return { ok: true };
 }
 
@@ -309,9 +429,14 @@ export function transferSeatOwnership(
     "Player";
   const result = db
     .prepare(
-      `UPDATE characters SET owner_id = ?, owner_name = ?, updated_at = ? WHERE owner_id = ?`,
+      `UPDATE characters SET owner_id = ?, owner_name = ?, updated_at = ?, revision = revision + 1 WHERE owner_id = ?`,
     )
-    .run(toOwnerId, label.trim().slice(0, 32) || "Player", new Date().toISOString(), fromOwnerId);
+    .run(
+      toOwnerId,
+      label.trim().slice(0, 32) || "Player",
+      new Date().toISOString(),
+      fromOwnerId,
+    );
   return { ok: true, moved: result.changes };
 }
 
