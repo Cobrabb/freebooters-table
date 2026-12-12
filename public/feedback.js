@@ -37,7 +37,7 @@ export function renderFeedbackBoard({
     <label class="visually-hidden" for="feedback-body">New suggestion</label>
     <textarea id="feedback-body" name="body" maxlength="280" rows="2"
       placeholder="Add a short suggestion…" required></textarea>
-    <button type="submit" class="ghost-btn feedback-submit">Save</button>
+    <button type="submit" class="primary-btn feedback-submit">Save</button>
   `;
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -83,7 +83,7 @@ export function renderFeedbackBoard({
         <label class="visually-hidden" for="feedback-edit-${item.id}">Edit suggestion</label>
         <textarea id="feedback-edit-${item.id}" name="body" maxlength="280" rows="3" required></textarea>
         <div class="feedback-edit-actions">
-          <button type="submit" class="ghost-btn feedback-save">Save</button>
+          <button type="submit" class="primary-btn feedback-save">Save</button>
           <button type="button" class="ghost-btn feedback-cancel">Cancel</button>
         </div>
       `;

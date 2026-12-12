@@ -15,7 +15,7 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 - REST under `/api/*` and WebSocket `/ws` require a valid session
 - Post-auth game table shell (blank surface, tabs, presence chrome)
 - Live WebSocket presence + server-authoritative polyhedral dice + roll feed
-- **Custom dice expressions** (e.g. `3d7 + -1`): any face size 2–1000, numeric modifiers; polyhedral shapes for standard dice, square for weird faces
+- **Custom dice expressions** (e.g. `3d6+1`): any face size 2–1000, numeric modifiers; polyhedral shapes for standard dice, square for weird faces
 - **Character sheets** adapted from the Roll20 Freebooters template: SQLite JSON, owner edit / others read-only, treasure/gear/stash persist, peep opens on *your* table only
 - Guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls)
 - **Suggestions** tab: RetroTool-style note cards with +1 votes via `/api/suggestions` + `suggestions` / `suggestion_votes` tables, live WS updates
@@ -42,7 +42,7 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Enter player PIN `123456` (
 2. Unlock both with the site PIN (default `123456`); set different display names
 3. In browser A: **Create character**, edit silver/gear on the sheet (auto-saves)
 4. In browser B: characters nest under player disclosure menus (connected first) — **Peep** opens on *B’s* table only; owners can **Archive** / restore
-5. Dice still land on both tables when either player rolls — try tray shortcuts or a custom formula like `3d7 + -1`
+5. Dice still land on both tables when either player rolls — try tray shortcuts or a custom formula like `3d6+1`
 6. Side panel sections (**At the Table**, **Recent Rolls**, **Characters**, **Judge Tools**) collapse behind carrot menus; overflow scrolls inside the panel
 
 ## Verify PIN session locally
