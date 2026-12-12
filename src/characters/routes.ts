@@ -22,11 +22,13 @@ import {
   xpThreshold,
 } from "../playbooks/leveling.js";
 import { stripPlayerLockedFields } from "./document.js";
+import { bankStash } from "./stash.js";
 import {
   createCharacter,
   deleteCharacter,
   getCharacter,
   listCharacters,
+  markCharacterDead,
   setCharacterArchived,
   touchOwnerName,
   updateCharacter,
@@ -41,8 +43,10 @@ function summaryPayload(character: {
   ownerId: string;
   ownerName: string;
   name: string;
-  document: { class: string; level: number };
+  document: { class: string; level: number; silver_in_stash?: number };
   archived: boolean;
+  dead?: boolean;
+  inheritanceClaimed?: boolean;
   updatedAt: string;
 }) {
   return {
@@ -53,6 +57,15 @@ function summaryPayload(character: {
     class: character.document.class,
     level: character.document.level,
     archived: character.archived,
+    dead: !!character.dead,
+    inheritanceClaimed: !!character.inheritanceClaimed,
+    stash: Math.max(
+      0,
+      Math.min(
+        100,
+        Math.floor(Number(character.document.silver_in_stash) || 0),
+      ),
+    ),
     updatedAt: character.updatedAt,
   };
 }
@@ -214,6 +227,111 @@ export function createCharacterRouter(
       nextDoc as unknown as Record<string, unknown>,
       { asJudge },
     );
+    if (!result.ok) {
+      const status =
+        result.error === "not_found"
+          ? 404
+          : result.error === "forbidden"
+            ? 403
+            : 400;
+      res.status(status).json({ ok: false, error: result.error });
+      return;
+    }
+
+    const ownedByMe = result.character.ownerId === playerId;
+    events.broadcastCharacter?.({
+      type: "character.updated",
+      character: {
+        ...summaryPayload(result.character),
+        document: result.character.document,
+      },
+    });
+
+    res.json({
+      ok: true,
+      character: {
+        ...result.character,
+        ownedByMe,
+        canEdit: ownedByMe || asJudge,
+      },
+    });
+  });
+
+  /**
+   * Bank It: spend 100 silver on hand → +1 stash circle + 1 XP (soft sheet update).
+   */
+  router.post("/:id/stash", (req: AuthedRequest, res) => {
+    const playerId = resolvePlayerId(req, res, env);
+    const asJudge = isJudgeSession(req.session);
+    const id = String(req.params.id);
+    const character = getCharacter(db, id);
+    if (!character) {
+      res.status(404).json({ ok: false, error: "not_found" });
+      return;
+    }
+    if (character.ownerId !== playerId && !asJudge) {
+      res.status(403).json({ ok: false, error: "forbidden" });
+      return;
+    }
+    if (character.archived) {
+      res.status(400).json({ ok: false, error: "archived" });
+      return;
+    }
+
+    const banked = bankStash(character.document);
+    if (!banked.ok) {
+      res.status(400).json({ ok: false, error: banked.error });
+      return;
+    }
+
+    const result = updateCharacter(
+      db,
+      id,
+      playerId,
+      {
+        silver_on_hand: banked.document.silver_on_hand,
+        silver_in_stash: banked.document.silver_in_stash,
+        xp: banked.document.xp,
+      },
+      { asJudge },
+    );
+    if (!result.ok) {
+      const status =
+        result.error === "not_found"
+          ? 404
+          : result.error === "forbidden"
+            ? 403
+            : 400;
+      res.status(status).json({ ok: false, error: result.error });
+      return;
+    }
+
+    const ownedByMe = result.character.ownerId === playerId;
+    events.broadcastCharacter?.({
+      type: "character.updated",
+      character: {
+        ...summaryPayload(result.character),
+        document: result.character.document,
+      },
+    });
+
+    res.json({
+      ok: true,
+      retired: banked.retired,
+      character: {
+        ...result.character,
+        ownedByMe,
+        canEdit: ownedByMe || asJudge,
+      },
+    });
+  });
+
+  /** Mark Dead (confirm client-side) → archive + dead flag for inheritance. */
+  router.post("/:id/dead", (req: AuthedRequest, res) => {
+    const playerId = resolvePlayerId(req, res, env);
+    const asJudge = isJudgeSession(req.session);
+    const id = String(req.params.id);
+    const result = markCharacterDead(db, id, playerId, { asJudge });
     if (!result.ok) {
       const status =
         result.error === "not_found"
@@ -408,7 +526,9 @@ export function createCharacterRouter(
             ? 404
             : result.error === "forbidden"
               ? 403
-              : 400;
+              : result.error === "judge_required"
+                ? 403
+                : 400;
         res.status(status).json({ ok: false, error: result.error });
         return;
       }

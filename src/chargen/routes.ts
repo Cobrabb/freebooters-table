@@ -3,11 +3,17 @@ import type { AppDatabase } from "../db/client.js";
 import type { AppEnv } from "../config/env.js";
 import { requireSession, type AuthedRequest } from "../auth/middleware.js";
 import { resolvePlayerId } from "../auth/player.js";
-import { createCharacter, updateCharacter } from "../characters/store.js";
+import {
+  claimInheritance,
+  createCharacter,
+  findInheritanceOffer,
+  updateCharacter,
+} from "../characters/store.js";
 import {
   buildCharacterDocument,
   chooseStep,
   decisionHistory,
+  emptyChargenState,
   rollStep,
   stepView,
   type LockedRoll,
@@ -76,7 +82,9 @@ export function createChargenRouter(
 
   router.post("/", (req: AuthedRequest, res) => {
     const playerId = resolvePlayerId(req, res, env);
-    const session = createChargenSession(db, playerId);
+    const offer = findInheritanceOffer(db, playerId);
+    const initial = emptyChargenState(offer);
+    const session = createChargenSession(db, playerId, initial);
     res.status(201).json({ ok: true, session: publicSession(session) });
   });
 
@@ -196,6 +204,9 @@ export function createChargenRouter(
       if (!updated.ok) {
         res.status(500).json({ ok: false, error: "commit_failed" });
         return;
+      }
+      if (session.state.inheritance?.characterId) {
+        claimInheritance(db, session.state.inheritance.characterId, playerId);
       }
       saveChargenSession(db, id, playerId, session.state, character.id);
       events.broadcastCharacter?.({
