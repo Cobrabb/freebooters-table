@@ -44,9 +44,24 @@ function migrate(db: AppDatabase): void {
       ON sessions (expires_at);
   `);
 
+  const cols = db
+    .prepare(`PRAGMA table_info(characters)`)
+    .all() as Array<{ name: string }>;
+  const colNames = new Set(cols.map((c) => c.name));
+  if (!colNames.has("archived")) {
+    db.exec(
+      `ALTER TABLE characters ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`,
+    );
+  }
+  if (!colNames.has("owner_name")) {
+    db.exec(
+      `ALTER TABLE characters ADD COLUMN owner_name TEXT NOT NULL DEFAULT 'Player'`,
+    );
+  }
+
   const upsertSchema = db.prepare(
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "3" });
+  upsertSchema.run({ key: "schema_version", value: "4" });
 }

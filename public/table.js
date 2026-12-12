@@ -22,6 +22,7 @@ export function createTableShell({
   onCreateCharacter,
   onPeepCharacter,
   onPatchCharacter,
+  onArchiveCharacter,
 }) {
   const presenceList = root.querySelector("#presence-list");
   const presenceNote = root.querySelector("#presence-note");
@@ -39,14 +40,26 @@ export function createTableShell({
   let openTabs = [];
   /** @type {string | null} */
   let activeId = null;
-  /** @type {{ id: string; name: string; detail: string; you: boolean }[]} */
+  /** @type {{ id: string; name: string; detail: string; you: boolean; playerId: string | null }[]} */
   let people = [];
   /** @type {string | null} */
   let selfId = null;
   /** @type {any[]} */
+  let presenceRaw = [];
+  /** @type {any[]} */
   let characters = [];
+  /** @type {Set<string>} */
+  const expandedPlayers = new Set();
+  /** @type {Set<string>} */
+  const showArchivedByPlayer = new Set();
   /** @type {ReturnType<typeof renderCharacterSheet> | null} */
   let sheetView = null;
+
+  function nameCmp(a, b) {
+    return String(a).localeCompare(String(b), undefined, {
+      sensitivity: "base",
+    });
+  }
 
   function renderPresence() {
     if (presenceNote) {
@@ -70,11 +83,13 @@ export function createTableShell({
 
   function setPresence(list, myId) {
     selfId = myId ?? selfId;
-    people = (list ?? []).map((p) => ({
+    presenceRaw = list ?? [];
+    people = presenceRaw.map((p) => ({
       id: p.id,
       name: p.displayName || "Player",
       detail: p.id === selfId ? "you" : "at the table",
       you: p.id === selfId,
+      playerId: p.playerId ?? null,
     }));
     if (people.length === 0) {
       people = [
@@ -83,31 +98,172 @@ export function createTableShell({
           name: getDisplayName(),
           detail: "you · connecting",
           you: true,
+          playerId: null,
         },
       ];
     }
     renderPresence();
+    renderCharacters();
+  }
+
+  function sortSheets(list) {
+    return [...list].sort((a, b) => {
+      const arch = Number(!!a.archived) - Number(!!b.archived);
+      if (arch !== 0) return arch;
+      return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+    });
+  }
+
+  function buildPlayerGroups() {
+    /** @type {Map<string, { ownerId: string; name: string; connected: boolean; characters: any[] }>} */
+    const groups = new Map();
+
+    for (const c of characters) {
+      const ownerId = c.ownerId || "unknown";
+      if (!groups.has(ownerId)) {
+        groups.set(ownerId, {
+          ownerId,
+          name: c.ownerName || "Player",
+          connected: false,
+          characters: [],
+        });
+      }
+      const g = groups.get(ownerId);
+      g.characters.push(c);
+      if (c.ownerName) g.name = c.ownerName;
+    }
+
+    for (const p of presenceRaw) {
+      const ownerId = p.playerId;
+      if (!ownerId) continue;
+      if (!groups.has(ownerId)) {
+        groups.set(ownerId, {
+          ownerId,
+          name: p.displayName || "Player",
+          connected: true,
+          characters: [],
+        });
+      } else {
+        const g = groups.get(ownerId);
+        g.connected = true;
+        g.name = p.displayName || g.name;
+      }
+    }
+
+    return [...groups.values()].sort((a, b) => {
+      if (a.connected !== b.connected) return a.connected ? -1 : 1;
+      return nameCmp(a.name, b.name);
+    });
   }
 
   function renderCharacters() {
     if (!characterList) return;
+    const groups = buildPlayerGroups();
     characterList.replaceChildren(
-      ...characters.map((c) => {
+      ...groups.map((group) => {
         const li = document.createElement("li");
-        li.className = "character-item";
-        const meta = document.createElement("div");
-        meta.className = "character-meta";
-        meta.innerHTML = `<strong></strong><span></span>`;
-        meta.querySelector("strong").textContent = c.name;
-        meta.querySelector("span").textContent = `Lv ${c.level} ${c.class}${
-          c.ownedByMe ? " · yours" : ""
-        }`;
-        const peep = document.createElement("button");
-        peep.type = "button";
-        peep.className = "ghost-btn";
-        peep.textContent = c.ownedByMe ? "Open" : "Peep";
-        peep.addEventListener("click", () => onPeepCharacter?.(c.id));
-        li.append(meta, peep);
+        li.className = "player-group";
+        if (!group.connected) li.classList.add("disconnected");
+
+        const open = expandedPlayers.has(group.ownerId);
+        const showArchived = showArchivedByPlayer.has(group.ownerId);
+        const activeCount = group.characters.filter((c) => !c.archived).length;
+        const archivedCount = group.characters.filter((c) => c.archived).length;
+
+        const header = document.createElement("button");
+        header.type = "button";
+        header.className = "player-carrot";
+        header.setAttribute("aria-expanded", String(open));
+        header.innerHTML = `<span class="carrot" aria-hidden="true"></span>
+          <span class="player-carrot-meta"><strong></strong><span></span></span>`;
+        header.querySelector("strong").textContent = group.name;
+        header.querySelector(".player-carrot-meta span").textContent =
+          `${group.connected ? "connected" : "offline"} · ${activeCount} sheet${
+            activeCount === 1 ? "" : "s"
+          }${archivedCount ? ` · ${archivedCount} archived` : ""}`;
+        header.addEventListener("click", () => {
+          if (expandedPlayers.has(group.ownerId)) {
+            expandedPlayers.delete(group.ownerId);
+          } else {
+            expandedPlayers.add(group.ownerId);
+          }
+          renderCharacters();
+        });
+        li.append(header);
+
+        if (!open) return li;
+
+        const body = document.createElement("div");
+        body.className = "player-sheets";
+
+        if (archivedCount > 0) {
+          const toggle = document.createElement("button");
+          toggle.type = "button";
+          toggle.className = "ghost-btn archive-toggle";
+          toggle.textContent = showArchived
+            ? "Hide archived"
+            : "Show archived";
+          toggle.addEventListener("click", () => {
+            if (showArchivedByPlayer.has(group.ownerId)) {
+              showArchivedByPlayer.delete(group.ownerId);
+            } else {
+              showArchivedByPlayer.add(group.ownerId);
+            }
+            renderCharacters();
+          });
+          body.append(toggle);
+        }
+
+        const visible = sortSheets(
+          group.characters.filter((c) => showArchived || !c.archived),
+        );
+
+        for (const c of visible) {
+          const row = document.createElement("div");
+          row.className = "character-item";
+          if (c.archived) row.classList.add("archived");
+
+          const meta = document.createElement("div");
+          meta.className = "character-meta";
+          meta.innerHTML = `<strong></strong><span></span>`;
+          meta.querySelector("strong").textContent = c.name;
+          meta.querySelector("span").textContent = `Lv ${c.level} ${c.class}${
+            c.ownedByMe ? " · yours" : ""
+          }${c.archived ? " · archived" : ""}`;
+
+          const actions = document.createElement("div");
+          actions.className = "character-actions";
+
+          const peep = document.createElement("button");
+          peep.type = "button";
+          peep.className = "ghost-btn";
+          peep.textContent = c.ownedByMe ? "Open" : "Peep";
+          peep.addEventListener("click", () => onPeepCharacter?.(c.id));
+          actions.append(peep);
+
+          if (c.ownedByMe) {
+            const archiveBtn = document.createElement("button");
+            archiveBtn.type = "button";
+            archiveBtn.className = "ghost-btn";
+            archiveBtn.textContent = c.archived ? "Restore" : "Archive";
+            archiveBtn.addEventListener("click", () =>
+              onArchiveCharacter?.(c.id, !c.archived),
+            );
+            actions.append(archiveBtn);
+          }
+
+          row.append(meta, actions);
+          body.append(row);
+        }
+
+        if (visible.length === 0) {
+          const empty = document.createElement("p");
+          empty.className = "panel-note";
+          empty.textContent = "No sheets yet.";
+          body.append(empty);
+        }
+
+        li.append(body);
         return li;
       }),
     );
@@ -115,6 +271,9 @@ export function createTableShell({
 
   function setCharacters(list) {
     characters = list ?? [];
+    for (const c of characters) {
+      if (c.ownedByMe && c.ownerId) expandedPlayers.add(c.ownerId);
+    }
     renderCharacters();
   }
 
@@ -242,6 +401,9 @@ export function createTableShell({
           name: character.name,
           class: character.class ?? characters[idx].class,
           level: character.level ?? characters[idx].level,
+          archived:
+            character.archived ?? characters[idx].archived,
+          ownerName: character.ownerName ?? characters[idx].ownerName,
           updatedAt: character.updatedAt,
         };
         renderCharacters();

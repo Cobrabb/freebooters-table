@@ -7,12 +7,35 @@ import {
   createCharacter,
   getCharacter,
   listCharacters,
+  setCharacterArchived,
+  touchOwnerName,
   updateCharacter,
 } from "./store.js";
 
 export type CharacterEventSink = {
   broadcastCharacter?: (payload: unknown) => void;
 };
+
+function summaryPayload(character: {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  name: string;
+  document: { class: string; level: number };
+  archived: boolean;
+  updatedAt: string;
+}) {
+  return {
+    id: character.id,
+    ownerId: character.ownerId,
+    ownerName: character.ownerName,
+    name: character.name,
+    class: character.document.class,
+    level: character.document.level,
+    archived: character.archived,
+    updatedAt: character.updatedAt,
+  };
+}
 
 export function createCharacterRouter(
   env: AppEnv,
@@ -33,21 +56,14 @@ export function createCharacterRouter(
 
   router.post("/", (req: AuthedRequest, res) => {
     const playerId = resolvePlayerId(req, res, env);
-    const name =
-      typeof (req.body as { name?: unknown })?.name === "string"
-        ? (req.body as { name: string }).name
-        : undefined;
-    const character = createCharacter(db, playerId, name);
+    const body = (req.body ?? {}) as { name?: unknown; ownerName?: unknown };
+    const name = typeof body.name === "string" ? body.name : undefined;
+    const ownerName =
+      typeof body.ownerName === "string" ? body.ownerName : "Player";
+    const character = createCharacter(db, playerId, name, ownerName);
     events.broadcastCharacter?.({
       type: "character.created",
-      character: {
-        id: character.id,
-        ownerId: character.ownerId,
-        name: character.name,
-        class: character.document.class,
-        level: character.document.level,
-        updatedAt: character.updatedAt,
-      },
+      character: summaryPayload(character),
     });
     res.status(201).json({
       ok: true,
@@ -79,10 +95,44 @@ export function createCharacterRouter(
     const playerId = resolvePlayerId(req, res, env);
     const id = String(req.params.id);
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const patch =
-      body.document && typeof body.document === "object"
-        ? (body.document as Record<string, unknown>)
-        : body;
+
+    if (typeof body.archived === "boolean") {
+      const result = setCharacterArchived(db, id, playerId, body.archived);
+      if (!result.ok) {
+        const status =
+          result.error === "not_found"
+            ? 404
+            : result.error === "forbidden"
+              ? 403
+              : 400;
+        res.status(status).json({ ok: false, error: result.error });
+        return;
+      }
+      events.broadcastCharacter?.({
+        type: "character.updated",
+        character: {
+          ...summaryPayload(result.character),
+          document: result.character.document,
+        },
+      });
+      res.json({
+        ok: true,
+        character: { ...result.character, ownedByMe: true },
+      });
+      return;
+    }
+
+    if (typeof body.ownerName === "string") {
+      touchOwnerName(db, playerId, body.ownerName);
+    }
+
+    let patch: Record<string, unknown>;
+    if (body.document && typeof body.document === "object") {
+      patch = body.document as Record<string, unknown>;
+    } else {
+      const { archived: _a, ownerName: _o, ...rest } = body;
+      patch = rest;
+    }
 
     const result = updateCharacter(db, id, playerId, patch);
     if (!result.ok) {
@@ -99,12 +149,7 @@ export function createCharacterRouter(
     events.broadcastCharacter?.({
       type: "character.updated",
       character: {
-        id: result.character.id,
-        ownerId: result.character.ownerId,
-        name: result.character.name,
-        class: result.character.document.class,
-        level: result.character.document.level,
-        updatedAt: result.character.updatedAt,
+        ...summaryPayload(result.character),
         document: result.character.document,
       },
     });

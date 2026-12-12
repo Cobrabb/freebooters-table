@@ -4,12 +4,15 @@ import { WebSocketServer, type WebSocket } from "ws";
 import type { AppDatabase } from "../db/client.js";
 import type { AppEnv } from "../config/env.js";
 import { readSessionFromRequest } from "../auth/session.js";
+import { readPlayerId } from "../auth/player.js";
+import { touchOwnerName } from "../characters/store.js";
 import { parseFormula, rollDice } from "../dice/roll.js";
 
 export type PresencePerson = {
   id: string;
   displayName: string;
   sessionId: string;
+  playerId: string | null;
 };
 
 export type RollEvent = {
@@ -28,6 +31,7 @@ export type RollEvent = {
 type ClientState = {
   id: string;
   sessionId: string;
+  playerId: string | null;
   displayName: string;
   socket: WebSocket;
   lastHeartbeat: number;
@@ -87,6 +91,7 @@ export function attachTableRealtime(
       id: c.id,
       displayName: c.displayName,
       sessionId: c.sessionId,
+      playerId: c.playerId,
     }));
   }
 
@@ -118,6 +123,7 @@ export function attachTableRealtime(
     const client: ClientState = {
       id: randomUUID(),
       sessionId,
+      playerId: readPlayerId(req),
       displayName: "Player",
       socket,
       lastHeartbeat: Date.now(),
@@ -137,6 +143,7 @@ export function attachTableRealtime(
           id: client.id,
           displayName: client.displayName,
           sessionId: client.sessionId,
+          playerId: client.playerId,
         },
         people: presenceSnapshot(),
       },
@@ -167,6 +174,9 @@ export function attachTableRealtime(
         }
         const prev = client.displayName;
         client.displayName = name;
+        if (client.playerId) {
+          touchOwnerName(db, client.playerId, name);
+        }
         if (type === "hello") {
           send(socket, {
             type: "hello.ok",

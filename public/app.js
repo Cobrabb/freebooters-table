@@ -54,12 +54,13 @@ async function peepCharacter(id) {
 }
 
 async function createCharacter() {
-  const name = `${getDisplayName()}'s Freebooter`;
+  const ownerName = getDisplayName();
+  const name = `${ownerName}'s Freebooter`;
   const res = await fetch("/api/characters", {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, ownerName }),
   });
   if (!res.ok) {
     setWsStatus(`Create failed (${res.status})`, "err");
@@ -68,6 +69,24 @@ async function createCharacter() {
   const data = await res.json();
   await refreshCharacters();
   await table.openCharacterTab(data.character);
+}
+
+async function archiveCharacter(id, archived) {
+  const res = await fetch(`/api/characters/${id}`, {
+    method: "PATCH",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ archived }),
+  });
+  if (res.status === 403) {
+    setWsStatus("Archive rejected — not your character", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Archive failed (${res.status})`, "err");
+    return;
+  }
+  await refreshCharacters();
 }
 
 async function patchCharacter(id, document) {
@@ -100,6 +119,7 @@ const table = createTableShell({
   onCreateCharacter: createCharacter,
   onPeepCharacter: peepCharacter,
   onPatchCharacter: patchCharacter,
+  onArchiveCharacter: archiveCharacter,
 });
 
 function showGate(message = "", kind = "") {
@@ -154,8 +174,8 @@ async function showTable() {
     displayNameInput.value = stored;
   }
   table.mount();
-  startRealtime();
   try {
+    // Stamp ft_player before WebSocket so presence can include playerId.
     await refreshCharacters();
   } catch (err) {
     setWsStatus(
@@ -163,6 +183,7 @@ async function showTable() {
       "err",
     );
   }
+  startRealtime();
 }
 
 async function checkSession() {
