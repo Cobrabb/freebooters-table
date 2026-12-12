@@ -11,29 +11,98 @@ const displayNameInput = document.getElementById("display-name");
 const logoutBtn = document.getElementById("logout");
 const wsStatus = document.getElementById("ws-status");
 
-const NAME_KEY = "ft_display_name";
+const NAME_COOKIE = "ft_display_name";
+const NAME_LEGACY_KEY = "ft_display_name";
+const NAME_TTL_SEC = 60 * 60 * 24 * 365; // 1 year
 
 /** @type {ReturnType<typeof connectTableSocket> | null} */
 let socketClient = null;
 /** @type {boolean} */
 let isJudge = false;
 
+function readNameCookie() {
+  const match = document.cookie.match(
+    new RegExp(`(?:^|;\\s*)${NAME_COOKIE}=([^;]*)`),
+  );
+  if (!match) return "";
+  try {
+    return decodeURIComponent(match[1]).trim().slice(0, 32);
+  } catch {
+    return "";
+  }
+}
+
+function writeNameCookie(name) {
+  document.cookie = [
+    `${NAME_COOKIE}=${encodeURIComponent(name)}`,
+    "Path=/",
+    `Max-Age=${NAME_TTL_SEC}`,
+    "SameSite=Lax",
+  ].join("; ");
+}
+
+/** Non-empty trimmed name. "Judge" is allowed if chosen — only the HTML default was banned. */
+function isUsableDisplayName(name) {
+  return Boolean(String(name ?? "").trim().slice(0, 32));
+}
+
+function readStoredDisplayName() {
+  const fromCookie = readNameCookie();
+  if (isUsableDisplayName(fromCookie)) return fromCookie.trim().slice(0, 32);
+  try {
+    const legacy = localStorage.getItem(NAME_LEGACY_KEY) || "";
+    if (isUsableDisplayName(legacy)) return legacy.trim().slice(0, 32);
+  } catch {
+    // Ignore storage access failures.
+  }
+  return "";
+}
+
 function getDisplayName() {
   const fromInput =
     displayNameInput instanceof HTMLInputElement
       ? displayNameInput.value.trim()
       : "";
-  if (fromInput) return fromInput;
-  return localStorage.getItem(NAME_KEY) || "Player";
+  if (isUsableDisplayName(fromInput)) return fromInput.slice(0, 32);
+  const stored = readStoredDisplayName();
+  if (stored) return stored;
+  return "";
 }
 
 function setDisplayName(name) {
-  const cleaned = name.trim().slice(0, 32) || "Player";
-  localStorage.setItem(NAME_KEY, cleaned);
+  const cleaned = String(name ?? "").trim().slice(0, 32);
+  if (!isUsableDisplayName(cleaned)) return getDisplayName();
+  writeNameCookie(cleaned);
+  try {
+    localStorage.removeItem(NAME_LEGACY_KEY);
+  } catch {
+    // Ignore storage access failures.
+  }
   if (displayNameInput instanceof HTMLInputElement) {
     displayNameInput.value = cleaned;
   }
   return cleaned;
+}
+
+/**
+ * Ask once for a display name when none is stored.
+ * Never block the UI: cancel / empty leaves the topbar input focused.
+ * Does not invent a "Judge" default (Slice J); intentional "Judge" is fine.
+ */
+function ensureDisplayName() {
+  let name = getDisplayName();
+  if (isUsableDisplayName(name)) {
+    return setDisplayName(name);
+  }
+  if (displayNameInput instanceof HTMLInputElement) {
+    displayNameInput.value = "";
+  }
+  const entered = window.prompt("Choose a display name for the table", "");
+  if (entered !== null && isUsableDisplayName(entered)) {
+    return setDisplayName(entered);
+  }
+  displayNameInput?.focus?.();
+  return getDisplayName();
 }
 
 async function refreshCharacters() {
@@ -441,10 +510,7 @@ function startRealtime() {
 async function showTable() {
   gate.hidden = true;
   tableApp.hidden = false;
-  const stored = localStorage.getItem(NAME_KEY);
-  if (stored && displayNameInput instanceof HTMLInputElement) {
-    displayNameInput.value = stored;
-  }
+  ensureDisplayName();
   table.mount();
   try {
     // Stamp ft_player before WebSocket so presence can include playerId.
@@ -530,7 +596,21 @@ logoutBtn?.addEventListener("click", async () => {
 });
 
 displayNameInput?.addEventListener("change", () => {
-  const name = setDisplayName(getDisplayName());
+  const raw =
+    displayNameInput instanceof HTMLInputElement
+      ? displayNameInput.value.trim()
+      : "";
+  if (!isUsableDisplayName(raw)) {
+    // Empty edit: restore cookie if any; never re-trap with a prompt loop.
+    const stored = readStoredDisplayName();
+    if (stored && displayNameInput instanceof HTMLInputElement) {
+      displayNameInput.value = stored;
+      socketClient?.rename(stored);
+    }
+    table.refreshPresence();
+    return;
+  }
+  const name = setDisplayName(raw);
   socketClient?.rename(name);
   table.refreshPresence();
 });

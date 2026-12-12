@@ -780,11 +780,26 @@ body {
   background: rgba(255, 255, 255, 0.55);
 }
 
+.ft-ability-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
 .ft-ability-name {
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--sheet-accent);
+}
+
+.ft-mark-btn {
+  padding: 0.12rem 0.4rem;
+  font-size: 0.68rem;
+  line-height: 1.2;
 }
 
 .ft-ability-scores {
@@ -912,44 +927,43 @@ body {
 
 .ft-marks {
   display: flex;
-  gap: 0.2rem;
+  gap: 0.25rem;
   align-items: center;
+  justify-content: center;
   line-height: 1;
   color: var(--sheet-muted);
 }
 
 .ft-mark {
-  appearance: none;
-  -webkit-appearance: none;
+  appearance: auto;
+  -webkit-appearance: checkbox;
   margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 1.05rem;
-  line-height: 1;
-  width: 1.35rem;
-  height: 1.35rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--sheet-muted);
-  cursor: pointer;
-  border-radius: 0.2rem;
-}
-
-.ft-mark:hover:not(:disabled) {
-  color: var(--sheet-ink);
-  background: rgba(0, 0, 0, 0.06);
-}
-
-.ft-mark:disabled {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--sheet-accent);
   cursor: default;
-  opacity: 0.85;
+  pointer-events: none;
 }
 
-.ft-mark.is-on {
-  color: var(--sheet-accent);
+.ft-xp-current {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--sheet-ink);
+}
+
+.ft-xp-current-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sheet-muted);
+}
+
+.ft-xp-current-value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-width: 1.5rem;
 }
 
 .ft-ability-max {

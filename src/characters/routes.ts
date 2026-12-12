@@ -185,8 +185,9 @@ export function createCharacterRouter(
   });
 
   /**
-   * Player (or judge) toggles ability-score mark circles anytime.
-   * Body: { ability: "strength", count: 0..5 }. Filling 5 raises max and clears.
+   * Player (or judge) sets ability-score mark count anytime.
+   * Body: { ability: "strength", count: 0..5 }. Filling 5 clears marks and
+   * raises permanent and temporary by 1.
    */
   router.post("/:id/ability-marks", (req: AuthedRequest, res) => {
     const playerId = resolvePlayerId(req, res, env);
