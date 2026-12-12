@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import {
+  buildCharacterDocument,
+  chooseStep,
+  emptyChargenState,
+  rollStep,
+  type ChargenState,
+} from "./engine.js";
+import { chargenTables } from "./tables.js";
+
+function bumpFor(state: ChargenState) {
+  if (state.heritage === "human") return { strength: 1, luck: 1 };
+  const favored = chargenTables.favoredByHeritage[state.heritage!]!;
+  return { [favored[0]!]: 1, [favored[1] || favored[0]!]: 1 };
+}
+
+let state = emptyChargenState();
+state = rollStep(state).state; // class
+assert.ok(state.class);
+state = rollStep(state).state; // heritage
+assert.ok(state.heritage);
+state = rollStep(state).state; // abilities
+assert.equal(Object.keys(state.abilities || {}).length, 7);
+state = chooseStep(state, { skip: true }); // swap
+state = chooseStep(state, { bumps: bumpFor(state) });
+assert.ok(state.modifiers);
+state = rollStep(state).state; // hp
+assert.ok(state.hp);
+state = chooseStep(state, { luckBurn: false });
+state = rollStep(state).state; // alignment
+assert.ok(state.alignment);
+state = rollStep(state).state; // traits
+state = rollStep(state).state; // appearance
+state = chooseStep(state, {
+  keepAll: true,
+  gender: state.appearance?.gender,
+});
+
+if (state.class === "Fighter") {
+  state = chooseStep(state, { weapon: "sword" });
+} else if (state.class === "Thief") {
+  state = chooseStep(state, { expertise: "Stealth" });
+} else if (state.class === "Cleric") {
+  state = chooseStep(state, {
+    deity: "Sun",
+    domain1: "Light",
+    domain2: "Mercy",
+    tenet: "Aid the wounded",
+  });
+} else {
+  state = rollStep(state).state; // spells
+  state = chooseStep(state, {});
+}
+
+state = rollStep(state).state; // gear
+state = rollStep(state).state; // silver
+state = chooseStep(state, { name: "Test Freebooter" });
+assert.equal(state.current, "done");
+const doc = buildCharacterDocument(state);
+assert.equal(doc.character_name, "Test Freebooter");
+assert.ok(doc.hp_max >= 1);
+assert.ok(doc.gear.length > 0);
+console.log("chargen.selftest: ok", doc.class, doc.heritage.split("—")[0]?.trim());

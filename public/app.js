@@ -1,5 +1,6 @@
 import { createTableShell } from "./table.js";
 import { connectTableSocket } from "./realtime.js";
+import { createChargenWizard } from "./chargen.js";
 
 const gate = document.getElementById("gate");
 const tableApp = document.getElementById("table-app");
@@ -54,6 +55,17 @@ async function peepCharacter(id) {
 }
 
 async function createCharacter() {
+  try {
+    await chargen.start();
+  } catch (err) {
+    setWsStatus(
+      `Chargen failed: ${err instanceof Error ? err.message : String(err)}`,
+      "err",
+    );
+  }
+}
+
+async function createBlankCharacter() {
   const ownerName = getDisplayName();
   const name = `${ownerName}'s Freebooter`;
   const res = await fetch("/api/characters", {
@@ -121,6 +133,19 @@ const table = createTableShell({
   onPatchCharacter: patchCharacter,
   onArchiveCharacter: archiveCharacter,
 });
+
+const chargen = createChargenWizard({
+  root: tableApp,
+  getDisplayName,
+  onStatus: setWsStatus,
+  async onCommitted(character) {
+    await refreshCharacters();
+    await table.openCharacterTab(character);
+  },
+});
+
+// Expose blank create for debugging via console if needed
+void createBlankCharacter;
 
 function showGate(message = "", kind = "") {
   socketClient?.close();

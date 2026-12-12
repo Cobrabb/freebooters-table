@@ -19,7 +19,9 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 - **Character sheets** adapted from the Roll20 Freebooters template: SQLite JSON, owner edit / others read-only, treasure/gear/stash persist, peep opens on *your* table only
 - One-command local run via `npm` or Docker Compose
 
-Not yet: chargen flow, PaaS deploy.
+**Also:** guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls) on the chargen PR / morning mondo branch.
+
+Not yet: local multi-browser acceptance gate, PaaS deploy.
 
 ## Quick start (npm)
 

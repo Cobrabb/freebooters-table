@@ -55,6 +55,7 @@ function cleanName(raw: unknown): string | null {
 export type TableRealtimeHub = {
   wss: WebSocketServer;
   broadcastCharacter: (payload: unknown) => void;
+  broadcastRoll: (event: Omit<RollEvent, "id" | "timestamp">) => void;
 };
 
 /**
@@ -274,6 +275,20 @@ export function attachTableRealtime(
     wss,
     broadcastCharacter(payload: unknown) {
       broadcast(payload);
+    },
+    broadcastRoll(partial) {
+      const event: RollEvent = {
+        id: randomUUID(),
+        ...partial,
+        faces: partial.faces ?? [],
+        modifier: partial.modifier ?? 0,
+        timestamp: new Date().toISOString(),
+      };
+      recentRolls.unshift(event);
+      if (recentRolls.length > ROLL_FEED_LIMIT) {
+        recentRolls.length = ROLL_FEED_LIMIT;
+      }
+      broadcast({ type: "roll", ...event });
     },
   };
 }
