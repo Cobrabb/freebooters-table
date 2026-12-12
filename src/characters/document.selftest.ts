@@ -3,6 +3,7 @@ import {
   abilityMod,
   emptyDocument,
   mergeDocument,
+  stripPlayerLockedFields,
 } from "./document.js";
 
 assert.equal(abilityMod(3), -3);
@@ -58,5 +59,32 @@ assert.equal(modern.strength, 9);
 assert.equal(modern.strength_max, 12);
 assert.equal(modern.luck, 7);
 assert.equal(modern.luck_max, 11);
+
+// Player PATCH must not spoof locked identity / progression fields.
+const stripped = stripPlayerLockedFields({
+  class: "Thief",
+  heritage: "elf — secret",
+  hp_max: 99,
+  xp: 50,
+  level: 9,
+  hp: 4,
+  armor: 1,
+  appearance: "scarred",
+});
+assert.equal("class" in stripped, false);
+assert.equal("heritage" in stripped, false);
+assert.equal("hp_max" in stripped, false);
+assert.equal("xp" in stripped, false);
+assert.equal("level" in stripped, false);
+assert.equal(stripped.hp, 4);
+assert.equal(stripped.armor, 1);
+assert.equal(stripped.appearance, "scarred");
+
+const lockedKept = mergeDocument(emptyDocument("Locked"), stripped);
+assert.equal(lockedKept.class, "Fighter");
+assert.equal(lockedKept.level, 1);
+assert.equal(lockedKept.xp, 0);
+assert.equal(lockedKept.hp, 4);
+assert.equal(lockedKept.armor, 1);
 
 console.log("document.selftest: ok");

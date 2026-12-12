@@ -18,6 +18,7 @@ import {
   type MarkableAbility,
   xpThreshold,
 } from "../playbooks/leveling.js";
+import { stripPlayerLockedFields } from "./document.js";
 import {
   createCharacter,
   deleteCharacter,
@@ -289,6 +290,12 @@ export function createCharacterRouter(
     } else {
       const { archived: _a, ownerName: _o, ...rest } = body;
       patch = rest;
+    }
+
+    // Players cannot PATCH class / heritage / hp_max / xp / level (UI locks +
+    // server ignore). Judges may edit freely. Level-up uses POST, not PATCH.
+    if (!asJudge) {
+      patch = stripPlayerLockedFields(patch);
     }
 
     const result = updateCharacter(db, id, playerId, patch, { asJudge });
