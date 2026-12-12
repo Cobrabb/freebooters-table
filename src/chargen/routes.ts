@@ -13,6 +13,7 @@ import {
 } from "./engine.js";
 import {
   createChargenSession,
+  deleteChargenSession,
   getChargenSession,
   saveChargenSession,
 } from "./store.js";
@@ -147,6 +148,18 @@ export function createChargenRouter(
         error: err instanceof Error ? err.message : "roll_failed",
       });
     }
+  });
+
+  router.delete("/:id", (req: AuthedRequest, res) => {
+    const playerId = resolvePlayerId(req, res, env);
+    const id = String(req.params.id);
+    const result = deleteChargenSession(db, id, playerId);
+    if (!result.ok) {
+      const status = result.error === "already_committed" ? 409 : 404;
+      res.status(status).json({ ok: false, error: result.error });
+      return;
+    }
+    res.json({ ok: true, abandoned: true });
   });
 
   router.post("/:id/commit", (req: AuthedRequest, res) => {
