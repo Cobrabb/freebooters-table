@@ -447,20 +447,27 @@ export function chooseStep(
     applyAlignment(state, a);
     return state;
   }
-  if (step === "appearance" && payload.drop) {
+  if (step === "appearance" && (payload.drop || payload.keepAll)) {
     if (!state.appearance) throw new Error("roll_first");
-    const drop = String(payload.drop);
-    if (!state.appearance.details.includes(drop)) throw new Error("invalid_choice");
-    state.appearance.dropped = drop;
-    state.appearance.details = state.appearance.details.filter((d) => d !== drop);
-    if (payload.gender) state.appearance.gender = String(payload.gender);
-    state.lockedSteps.appearance = true;
-    advance(state);
-    return state;
-  }
-  if (step === "appearance" && payload.keepAll) {
-    if (!state.appearance) throw new Error("roll_first");
-    if (payload.gender) state.appearance.gender = String(payload.gender);
+    const gender = String(payload.gender || "")
+      .trim()
+      .toLowerCase();
+    if (!["female", "male", "nonbinary"].includes(gender)) {
+      throw new Error("choose_gender");
+    }
+    state.appearance.gender = gender;
+    if (payload.drop) {
+      const drop = String(payload.drop);
+      if (!state.appearance.details.includes(drop)) {
+        throw new Error("invalid_choice");
+      }
+      state.appearance.dropped = drop;
+      state.appearance.details = state.appearance.details.filter(
+        (d) => d !== drop,
+      );
+    } else {
+      state.appearance.dropped = null;
+    }
     state.lockedSteps.appearance = true;
     advance(state);
     return state;
@@ -488,7 +495,9 @@ export function chooseStep(
       state.classMove = { type: "cleric", deity, domain1, domain2, tenet };
     } else if (cls === "Magic-User") {
       // spells should already be rolled into classMove
-      if (!state.classMove || !(state.classMove as { spells?: string[] }).spells) {
+      const spells = (state.classMove as { spells?: string[] } | undefined)
+        ?.spells;
+      if (!spells || spells.length < 2) {
         throw new Error("roll_first");
       }
     } else {
@@ -708,20 +717,17 @@ export function rollStep(
       rolls.push(rolled);
       details.push(resolveAppearanceDetail(state.class, rolled.total));
     }
-    const first = rolls[0]!.total;
-    const tens = Math.floor(first / 10);
-    const ones = first % 10;
-    const gender =
-      tens === ones
-        ? "nonbinary"
-        : first % 2 === 0
-          ? "female"
-          : "male";
-    state.appearance = { details, rolls, gender, dropped: null };
-    // not locked until drop/keep choose
+    // Gender is a plain player choice later — do not derive/suggest from dice.
+    state.appearance = { details, rolls, dropped: null };
+    // not locked until gender + drop/keep choose
     return { state, broadcasts, context: "chargen:appearance" };
   }
   if (step === "classMove" && classKey(state.class || "") === "Magic-User") {
+    const existing = (state.classMove as { spells?: string[] } | undefined)
+      ?.spells;
+    if (existing && existing.length >= 2) {
+      throw new Error("step_locked");
+    }
     const spells: string[] = [];
     for (let i = 0; i < 2; i += 1) {
       const made = makeSpellName();

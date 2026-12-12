@@ -129,29 +129,7 @@ export function createChargenWizard({
         session.state.appearance &&
         !session.state.lockedSteps?.appearance
       ) {
-        const p = document.createElement("p");
-        p.textContent = `Details: ${session.state.appearance.details.join(", ")}. Drop one or keep all. Gender suggestion: ${session.state.appearance.gender}`;
-        body.append(p);
-        for (const d of session.state.appearance.details) {
-          addBtn(`Drop “${d}”`, () =>
-            choose({ drop: d, gender: session.state.appearance.gender }).catch(fail),
-          );
-        }
-        addBtn("Keep all", () =>
-          choose({ keepAll: true, gender: session.state.appearance.gender }).catch(
-            fail,
-          ),
-          true,
-        );
-      } else if (
-        step.id === "classMove" &&
-        session.state.classMove?.spells &&
-        !session.state.lockedSteps?.classMove
-      ) {
-        const p = document.createElement("p");
-        p.textContent = `Spells: ${session.state.classMove.spells.join("; ")}`;
-        body.append(p);
-        addBtn("Accept spells", () => choose({}).catch(fail), true);
+        renderAppearanceFinalize();
       } else if (!step.locked) {
         addBtn("Roll (shared table)", () => roll().catch(fail), true);
       }
@@ -260,9 +238,58 @@ export function createChargenWizard({
         }
         addBtn("Save disciple", () => choose(fields).catch(fail), true);
       } else if (opts.type === "magic-user") {
-        addBtn("Roll 2 spell names", () => roll().catch(fail), true);
+        const spells = session.state.classMove?.spells;
+        if (Array.isArray(spells) && spells.length >= 2) {
+          const p = document.createElement("p");
+          p.textContent = `Spells (locked): ${spells.join("; ")}`;
+          body.append(p);
+          addBtn("Accept spells", () => choose({ acceptSpells: true }).catch(fail), true);
+        } else {
+          addBtn("Roll 2 spell names", () => roll().catch(fail), true);
+        }
       }
     }
+  }
+
+  function renderAppearanceFinalize() {
+    const appearance = session.state.appearance;
+    if (!appearance) return;
+    const p = document.createElement("p");
+    p.textContent = `Details: ${appearance.details.join(", ")}. Choose gender, then drop one detail or keep all.`;
+    body.append(p);
+
+    const genders = ["female", "male", "nonbinary"];
+    /** @type {string | null} */
+    let gender = null;
+    const genderRow = document.createElement("div");
+    genderRow.className = "chargen-actions";
+    for (const g of genders) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ghost-btn";
+      btn.textContent = g;
+      btn.addEventListener("click", () => {
+        gender = g;
+        for (const child of genderRow.querySelectorAll("button")) {
+          child.classList.toggle("die-btn-wide", child === btn);
+        }
+      });
+      genderRow.append(btn);
+    }
+    body.append(genderRow);
+
+    const requireGender = (payload) => {
+      if (!gender) {
+        fail(new Error("choose_gender_first"));
+        return;
+      }
+      choose({ ...payload, gender }).catch(fail);
+    };
+
+    for (const d of appearance.details) {
+      addBtn(`Drop “${d}”`, () => requireGender({ drop: d }));
+    }
+    addBtn("Keep all", () => requireGender({ keepAll: true }), true);
   }
 
   function addBtn(label, onClick, primary = false) {

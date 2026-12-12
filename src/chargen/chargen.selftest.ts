@@ -31,10 +31,12 @@ state = rollStep(state).state; // alignment
 assert.ok(state.alignment);
 state = rollStep(state).state; // traits
 state = rollStep(state).state; // appearance
+assert.equal(state.appearance?.gender, undefined);
 state = chooseStep(state, {
   keepAll: true,
-  gender: state.appearance?.gender,
+  gender: "nonbinary",
 });
+assert.equal(state.appearance?.gender, "nonbinary");
 
 if (state.class === "Fighter") {
   state = chooseStep(state, { weapon: "sword" });
@@ -49,7 +51,12 @@ if (state.class === "Fighter") {
   });
 } else {
   state = rollStep(state).state; // spells
-  state = chooseStep(state, {});
+  const spells = (state.classMove as { spells?: string[] } | undefined)?.spells;
+  assert.ok(spells && spells.length === 2);
+  assert.equal(state.lockedSteps.classMove, undefined);
+  state = chooseStep(state, { acceptSpells: true });
+  assert.equal(state.lockedSteps.classMove, true);
+  assert.notEqual(state.current, "classMove");
 }
 
 state = rollStep(state).state; // gear
