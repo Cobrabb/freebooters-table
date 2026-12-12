@@ -55,6 +55,7 @@ function cleanName(raw: unknown): string | null {
 export type TableRealtimeHub = {
   wss: WebSocketServer;
   broadcastCharacter: (payload: unknown) => void;
+  broadcastSuggestion: (payload: unknown) => void;
   broadcastRoll: (event: Omit<RollEvent, "id" | "timestamp">) => void;
 };
 
@@ -274,6 +275,9 @@ export function attachTableRealtime(
   return {
     wss,
     broadcastCharacter(payload: unknown) {
+      broadcast(payload);
+    },
+    broadcastSuggestion(payload: unknown) {
       broadcast(payload);
     },
     broadcastRoll(partial) {
