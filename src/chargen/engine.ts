@@ -91,6 +91,195 @@ export function emptyChargenState(): ChargenState {
   return { current: "class", lockedSteps: {} };
 }
 
+/** Human titles for history rows (step name, not dice). */
+export const STEP_TITLES: Record<ChargenStepId, string> = {
+  class: "Class",
+  heritage: "Heritage",
+  abilities: "Ability scores",
+  swap: "Ability swap",
+  heritageBonus: "Heritage ability bumps",
+  modifiers: "Modifiers",
+  hp: "Hit points",
+  alignment: "Alignment",
+  traits: "Traits",
+  appearance: "Appearance",
+  classMove: "Class signature",
+  capacity: "Capacity",
+  gear: "Starting gear",
+  silver: "Shopping silver",
+  name: "Name",
+  done: "Ready",
+};
+
+export type DecisionHistoryEntry = {
+  id: ChargenStepId;
+  name: string;
+  /** Compact result text — scores/choices, never full dice faces. */
+  result: string | null;
+  /** True for the upcoming decision (always listed first). */
+  pending: boolean;
+};
+
+function abilityScoreLine(scores: Record<AbilityKey, number>): string {
+  const short: Record<AbilityKey, string> = {
+    strength: "STR",
+    constitution: "CON",
+    dexterity: "DEX",
+    intelligence: "INT",
+    wisdom: "WIS",
+    charisma: "CHA",
+    luck: "Luck",
+  };
+  return ABILITIES.map((k) => `${short[k]} ${scores[k]}`).join(" ");
+}
+
+function formatStepResult(
+  id: ChargenStepId,
+  state: ChargenState,
+): string | null {
+  switch (id) {
+    case "class":
+      return state.class ?? null;
+    case "heritage":
+      if (!state.heritage) return null;
+      return state.heritageMove
+        ? `${state.heritage} — ${state.heritageMove}`
+        : state.heritage;
+    case "abilities": {
+      if (!state.abilities) return null;
+      const temps = state.abilitiesTemp ?? state.abilities;
+      // Prefer current (temp) line; annotate Luck max when burn already diverged.
+      if (temps.luck !== state.abilities.luck) {
+        return (
+          abilityScoreLine(temps).replace(
+            `Luck ${temps.luck}`,
+            `Luck ${temps.luck}/${state.abilities.luck}`,
+          )
+        );
+      }
+      return abilityScoreLine(temps);
+    }
+    case "swap":
+      if (state.swap === undefined) return null;
+      if (state.swap === null) return "Skipped";
+      return `${state.swap.a} ↔ ${state.swap.b}`;
+    case "heritageBonus": {
+      const bumps = state.heritageBonus?.bumps;
+      if (!bumps) return null;
+      const parts = Object.entries(bumps)
+        .filter(([, n]) => (n ?? 0) > 0)
+        .map(([k, n]) => `+${n} ${k}`);
+      return parts.length ? parts.join(", ") : "None";
+    }
+    case "modifiers":
+      return state.modifiers
+        ? ABILITIES.map((k) => {
+            const m = state.modifiers![k];
+            const sign = m > 0 ? `+${m}` : String(m);
+            return `${k.slice(0, 3).toUpperCase()} ${sign}`;
+          }).join(" ")
+        : null;
+    case "hp":
+      if (!state.hp) return null;
+      return state.hp.luckBurn
+        ? `${state.hp.total} (burned Luck)`
+        : String(state.hp.total);
+    case "alignment":
+      if (!state.alignment) return null;
+      return state.goal
+        ? `${state.alignment} — ${state.goal}`
+        : state.alignment;
+    case "traits": {
+      if (!state.traits) return null;
+      const virtues = state.traits.virtues.map((v) => `Virtue: ${v}`);
+      const vices = state.traits.vices.map((v) => `Vice: ${v}`);
+      const parts = [...virtues, ...vices];
+      return parts.length ? parts.join("; ") : "None";
+    }
+    case "appearance": {
+      if (!state.appearance?.gender && !state.lockedSteps.appearance) {
+        return null;
+      }
+      if (!state.appearance) return null;
+      const bits = [...state.appearance.details];
+      if (state.appearance.dropped) {
+        bits.push(`dropped: ${state.appearance.dropped}`);
+      }
+      if (state.appearance.gender) {
+        bits.push(`Gender: ${state.appearance.gender}`);
+      }
+      return bits.join("; ");
+    }
+    case "classMove": {
+      const move = state.classMove;
+      if (!move || !state.lockedSteps.classMove) return null;
+      if (typeof move.weapon === "string") return move.weapon;
+      if (typeof move.expertise === "string") return move.expertise;
+      if (Array.isArray(move.spells)) return move.spells.join("; ");
+      if (typeof move.deity === "string") {
+        const domains = [move.domain1, move.domain2]
+          .filter((d) => typeof d === "string" && d)
+          .join(", ");
+        const tenet = typeof move.tenet === "string" ? move.tenet : "";
+        return [move.deity, domains, tenet].filter(Boolean).join(" · ");
+      }
+      return "Chosen";
+    }
+    case "capacity":
+      return state.capacity !== undefined ? String(state.capacity) : null;
+    case "gear":
+      if (!state.gear?.items?.length) return null;
+      return state.gear.items.map((i) => i.description).join("; ");
+    case "silver":
+      return state.silver ? `${state.silver.total} sp` : null;
+    case "name":
+      return state.name ?? null;
+    case "done":
+      return state.name ? "Ready to commit" : null;
+  }
+}
+
+/**
+ * Decision history for the chargen pane: next decision first, then prior
+ * completed steps newest-first. Results are compact choices/scores — no dice.
+ */
+export function decisionHistory(state: ChargenState): DecisionHistoryEntry[] {
+  const current = state.current;
+  const currentIdx = STEP_ORDER.indexOf(current);
+  const entries: DecisionHistoryEntry[] = [];
+
+  if (current !== "done") {
+    entries.push({
+      id: current,
+      name: STEP_TITLES[current],
+      result: null,
+      pending: true,
+    });
+  } else {
+    entries.push({
+      id: "done",
+      name: STEP_TITLES.done,
+      result: formatStepResult("done", state),
+      pending: false,
+    });
+  }
+
+  for (let i = currentIdx - 1; i >= 0; i -= 1) {
+    const id = STEP_ORDER[i]!;
+    if (id === "done") continue;
+    const result = formatStepResult(id, state);
+    if (result === null) continue;
+    entries.push({
+      id,
+      name: STEP_TITLES[id],
+      result,
+      pending: false,
+    });
+  }
+
+  return entries;
+}
+
 function rollFormula(formula: string): LockedRoll {
   const spec = parseFormula(formula);
   if (!spec) throw new Error(`bad_formula:${formula}`);

@@ -105,21 +105,95 @@
   color: var(--ink, #0f1a17);
 }
 
+.chargen-pane__history {
+  flex: 1 1 auto;
+  min-height: 5.5rem;
+  max-height: 45%;
+  overflow: auto;
+  margin: 0 0 0.55rem;
+  padding: 0.45rem 0.55rem 0.55rem;
+  border: 1px solid var(--line, rgba(15, 26, 23, 0.16));
+  border-radius: 0.35rem;
+  background: rgba(255, 255, 255, 0.42);
+}
+
+.chargen-pane__history[hidden] {
+  display: none !important;
+}
+
+.chargen-pane__history-label {
+  margin: 0 0 0.35rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted, #4a5c54);
+  position: sticky;
+  top: 0;
+  background: rgba(255, 255, 255, 0.92);
+  padding-bottom: 0.2rem;
+  z-index: 1;
+}
+
+.chargen-pane__history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.chargen-pane__history-item {
+  display: grid;
+  gap: 0.12rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid rgba(15, 26, 23, 0.08);
+}
+
+.chargen-pane__history-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.chargen-pane__history-item--next {
+  padding: 0.4rem 0.45rem 0.45rem;
+  margin-bottom: 0.1rem;
+  border-bottom: none;
+  border-left: 3px solid var(--leaf, #3f7a5c);
+  background: rgba(255, 255, 255, 0.55);
+  border-radius: 0 0.25rem 0.25rem 0;
+}
+
+.chargen-pane__history-name {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--moss, #1f3d32);
+}
+
+.chargen-pane__history-item--next .chargen-pane__history-name {
+  font-size: 0.9rem;
+}
+
+.chargen-pane__history-result {
+  font-size: 0.86rem;
+  line-height: 1.35;
+  color: var(--ink, #0f1a17);
+  overflow-wrap: anywhere;
+}
+
+.chargen-pane__history-item--next .chargen-pane__history-result {
+  color: var(--muted, #4a5c54);
+  font-size: 0.8rem;
+}
+
 .chargen-pane__body {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
   display: grid;
   gap: 0.65rem;
   align-content: start;
-  margin: 0.15rem 0 0.75rem;
+  margin: 0.1rem 0 0.75rem;
   padding-right: 0.15rem;
-}
-
-.chargen-pane__summary {
-  font-size: 0.82rem;
-  color: var(--muted, #4a5c54);
-  line-height: 1.4;
 }
 
 .chargen-pane__actions {
