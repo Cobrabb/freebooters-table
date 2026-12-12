@@ -7,6 +7,7 @@ import { createCharacter, updateCharacter } from "../characters/store.js";
 import {
   buildCharacterDocument,
   chooseStep,
+  decisionHistory,
   rollStep,
   stepView,
   type LockedRoll,
@@ -39,6 +40,7 @@ function publicSession(row: NonNullable<ReturnType<typeof getChargenSession>>) {
     characterId: row.characterId,
     current: row.state.current,
     step: stepView(row.state),
+    history: decisionHistory(row.state),
     state: row.state,
     updatedAt: row.updatedAt,
   };
