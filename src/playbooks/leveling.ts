@@ -1,12 +1,26 @@
-import { abilityMod } from "../characters/document.js";
+import {
+  abilityMod,
+  MAX_EXPERTISE,
+  MAX_FAVORED_WEAPONS,
+} from "../characters/document.js";
 import type { CharacterDocument } from "../characters/document.js";
 import {
   advancedMovesForClass,
   getAdvancedMove,
   hitDieForClass,
+  normalizePlaybookClass,
   type AbilityScoreKey,
+  type AdvancedMove,
   type MarkableAbility,
 } from "./advancedMoves.js";
+import {
+  canRetakeChoiceBackedMove,
+  CHOICE_BACKED_MOVE_IDS,
+  choiceOptionsForMove,
+  getStartingMove,
+  isChoiceBackedMoveId,
+  type ChoiceBackedMoveId,
+} from "./startingMoves.js";
 
 export type { MarkableAbility, AbilityScoreKey };
 
@@ -171,11 +185,41 @@ export function alignmentAllows(
   return allowed.some((opt) => a.includes(opt.toLowerCase()));
 }
 
+function takenChoicesFor(
+  doc: CharacterDocument,
+  moveId: ChoiceBackedMoveId,
+): string[] {
+  if (moveId === "favor_weapon") {
+    return Array.isArray(doc.favored_weapons) ? [...doc.favored_weapons] : [];
+  }
+  return Array.isArray(doc.expertise) ? [...doc.expertise] : [];
+}
+
+function choiceBackedEligible(
+  doc: CharacterDocument,
+  moveId: ChoiceBackedMoveId,
+): { ok: true } | { ok: false; error: string } {
+  const starting = getStartingMove(moveId);
+  if (!starting) return { ok: false, error: "unknown_move" };
+  if (normalizePlaybookClass(doc.class) !== starting.class) {
+    return { ok: false, error: "move_not_in_playbook" };
+  }
+  const taken = takenChoicesFor(doc, moveId);
+  if (!canRetakeChoiceBackedMove(moveId, doc.class, taken)) {
+    return { ok: false, error: "move_already_taken" };
+  }
+  return { ok: true };
+}
+
 export function moveEligible(
   doc: CharacterDocument,
   moveId: string,
   atLevel: number,
 ): { ok: true } | { ok: false; error: string } {
+  if (isChoiceBackedMoveId(moveId)) {
+    return choiceBackedEligible(doc, moveId);
+  }
+
   const move = getAdvancedMove(moveId);
   if (!move) return { ok: false, error: "unknown_move" };
   const cls = advancedMovesForClass(doc.class);
@@ -213,6 +257,8 @@ export type LevelUpChoices =
   | {
       kind: "odd";
       moveId: string;
+      /** Required for Favor Weapon / Tricks of the Trade retakes. */
+      choice?: string;
     };
 
 export type LevelUpResult = {
@@ -227,6 +273,7 @@ export type LevelUpResult = {
     hitDieRoll?: number;
     markedAbilities?: MarkableAbility[];
     moveId?: string;
+    choice?: string;
   };
 };
 
@@ -249,6 +296,23 @@ export type LevelUpError =
   | "mod_too_low"
   | "alignment_mismatch";
 
+function validateOddChoice(
+  doc: CharacterDocument,
+  moveId: string,
+  choice: string | undefined,
+): { ok: true; choice?: string } | { ok: false; error: LevelUpError } {
+  if (!isChoiceBackedMoveId(moveId)) {
+    return { ok: true };
+  }
+  const taken = takenChoicesFor(doc, moveId);
+  const options = choiceOptionsForMove(moveId, taken);
+  const picked = String(choice || "").trim();
+  if (!picked || !options.includes(picked)) {
+    return { ok: false, error: "bad_choices" };
+  }
+  return { ok: true, choice: picked };
+}
+
 /**
  * Apply Level Up when XP > 5+(5×level) and the player has time to reflect.
  * Judge sessions may pass `{ bypassXp: true }` to skip the XP gate (testing).
@@ -257,7 +321,7 @@ export type LevelUpError =
  * 2) level +1
  * 3) regain burned Luck (1, or 1d6 with Lucky Dog)
  * 4) even: mark 2 different abilities (not Luck); max HP += HD + CON (min 1)
- * 5) odd: choose a new Advanced Move
+ * 5) odd: choose a new Advanced Move (or retake Favor Weapon / Tricks)
  */
 export function applyLevelUp(
   doc: CharacterDocument,
@@ -278,6 +342,8 @@ export function applyLevelUp(
   let next = structuredClone(doc);
   ensureAbilityMaxes(next);
   if (!Array.isArray(next.advanced_moves)) next.advanced_moves = [];
+  if (!Array.isArray(next.favored_weapons)) next.favored_weapons = [];
+  if (!Array.isArray(next.expertise)) next.expertise = [];
 
   const xpSpent = xpThreshold(fromLevel);
   next.xp = Math.max(0, Math.floor(Number(next.xp) || 0) - xpSpent);
@@ -322,7 +388,29 @@ export function applyLevelUp(
     if (!eligible.ok) {
       return { ok: false, error: eligible.error as LevelUpError };
     }
-    next.advanced_moves = [...next.advanced_moves, choices.moveId];
+    const choiceCheck = validateOddChoice(
+      next,
+      choices.moveId,
+      choices.choice,
+    );
+    if (!choiceCheck.ok) return choiceCheck;
+
+    if (isChoiceBackedMoveId(choices.moveId) && choiceCheck.choice) {
+      if (choices.moveId === "favor_weapon") {
+        next.favored_weapons = [
+          ...next.favored_weapons,
+          choiceCheck.choice,
+        ].slice(0, MAX_FAVORED_WEAPONS);
+      } else {
+        next.expertise = [...next.expertise, choiceCheck.choice].slice(
+          0,
+          MAX_EXPERTISE,
+        );
+      }
+      summary.choice = choiceCheck.choice;
+    } else {
+      next.advanced_moves = [...next.advanced_moves, choices.moveId];
+    }
     summary.moveId = choices.moveId;
   }
 
@@ -330,28 +418,61 @@ export function applyLevelUp(
   return { ok: true, result: { document: next, summary } };
 }
 
+export type LevelUpMoveOption = (AdvancedMove | {
+  id: string;
+  name: string;
+  class: NonNullable<ReturnType<typeof normalizePlaybookClass>>;
+  text: string;
+  prerequisite?: undefined;
+}) & {
+  eligible: boolean;
+  reason?: string;
+  /** Present for Favor Weapon / Tricks of the Trade. */
+  choiceBacked?: boolean;
+  choices?: string[];
+};
+
 export function availableAdvancedMoves(
   doc: CharacterDocument,
   atLevel = doc.level,
-): Array<
-  ReturnType<typeof advancedMovesForClass>[number] & {
-    eligible: boolean;
-    reason?: string;
-  }
-> {
+): LevelUpMoveOption[] {
   const taken = new Set(doc.advanced_moves || []);
-  return advancedMovesForClass(doc.class).map((m) => {
-    if (taken.has(m.id)) {
-      return { ...m, eligible: false, reason: "already_taken" };
-    }
-    const check = moveEligible(
-      { ...doc, advanced_moves: doc.advanced_moves || [] },
-      m.id,
-      atLevel,
-    );
-    if (!check.ok) {
-      return { ...m, eligible: false, reason: check.error };
-    }
-    return { ...m, eligible: true };
-  });
+  const advanced: LevelUpMoveOption[] = advancedMovesForClass(doc.class).map(
+    (m) => {
+      if (taken.has(m.id)) {
+        return { ...m, eligible: false, reason: "already_taken" };
+      }
+      const check = moveEligible(
+        { ...doc, advanced_moves: doc.advanced_moves || [] },
+        m.id,
+        atLevel,
+      );
+      if (!check.ok) {
+        return { ...m, eligible: false, reason: check.error };
+      }
+      return { ...m, eligible: true };
+    },
+  );
+
+  const repeatables: LevelUpMoveOption[] = [];
+  for (const id of CHOICE_BACKED_MOVE_IDS) {
+    const starting = getStartingMove(id);
+    if (!starting) continue;
+    if (normalizePlaybookClass(doc.class) !== starting.class) continue;
+    const check = moveEligible(doc, id, atLevel);
+    const takenChoices = takenChoicesFor(doc, id);
+    const options = choiceOptionsForMove(id, takenChoices);
+    repeatables.push({
+      id: starting.id,
+      name: starting.name,
+      class: starting.class,
+      text: starting.text,
+      choiceBacked: true,
+      choices: options,
+      eligible: check.ok,
+      reason: check.ok ? undefined : check.error,
+    });
+  }
+
+  return [...repeatables, ...advanced];
 }

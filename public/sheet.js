@@ -72,6 +72,8 @@ function ensureLevelingFields(doc) {
     };
   }
   if (!Array.isArray(doc.advanced_moves)) doc.advanced_moves = [];
+  if (!Array.isArray(doc.favored_weapons)) doc.favored_weapons = [];
+  if (!Array.isArray(doc.expertise)) doc.expertise = [];
   for (const key of [...MARKABLE, "luck"]) {
     const maxKey = `${key}_max`;
     if (
@@ -293,6 +295,12 @@ export function renderCharacterSheet({
 
     if (Array.isArray(nextDoc.advanced_moves)) {
       doc.advanced_moves = [...nextDoc.advanced_moves];
+    }
+    if (Array.isArray(nextDoc.favored_weapons)) {
+      doc.favored_weapons = [...nextDoc.favored_weapons];
+    }
+    if (Array.isArray(nextDoc.expertise)) {
+      doc.expertise = [...nextDoc.expertise];
     }
 
     if (typeof syncStashControls === "function") syncStashControls();
@@ -770,7 +778,18 @@ export function renderCharacterSheet({
     hidden: "true",
   });
 
+  function choiceListForMove(moveId) {
+    if (moveId === "favor_weapon") {
+      return Array.isArray(doc.favored_weapons) ? doc.favored_weapons : [];
+    }
+    if (moveId === "tricks_of_the_trade") {
+      return Array.isArray(doc.expertise) ? doc.expertise : [];
+    }
+    return [];
+  }
+
   function moveCard(move, kindLabel) {
+    const picks = choiceListForMove(move.id);
     return el("details", { className: `ft-move is-${kindLabel}` }, [
       el("summary", {}, [
         el("span", {
@@ -781,6 +800,12 @@ export function renderCharacterSheet({
           className: "ft-move-name",
           text: move.name,
         }),
+        picks.length
+          ? el("span", {
+              className: "ft-move-picks",
+              text: picks.join(", "),
+            })
+          : null,
         move.prerequisite
           ? el("span", {
               className: "ft-move-prereq",
@@ -789,6 +814,11 @@ export function renderCharacterSheet({
           : null,
       ]),
       el("p", { className: "ft-move-text", text: move.text }),
+      picks.length
+        ? el("ul", { className: "ft-move-choice-list" }, [
+            ...picks.map((p) => el("li", { text: p })),
+          ])
+        : null,
     ]);
   }
 
@@ -911,6 +941,10 @@ export function renderCharacterSheet({
     let selectedAbilities = [];
     /** @type {string | null} */
     let selectedMove = null;
+    /** @type {string | null} */
+    let selectedChoice = null;
+    /** @type {Set<string>} */
+    const choiceBackedIds = new Set();
 
     if (kind === "even") {
       for (const key of data.markableAbilities || MARKABLE) {
@@ -937,6 +971,45 @@ export function renderCharacterSheet({
       }
     } else {
       const moves = (data.moves || []).filter((m) => m.eligible);
+      const choicePop = el("div", {
+        className: "ft-level-up-choice-pop",
+        hidden: "true",
+      });
+
+      function hideChoicePop() {
+        selectedChoice = null;
+        choicePop.hidden = true;
+        choicePop.replaceChildren();
+      }
+
+      function showChoicePop(move) {
+        const options = Array.isArray(move.choices) ? move.choices : [];
+        choicePop.replaceChildren();
+        selectedChoice = null;
+        if (!options.length) {
+          hideChoicePop();
+          return;
+        }
+        const list = el("div", { className: "ft-level-up-choice-list" });
+        for (const opt of options) {
+          list.append(
+            el("label", { className: "ft-level-up-choice-option" }, [
+              el("input", {
+                type: "radio",
+                name: "ft-move-choice",
+                value: opt,
+                onChange: () => {
+                  selectedChoice = opt;
+                },
+              }),
+              el("span", { text: opt }),
+            ]),
+          );
+        }
+        choicePop.append(list);
+        choicePop.hidden = false;
+      }
+
       if (!moves.length) {
         formBody.append(
           el("p", {
@@ -946,14 +1019,19 @@ export function renderCharacterSheet({
         );
       }
       for (const move of moves) {
-        formBody.append(
-          el("label", { className: "ft-level-up-option ft-level-up-move" }, [
+        if (move.choiceBacked) choiceBackedIds.add(move.id);
+        const row = el(
+          "label",
+          { className: "ft-level-up-option ft-level-up-move" },
+          [
             el("input", {
               type: "radio",
               name: "ft-adv-move",
               value: move.id,
               onChange: () => {
                 selectedMove = move.id;
+                if (move.choiceBacked) showChoicePop(move);
+                else hideChoicePop();
               },
             }),
             el("span", {}, [
@@ -965,9 +1043,11 @@ export function renderCharacterSheet({
                 }`,
               }),
             ]),
-          ]),
+          ],
         );
+        formBody.append(row);
       }
+      formBody.append(choicePop);
     }
 
     const errLine = el("p", { className: "ft-hint ft-level-up-err", text: "" });
@@ -992,6 +1072,13 @@ export function renderCharacterSheet({
             return;
           }
           body = { kind: "odd", moveId: selectedMove };
+          if (choiceBackedIds.has(selectedMove)) {
+            if (!selectedChoice) {
+              errLine.textContent = "Pick a choice.";
+              return;
+            }
+            body.choice = selectedChoice;
+          }
         }
         levelUpBusy = true;
         confirm.disabled = true;

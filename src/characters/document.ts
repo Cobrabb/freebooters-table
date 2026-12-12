@@ -83,6 +83,10 @@ export type CharacterDocument = {
   ability_marks: AbilityMarks;
   /** Advanced Move ids taken from the class playbook. */
   advanced_moves: string[];
+  /** Fighter favored weapon types (Favor Weapon choices; stackable). */
+  favored_weapons: string[];
+  /** Thief expertise areas (Tricks of the Trade choices; stackable). */
+  expertise: string[];
   STR: number;
   CON: number;
   DEX: number;
@@ -163,6 +167,8 @@ export function emptyDocument(name = "Unnamed Freebooter"): CharacterDocument {
     luck_max: base,
     ability_marks: emptyMarks(),
     advanced_moves: [],
+    favored_weapons: [],
+    expertise: [],
     STR: mod,
     CON: mod,
     DEX: mod,
@@ -182,23 +188,63 @@ function asString(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
 }
 
+export const MAX_FAVORED_WEAPONS = 3;
+export const MAX_EXPERTISE = 5;
+
+/** Unique string list (preserves order); used for favored weapons / expertise. */
+function normalizeChoiceList(raw: unknown, max: number): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const value = item.trim().slice(0, 64);
+    if (!value || seen.has(value.toLowerCase())) continue;
+    seen.add(value.toLowerCase());
+    out.push(value);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+function extractExpertiseFromGearRaw(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const found: string[] = [];
+  for (const item of raw) {
+    const row =
+      item && typeof item === "object"
+        ? (item as Record<string, unknown>)
+        : null;
+    const desc = row ? asString(row.description) : "";
+    const m = /^Expertise:\s*(.+)$/i.exec(desc);
+    if (!m?.[1]) continue;
+    const value = m[1].trim();
+    if (value) found.push(value);
+  }
+  return normalizeChoiceList(found, MAX_EXPERTISE);
+}
+
 function normalizeGear(raw: unknown): GearItem[] {
   if (!Array.isArray(raw)) return [];
-  return raw.slice(0, 40).map((item) => {
-    const row = (item && typeof item === "object" ? item : {}) as Record<
-      string,
-      unknown
-    >;
-    return {
-      description: asString(row.description).slice(0, 200),
-      weight: asNumber(row.weight, 0),
-      tags: asString(row.tags).slice(0, 120),
-      uses:
-        row.uses === null || row.uses === undefined || row.uses === ""
-          ? null
-          : asNumber(row.uses, 0),
-    };
-  });
+  return raw
+    .slice(0, 40)
+    .map((item) => {
+      const row = (item && typeof item === "object" ? item : {}) as Record<
+        string,
+        unknown
+      >;
+      return {
+        description: asString(row.description).slice(0, 200),
+        weight: asNumber(row.weight, 0),
+        tags: asString(row.tags).slice(0, 120),
+        uses:
+          row.uses === null || row.uses === undefined || row.uses === ""
+            ? null
+            : asNumber(row.uses, 0),
+      };
+    })
+    // Expertise is an ability/feature, not a possession — drop legacy gear rows.
+    .filter((item) => !/^Expertise:\s*/i.test(item.description));
 }
 
 function normalizeMarks(raw: unknown, fallback: AbilityMarks): AbilityMarks {
@@ -242,12 +288,17 @@ export function mergeDocument(
           key in base &&
           key !== "gear" &&
           key !== "ability_marks" &&
-          key !== "advanced_moves",
+          key !== "advanced_moves" &&
+          key !== "favored_weapons" &&
+          key !== "expertise",
       ),
     ),
   } as CharacterDocument;
 
+  const rawGear = "gear" in patch ? patch.gear : next.gear;
   if ("gear" in patch) next.gear = normalizeGear(patch.gear);
+  else next.gear = normalizeGear(next.gear);
+
   if ("ability_marks" in patch) {
     next.ability_marks = normalizeMarks(patch.ability_marks, base.ability_marks);
   } else if (!next.ability_marks) {
@@ -261,6 +312,29 @@ export function mergeDocument(
     next.advanced_moves = [];
   } else {
     next.advanced_moves = normalizeMoveIds(next.advanced_moves);
+  }
+  if ("favored_weapons" in patch) {
+    next.favored_weapons = normalizeChoiceList(
+      patch.favored_weapons,
+      MAX_FAVORED_WEAPONS,
+    );
+  } else if (!Array.isArray(next.favored_weapons)) {
+    next.favored_weapons = [];
+  } else {
+    next.favored_weapons = normalizeChoiceList(
+      next.favored_weapons,
+      MAX_FAVORED_WEAPONS,
+    );
+  }
+  if ("expertise" in patch) {
+    next.expertise = normalizeChoiceList(patch.expertise, MAX_EXPERTISE);
+  } else if (!Array.isArray(next.expertise)) {
+    next.expertise = extractExpertiseFromGearRaw(rawGear);
+  } else {
+    next.expertise = normalizeChoiceList(next.expertise, MAX_EXPERTISE);
+    if (next.expertise.length === 0) {
+      next.expertise = extractExpertiseFromGearRaw(rawGear);
+    }
   }
 
   next.character_name = asString(next.character_name, base.character_name).slice(

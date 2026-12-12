@@ -1281,10 +1281,8 @@ function rollGear(state: ChargenState, broadcasts: LockedRoll[]): RollOutcome {
       for (const sp of spells) items.push(gearItem(`Spell: ${sp}`, 0, "spell"));
     }
   }
-  if (cls === "Thief") {
-    const ex = (state.classMove as { expertise?: string } | undefined)?.expertise;
-    if (ex) items.push(gearItem(`Expertise: ${ex}`, 0, "feature"));
-  }
+  // Thief Expertise is a feature/ability choice — stored on the character
+  // document (`expertise[]`), not as gear.
   if (cls === "Cleric") {
     const m = state.classMove as
       | { deity?: string; domain1?: string; domain2?: string; tenet?: string }
@@ -1356,6 +1354,17 @@ export function buildCharacterDocument(state: ChargenState): CharacterDocument {
   doc.gear = state.gear?.items ?? [];
   doc.carried = doc.gear.reduce((s, g) => s + (Number(g.weight) || 0), 0);
   doc.silver_on_hand = state.silver?.total ?? 0;
+  doc.favored_weapons = [];
+  doc.expertise = [];
+  const classMove = state.classMove as
+    | { type?: string; weapon?: string; expertise?: string }
+    | undefined;
+  if (classMove?.type === "fighter" && typeof classMove.weapon === "string") {
+    doc.favored_weapons = [classMove.weapon];
+  }
+  if (classMove?.type === "thief" && typeof classMove.expertise === "string") {
+    doc.expertise = [classMove.expertise];
+  }
   if (state.inheritance) {
     const split = splitInheritance(
       state.inheritance.stash,

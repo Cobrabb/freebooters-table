@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import {
+  canRetakeChoiceBackedMove,
+  choiceOptionsForMove,
   CLERIC_STARTING_MOVES,
   FIGHTER_STARTING_MOVES,
   heritageMoveFor,
+  isChoiceBackedMoveId,
   MAGIC_USER_STARTING_MOVES,
   parseHeritageKey,
   sheetAbilitiesFor,
@@ -46,5 +49,20 @@ assert.ok(sheet.starting.some((m) => m.id === "lay_on_hands"));
 // Gained advanced lookup still works for sheet filtering
 assert.ok(getAdvancedMove("deflect_blows"));
 assert.equal(getAdvancedMove("favor_weapon"), undefined); // starting ≠ advanced
+
+assert.equal(isChoiceBackedMoveId("favor_weapon"), true);
+assert.equal(isChoiceBackedMoveId("tricks_of_the_trade"), true);
+assert.equal(isChoiceBackedMoveId("deflect_blows"), false);
+assert.ok(canRetakeChoiceBackedMove("favor_weapon", "Fighter", ["sword"]));
+assert.equal(
+  canRetakeChoiceBackedMove("favor_weapon", "Thief", []),
+  false,
+);
+assert.ok(
+  choiceOptionsForMove("tricks_of_the_trade", ["Stealth"]).includes("Locks"),
+);
+assert.ok(
+  !choiceOptionsForMove("tricks_of_the_trade", ["Stealth"]).includes("Stealth"),
+);
 
 console.log("startingMoves.selftest: ok");
