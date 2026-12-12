@@ -56,11 +56,12 @@ function parse(row: {
 export function createChargenSession(
   db: AppDatabase,
   ownerId: string,
+  initialState?: ChargenState,
 ): ChargenRow {
   ensureChargenSchema(db);
   const id = randomUUID();
   const now = new Date().toISOString();
-  const state = emptyChargenState();
+  const state = initialState ?? emptyChargenState();
   db.prepare(
     `INSERT INTO chargen_sessions (id, owner_id, state_json, character_id, created_at, updated_at)
      VALUES (?, ?, ?, NULL, ?, ?)`,

@@ -5,15 +5,41 @@ import path from "node:path";
 import type { AppDatabase } from "../db/client.js";
 import type { AppEnv } from "../config/env.js";
 import { requireJudge, type AuthedRequest } from "../auth/middleware.js";
+import { transferSeatOwnership } from "../characters/store.js";
 
 /**
- * Judge-only tools: SQLite backup download.
+ * Judge-only tools: SQLite backup download + seat takeover.
  * Character edit/archive/delete and suggestion moderation live on their routers
  * but also require judge sessions where noted.
  */
 export function createJudgeRouter(env: AppEnv, db: AppDatabase): Router {
   const router = Router();
   router.use(requireJudge(env, db));
+
+  /**
+   * Cookie-clear reconnect: move a disconnected player's sheets onto a
+   * connected player's ft_player id.
+   * Body: { fromOwnerId, toOwnerId, toOwnerName? }
+   */
+  router.post("/takeover-seat", (req: AuthedRequest, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const fromOwnerId =
+      typeof body.fromOwnerId === "string" ? body.fromOwnerId.trim() : "";
+    const toOwnerId =
+      typeof body.toOwnerId === "string" ? body.toOwnerId.trim() : "";
+    const toOwnerName =
+      typeof body.toOwnerName === "string" ? body.toOwnerName : undefined;
+    if (!fromOwnerId || !toOwnerId) {
+      res.status(400).json({ ok: false, error: "bad_owner" });
+      return;
+    }
+    const result = transferSeatOwnership(db, fromOwnerId, toOwnerId, toOwnerName);
+    if (!result.ok) {
+      res.status(400).json({ ok: false, error: result.error });
+      return;
+    }
+    res.json({ ok: true, moved: result.moved, fromOwnerId, toOwnerId });
+  });
 
   router.get("/backup", async (_req: AuthedRequest, res) => {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");

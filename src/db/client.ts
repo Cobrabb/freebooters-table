@@ -58,6 +58,16 @@ function migrate(db: AppDatabase): void {
       `ALTER TABLE characters ADD COLUMN owner_name TEXT NOT NULL DEFAULT 'Player'`,
     );
   }
+  if (!colNames.has("dead")) {
+    db.exec(
+      `ALTER TABLE characters ADD COLUMN dead INTEGER NOT NULL DEFAULT 0`,
+    );
+  }
+  if (!colNames.has("inheritance_claimed")) {
+    db.exec(
+      `ALTER TABLE characters ADD COLUMN inheritance_claimed INTEGER NOT NULL DEFAULT 0`,
+    );
+  }
 
   // Feedback / suggestions (Slice B). Judge moderation (Slice C) uses these names.
   db.exec(`
@@ -97,5 +107,5 @@ function migrate(db: AppDatabase): void {
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "5" });
+  upsertSchema.run({ key: "schema_version", value: "6" });
 }

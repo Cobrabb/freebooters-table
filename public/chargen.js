@@ -279,7 +279,11 @@ export function createChargenWizard({
         addBtn("Roll (shared table)", () => roll().catch(fail), true);
       }
     } else if (step.mode === "choose") {
-      renderChooseExtras(step);
+      if (step.id === "inherit") {
+        renderInherit(step);
+      } else {
+        renderChooseExtras(step);
+      }
     } else if (step.mode === "derived") {
       addBtn(
         "Continue",
@@ -308,6 +312,25 @@ export function createChargenWizard({
     }
 
     addBtn("Cancel", () => cancel().catch(fail));
+  }
+
+  function renderInherit(step) {
+    const stash = Number(step.options?.stash) || 0;
+    const xp = Number(step.options?.xp) || stash;
+    const silver = Number(step.options?.silver) || stash * 10;
+    const name = step.options?.name || "the dead freebooter";
+    const line = document.createElement("p");
+    line.textContent = `${name} · ${stash} stash`;
+    body.append(line);
+    addBtn(
+      `${xp} XP`,
+      () => choose({ choice: "xp" }).catch(fail),
+      true,
+    );
+    addBtn(
+      `${silver} silver pieces`,
+      () => choose({ choice: "silver" }).catch(fail),
+    );
   }
 
   function renderChooseExtras(step) {

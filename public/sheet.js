@@ -125,6 +125,8 @@ export function renderCharacterSheet({
   /** Session is judge — Level Up may bypass XP (own sheet or others). */
   isJudge = judgeMode,
   onChange,
+  /** Fired after Dead archives the sheet (soft — caller closes tab). */
+  onMarkedDead,
 }) {
   mount.replaceChildren();
   const doc = structuredClone(character.document);
@@ -171,6 +173,7 @@ export function renderCharacterSheet({
       judgeMode,
       isJudge,
       onChange,
+      onMarkedDead,
     });
   }
 
@@ -1091,35 +1094,161 @@ export function renderCharacterSheet({
     ]),
   ]);
 
-  // 6. Treasure
+  // 6. Treasure — stash is a button (Bank It), not free-form input
+  const silverOnHandInput = bindNumber(
+    "silver_on_hand",
+    el("input", {
+      type: "number",
+      className: "ft-input ft-input-num ft-input-silver",
+      min: "0",
+    }),
+  );
+  const stashDisplay = el("input", {
+    type: "number",
+    className: "ft-input ft-input-num ft-input-silver",
+    min: "0",
+    max: "100",
+    readOnly: "true",
+    "aria-label": "Stash circles",
+  });
+  stashDisplay.disabled = true;
+
+  const retireNote = el("p", {
+    className: "ft-retire-note",
+    text: "Congratulations, you can retire",
+    hidden: "true",
+  });
+
+  let stashBusy = false;
+  let deadBusy = false;
+
+  const stashBtn = el("button", {
+    type: "button",
+    className: "ghost-btn ft-stash-btn",
+    text: "Stash",
+  });
+  const deadBtn = el("button", {
+    type: "button",
+    className: "ghost-btn danger-btn ft-dead-btn",
+    text: "Dead",
+  });
+
+  function syncStashControls() {
+    const stash = Math.max(
+      0,
+      Math.min(100, Math.floor(Number(doc.silver_in_stash) || 0)),
+    );
+    const onHand = Math.max(0, Math.floor(Number(doc.silver_on_hand) || 0));
+    stashDisplay.value = String(stash);
+    silverOnHandInput.value = String(doc.silver_on_hand ?? onHand);
+    const atMax = stash >= 100;
+    retireNote.hidden = !atMax;
+    if (readOnly || stashBusy) {
+      stashBtn.disabled = true;
+    } else {
+      stashBtn.disabled = atMax || onHand < 100;
+    }
+    if (readOnly || deadBusy) {
+      deadBtn.disabled = true;
+    } else {
+      deadBtn.disabled = false;
+    }
+  }
+
+  silverOnHandInput.addEventListener("input", () => {
+    syncStashControls();
+  });
+
+  async function bankStashOnce() {
+    if (readOnly || stashBusy) return;
+    stashBusy = true;
+    stashBtn.disabled = true;
+    const prevOnHand = Math.floor(Number(doc.silver_on_hand) || 0);
+    const prevStash = Math.floor(Number(doc.silver_in_stash) || 0);
+    const prevXp = Math.floor(Number(doc.xp) || 0);
+    // Optimistic in-place bump — do not remount the sheet.
+    if (prevOnHand >= 100 && prevStash < 100) {
+      doc.silver_on_hand = prevOnHand - 100;
+      doc.silver_in_stash = prevStash + 1;
+      doc.xp = Math.max(0, Math.min(300, prevXp + 1));
+      syncStashControls();
+      syncXpControls();
+    }
+    try {
+      const res = await fetch(`/api/characters/${character.id}/stash`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      const serverDoc = data.character?.document;
+      if (serverDoc) {
+        doc.silver_on_hand = serverDoc.silver_on_hand;
+        doc.silver_in_stash = serverDoc.silver_in_stash;
+        doc.xp = serverDoc.xp;
+        syncStashControls();
+        syncXpControls();
+      }
+    } catch (err) {
+      console.error("stash failed", err);
+      doc.silver_on_hand = prevOnHand;
+      doc.silver_in_stash = prevStash;
+      doc.xp = prevXp;
+      syncStashControls();
+      syncXpControls();
+    } finally {
+      stashBusy = false;
+      syncStashControls();
+    }
+  }
+
+  async function markDead() {
+    if (readOnly || deadBusy) return;
+    if (!window.confirm("Are you sure?")) return;
+    deadBusy = true;
+    deadBtn.disabled = true;
+    try {
+      const res = await fetch(`/api/characters/${character.id}/dead`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      onMarkedDead?.(data.character);
+    } catch (err) {
+      console.error("mark dead failed", err);
+      deadBusy = false;
+      deadBtn.disabled = false;
+    }
+  }
+
+  stashBtn.addEventListener("click", () => {
+    void bankStashOnce();
+  });
+  deadBtn.addEventListener("click", () => {
+    void markDead();
+  });
+  if (readOnly) {
+    stashBtn.disabled = true;
+    deadBtn.disabled = true;
+  }
+  syncStashControls();
+
   const treasure = section("Treasure", "ft-section-treasure", [
     el("div", { className: "ft-treasure-grid" }, [
-      field(
-        "Silver on hand",
-        bindNumber(
-          "silver_on_hand",
-          el("input", {
-            type: "number",
-            className: "ft-input ft-input-num ft-input-silver",
-            min: "0",
-          }),
-        ),
-        "ft-field-stat",
-      ),
-      field(
-        "Stash circles",
-        bindNumber(
-          "silver_in_stash",
-          el("input", {
-            type: "number",
-            className: "ft-input ft-input-num ft-input-silver",
-            min: "0",
-            max: "100",
-          }),
-        ),
-        "ft-field-stat",
-      ),
+      field("Silver on hand", silverOnHandInput, "ft-field-stat"),
+      field("Stash", stashDisplay, "ft-field-stat"),
     ]),
+    el("div", { className: "ft-stash-actions" }, [stashBtn, deadBtn]),
+    retireNote,
   ]);
 
   root.append(
@@ -1137,8 +1266,25 @@ export function renderCharacterSheet({
 
   return {
     applyDocument(nextDoc) {
+      // Soft apply for remote patches — avoid full remount when possible.
       Object.assign(doc, nextDoc);
+      syncStashControls();
+      syncXpControls();
       remount(doc);
+    },
+    softApplyTreasure(nextDoc) {
+      if (!nextDoc || typeof nextDoc !== "object") return;
+      if (nextDoc.silver_on_hand !== undefined) {
+        doc.silver_on_hand = nextDoc.silver_on_hand;
+      }
+      if (nextDoc.silver_in_stash !== undefined) {
+        doc.silver_in_stash = nextDoc.silver_in_stash;
+      }
+      if (nextDoc.xp !== undefined) {
+        doc.xp = nextDoc.xp;
+      }
+      syncStashControls();
+      syncXpControls();
     },
     destroy() {
       window.clearTimeout(saveTimer);
