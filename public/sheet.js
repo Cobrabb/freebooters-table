@@ -41,6 +41,22 @@ function xpThreshold(level) {
   return 5 + 5 * Math.max(1, Math.floor(Number(level) || 1));
 }
 
+/** Heritage field stores "name — ability"; sheet shows name only (abilities → Slice I). */
+function heritageDisplayName(raw) {
+  const s = String(raw ?? "");
+  const sep = " — ";
+  const i = s.indexOf(sep);
+  return (i >= 0 ? s.slice(0, i) : s).trim();
+}
+
+function setHeritageDisplayName(doc, name) {
+  const raw = String(doc.heritage ?? "");
+  const sep = " — ";
+  const i = raw.indexOf(sep);
+  const suffix = i >= 0 ? raw.slice(i) : "";
+  doc.heritage = `${String(name ?? "").trim()}${suffix}`;
+}
+
 function ensureLevelingFields(doc) {
   if (!doc.ability_marks || typeof doc.ability_marks !== "object") {
     doc.ability_marks = {
@@ -113,6 +129,8 @@ export function renderCharacterSheet({
   ensureLevelingFields(doc);
   let saveTimer = 0;
   let levelUpBusy = false;
+  /** Player-owned sheets lock class / heritage / hp_max / xp / level; judges edit freely. */
+  const playerFieldLock = !isJudge;
 
   const root = el("div", {
     className: `ft-sheet ${readOnly ? "ft-readonly" : ""}`,
@@ -154,10 +172,11 @@ export function renderCharacterSheet({
     });
   }
 
-  function bindNumber(key, input) {
+  function bindNumber(key, input, { locked = false } = {}) {
     input.value = String(doc[key] ?? "");
-    input.disabled = readOnly;
+    input.disabled = readOnly || locked;
     input.addEventListener("input", () => {
+      if (readOnly || locked) return;
       doc[key] = Number(input.value);
       if (
         [
@@ -178,10 +197,11 @@ export function renderCharacterSheet({
     return input;
   }
 
-  function bindText(key, input) {
+  function bindText(key, input, { locked = false } = {}) {
     input.value = String(doc[key] ?? "");
-    input.disabled = readOnly;
+    input.disabled = readOnly || locked;
     input.addEventListener("input", () => {
+      if (readOnly || locked) return;
       doc[key] = input.value;
       scheduleSave();
     });
@@ -228,8 +248,9 @@ export function renderCharacterSheet({
     classSelect.append(el("option", { value: c, text: c }));
   }
   classSelect.value = doc.class || "Fighter";
-  classSelect.disabled = readOnly;
+  classSelect.disabled = readOnly || playerFieldLock;
   classSelect.addEventListener("change", () => {
+    if (readOnly || playerFieldLock) return;
     doc.class = classSelect.value;
     onChange?.(collect());
     remount(doc);
@@ -272,6 +293,7 @@ export function renderCharacterSheet({
             min: "1",
             max: "20",
           }),
+          { locked: playerFieldLock },
         ),
         "ft-field-compact",
       ),
@@ -323,9 +345,11 @@ export function renderCharacterSheet({
     className: "ghost-btn",
     text: "+1 XP",
     onClick: () => {
+      // XP is locked on player PATCH — owners/judges award via dedicated
+      // POST /xp (wired below after Slice I merge). Optimistic local bump
+      // keeps the sheet from remounting.
       if (readOnly) return;
       doc.xp = Math.min(300, Math.floor(Number(doc.xp) || 0) + 1);
-      // Update XP UI in place — do not remount the whole sheet.
       syncXpControls();
       onChange?.(collect());
     },
@@ -339,7 +363,14 @@ export function renderCharacterSheet({
   });
   syncXpControls();
 
-  // 2. Vitals (combat-facing)
+  // XP lives in leveling UI (not vitals). Judges may edit the value freely.
+  const xpActions = [markXpBtn, levelUpBtn];
+  if (isJudge && !readOnly) {
+    xpActions.unshift(field("XP", xpInput, "ft-field-stat ft-field-xp-judge"));
+  }
+  xpActions.push(xpHint);
+
+  // 2. Vitals (combat-facing) — no XP input here
   const vitals = section("Vitals", "ft-section-vitals", [
     el("div", { className: "ft-vitals-grid" }, [
       field(
@@ -355,6 +386,7 @@ export function renderCharacterSheet({
         bindNumber(
           "hp_max",
           el("input", { type: "number", className: "ft-input ft-input-num" }),
+          { locked: playerFieldLock },
         ),
         "ft-field-stat",
       ),
@@ -366,9 +398,8 @@ export function renderCharacterSheet({
         ),
         "ft-field-stat",
       ),
-      field("XP", xpInput, "ft-field-stat"),
     ]),
-    el("div", { className: "ft-xp-actions" }, [markXpBtn, levelUpBtn, xpHint]),
+    el("div", { className: "ft-xp-actions" }, xpActions),
   ]);
 
   function marksRow(scoreKey) {
@@ -745,10 +776,22 @@ export function renderCharacterSheet({
       ),
       field(
         "Heritage",
-        bindText(
-          "heritage",
-          el("textarea", { className: "ft-input ft-textarea", rows: "3" }),
-        ),
+        (() => {
+          const input = el("textarea", {
+            className: "ft-input ft-textarea",
+            rows: "2",
+            "aria-label": "Heritage",
+          });
+          // Name only — heritage ability text is not listed here (Slice I).
+          input.value = heritageDisplayName(doc.heritage);
+          input.disabled = readOnly || playerFieldLock;
+          input.addEventListener("input", () => {
+            if (readOnly || playerFieldLock) return;
+            setHeritageDisplayName(doc, input.value);
+            scheduleSave();
+          });
+          return input;
+        })(),
       ),
       field(
         "Alignment",

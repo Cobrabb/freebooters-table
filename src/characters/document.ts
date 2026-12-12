@@ -322,3 +322,29 @@ export function mergeDocument(
 
   return next;
 }
+
+/**
+ * Fields players cannot change via sheet PATCH (chargen / level-up / judge only).
+ * Level-up POST still writes these through updateCharacter directly.
+ */
+export const PLAYER_LOCKED_DOCUMENT_KEYS = [
+  "class",
+  "heritage",
+  "hp_max",
+  "xp",
+  "level",
+] as const;
+
+export type PlayerLockedDocumentKey =
+  (typeof PLAYER_LOCKED_DOCUMENT_KEYS)[number];
+
+/** Drop player-locked keys from a PATCH body so owners cannot spoof them. */
+export function stripPlayerLockedFields(
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...patch };
+  for (const key of PLAYER_LOCKED_DOCUMENT_KEYS) {
+    delete next[key];
+  }
+  return next;
+}
