@@ -122,6 +122,29 @@ export function createSuggestion(
   return getSuggestion(db, id)!;
 }
 
+/** Owner: replace suggestion body text. */
+export function updateSuggestion(
+  db: AppDatabase,
+  id: string,
+  authorId: string,
+  body: string,
+):
+  | { ok: true; suggestion: SuggestionRow }
+  | { ok: false; error: "not_found" | "forbidden" } {
+  const existing = getSuggestion(db, id);
+  if (!existing) return { ok: false, error: "not_found" };
+  if (existing.authorId !== authorId) return { ok: false, error: "forbidden" };
+
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE suggestions
+     SET body = ?, updated_at = ?
+     WHERE id = ?`,
+  ).run(body, now, id);
+
+  return { ok: true, suggestion: getSuggestion(db, id)! };
+}
+
 export function upvoteSuggestion(
   db: AppDatabase,
   id: string,
