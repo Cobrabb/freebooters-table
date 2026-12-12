@@ -56,6 +56,8 @@ export function createTableShell({
   let people = [];
   /** @type {string | null} */
   let selfId = null;
+  /** @type {string | null} */
+  let selfPlayerId = null;
   /** @type {any[]} */
   let presenceRaw = [];
   /** @type {any[]} */
@@ -112,6 +114,8 @@ export function createTableShell({
         },
       ];
     }
+    const you = people.find((p) => p.you && p.playerId);
+    if (you?.playerId) selfPlayerId = you.playerId;
     renderPresence();
     renderCharacters();
   }
@@ -230,12 +234,19 @@ export function createTableShell({
         }
 
         // Judge: give a connected player the disconnected seat (cookie clear).
-        if (isJudge && !group.connected && group.ownerId) {
+        // Never offer transfer for the judge's own seat / sheets (Slice M).
+        if (
+          isJudge &&
+          !group.connected &&
+          group.ownerId &&
+          group.ownerId !== selfPlayerId
+        ) {
           const connectedSeats = presenceRaw
             .filter(
               (p) =>
                 p.playerId &&
                 p.playerId !== group.ownerId &&
+                p.playerId !== selfPlayerId &&
                 p.displayName,
             )
             .map((p) => ({
@@ -379,6 +390,12 @@ export function createTableShell({
     renderJudgePanel();
     const tab = openTabs.find((t) => t.kind === "feedback");
     if (tab && tab.id === activeId) renderSurface();
+  }
+
+  function setSelfPlayerId(id) {
+    selfPlayerId =
+      typeof id === "string" && id.trim() ? id.trim() : null;
+    renderCharacters();
   }
 
   function renderJudgePanel() {
@@ -900,6 +917,7 @@ export function createTableShell({
     setPresence,
     setCharacters,
     setJudgeMode,
+    setSelfPlayerId,
     openCharacterTab,
     removeCharacter,
     openFeedbackTab,
