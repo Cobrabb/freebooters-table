@@ -121,16 +121,16 @@ async function patchCharacter(id, document) {
   await refreshCharacters();
 }
 
-async function refreshFeedback() {
-  const res = await fetch("/api/feedback", { credentials: "same-origin" });
-  if (!res.ok) throw new Error(`feedback HTTP ${res.status}`);
+async function refreshSuggestions() {
+  const res = await fetch("/api/suggestions", { credentials: "same-origin" });
+  if (!res.ok) throw new Error(`suggestions HTTP ${res.status}`);
   const data = await res.json();
-  table.setFeedbackItems(data.items ?? []);
+  table.setSuggestionItems(data.suggestions ?? []);
   return data;
 }
 
-async function createFeedback(body) {
-  const res = await fetch("/api/feedback", {
+async function createSuggestion(body) {
+  const res = await fetch("/api/suggestions", {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
@@ -141,18 +141,21 @@ async function createFeedback(body) {
     return;
   }
   const data = await res.json();
-  if (data.item) {
-    table.applyFeedbackEvent({ type: "feedback.created", item: data.item });
+  if (data.suggestion) {
+    table.applySuggestionEvent({
+      type: "suggestion.created",
+      suggestion: data.suggestion,
+    });
   }
   try {
-    await refreshFeedback();
+    await refreshSuggestions();
   } catch {
     // Keep optimistic card if list refresh blips.
   }
 }
 
-async function upvoteFeedback(id) {
-  const res = await fetch(`/api/feedback/${id}/upvote`, {
+async function upvoteSuggestion(id) {
+  const res = await fetch(`/api/suggestions/${id}/upvote`, {
     method: "POST",
     credentials: "same-origin",
   });
@@ -166,8 +169,11 @@ async function upvoteFeedback(id) {
     return;
   }
   const data = await res.json();
-  if (data.item) {
-    table.applyFeedbackEvent({ type: "feedback.updated", item: data.item });
+  if (data.suggestion) {
+    table.applySuggestionEvent({
+      type: "suggestion.updated",
+      suggestion: data.suggestion,
+    });
   }
 }
 
@@ -182,16 +188,16 @@ const table = createTableShell({
   onPeepCharacter: peepCharacter,
   onPatchCharacter: patchCharacter,
   onArchiveCharacter: archiveCharacter,
-  onOpenFeedback: () => {
-    refreshFeedback().catch((err) => {
+  onOpenSuggestions: () => {
+    refreshSuggestions().catch((err) => {
       setWsStatus(
         `Suggestions failed: ${err instanceof Error ? err.message : String(err)}`,
         "err",
       );
     });
   },
-  onCreateFeedback: createFeedback,
-  onUpvoteFeedback: upvoteFeedback,
+  onCreateSuggestion: createSuggestion,
+  onUpvoteSuggestion: upvoteSuggestion,
 });
 
 const chargen = createChargenWizard({
@@ -246,10 +252,10 @@ function startRealtime() {
         refreshCharacters().catch(() => {});
       }
     },
-    onFeedback(msg) {
-      table.applyFeedbackEvent(msg);
+    onSuggestion(msg) {
+      table.applySuggestionEvent(msg);
       // Re-fetch so votedByMe / ownedByMe stay accurate for this player.
-      refreshFeedback().catch(() => {});
+      refreshSuggestions().catch(() => {});
     },
     onWelcome() {},
     onStatus: setWsStatus,

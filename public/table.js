@@ -25,9 +25,9 @@ export function createTableShell({
   onPeepCharacter,
   onPatchCharacter,
   onArchiveCharacter,
-  onOpenFeedback,
-  onCreateFeedback,
-  onUpvoteFeedback,
+  onOpenSuggestions,
+  onCreateSuggestion,
+  onUpvoteSuggestion,
 }) {
   const presenceList = root.querySelector("#presence-list");
   const presenceNote = root.querySelector("#presence-note");
@@ -55,7 +55,7 @@ export function createTableShell({
   /** @type {any[]} */
   let characters = [];
   /** @type {any[]} */
-  let feedbackItems = [];
+  let suggestionItems = [];
   /** @type {Set<string>} */
   const expandedPlayers = new Set();
   /** @type {Set<string>} */
@@ -344,12 +344,12 @@ export function createTableShell({
       surfaceDoc.replaceChildren();
       sheetView = renderFeedbackBoard({
         mount: surfaceDoc,
-        items: feedbackItems,
+        items: suggestionItems,
         onCreate(body) {
-          void onCreateFeedback?.(body);
+          void onCreateSuggestion?.(body);
         },
         onUpvote(id) {
-          void onUpvoteFeedback?.(id);
+          void onUpvoteSuggestion?.(id);
         },
       });
       return;
@@ -438,7 +438,7 @@ export function createTableShell({
     if (existing) {
       activeId = existing.id;
       renderTabs();
-      void onOpenFeedback?.();
+      void onOpenSuggestions?.();
       return;
     }
     const max = tabCapacity();
@@ -456,40 +456,59 @@ export function createTableShell({
     ];
     activeId = FEEDBACK_TAB_ID;
     renderTabs();
-    void onOpenFeedback?.();
+    void onOpenSuggestions?.();
   }
 
-  function setFeedbackItems(items) {
-    feedbackItems = items ?? [];
+  function normalizeSuggestion(raw) {
+    if (!raw || typeof raw !== "object") return raw;
+    const plusCount =
+      typeof raw.plusCount === "number"
+        ? raw.plusCount
+        : typeof raw.votes === "number"
+          ? raw.votes
+          : 0;
+    return {
+      ...raw,
+      plusCount,
+      votes: plusCount,
+    };
+  }
+
+  function setSuggestionItems(items) {
+    suggestionItems = (items ?? []).map(normalizeSuggestion);
     const tab = openTabs.find((t) => t.kind === "feedback");
     if (tab && tab.id === activeId) renderSurface();
   }
 
-  function applyFeedbackEvent(msg) {
+  function applySuggestionEvent(msg) {
     if (!msg || typeof msg !== "object") return;
-    if (msg.type === "feedback.cleared") {
-      feedbackItems = [];
+    if (msg.type === "suggestion.cleared") {
+      suggestionItems = [];
       if (openTabs.some((t) => t.kind === "feedback" && t.id === activeId)) {
         renderSurface();
       }
       return;
     }
-    if (msg.type === "feedback.deleted" && msg.id) {
-      feedbackItems = feedbackItems.filter((item) => item.id !== msg.id);
+    const deletedId = msg.suggestionId ?? msg.id;
+    if (msg.type === "suggestion.deleted" && deletedId) {
+      suggestionItems = suggestionItems.filter(
+        (item) => item.id !== deletedId,
+      );
       if (openTabs.some((t) => t.kind === "feedback" && t.id === activeId)) {
         renderSurface();
       }
       return;
     }
     if (
-      (msg.type === "feedback.created" || msg.type === "feedback.updated") &&
-      msg.item
+      (msg.type === "suggestion.created" ||
+        msg.type === "suggestion.updated") &&
+      (msg.suggestion || msg.item)
     ) {
-      const next = msg.item;
-      const idx = feedbackItems.findIndex((item) => item.id === next.id);
+      const next = normalizeSuggestion(msg.suggestion || msg.item);
+      const idx = suggestionItems.findIndex((item) => item.id === next.id);
       if (idx >= 0) {
-        const prev = feedbackItems[idx];
-        feedbackItems[idx] = {
+        const prev = suggestionItems[idx];
+        suggestionItems[idx] = {
           ...prev,
           ...next,
           votedByMe:
@@ -502,13 +521,13 @@ export function createTableShell({
               : prev.ownedByMe,
         };
       } else {
-        feedbackItems = [
+        suggestionItems = [
           {
             ...next,
             votedByMe: !!next.votedByMe,
             ownedByMe: !!next.ownedByMe,
           },
-          ...feedbackItems,
+          ...suggestionItems,
         ];
       }
       if (openTabs.some((t) => t.kind === "feedback" && t.id === activeId)) {
@@ -715,8 +734,8 @@ export function createTableShell({
     setCharacters,
     openCharacterTab,
     openFeedbackTab,
-    setFeedbackItems,
-    applyFeedbackEvent,
+    setSuggestionItems,
+    applySuggestionEvent,
     applyCharacterUpdate,
     handleRoll,
     refreshPresence() {
