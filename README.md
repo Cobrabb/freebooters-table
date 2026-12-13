@@ -121,6 +121,14 @@ npm run feedback:complete -- <issue#>                     # close + DELETE every
 
 `JUDGE_PIN` (default `787878`) for auth; `gh` auth for Issues. Loose ideas get `[Needs definition]` + `needs-definition`; borderline leans loose. Re-pulls skip ids already on an open `from-feedback` Issue.
 
+### Shops (schema_version 9 on mondo; product PR uses v8)
+
+- `shops` — `id`, `name`, `active`, `document_json` (items with optional `silver` sell price), `revision`, timestamps
+- Blank/`null` silver = not listed for sale. Only **active** shops are open to players.
+- Fresh DB seeds FotF Marketplace catalogs (one shop per item type) from Basic Rules (3-13-2019).
+- Routes: `GET/POST /api/shops`, `GET/PATCH/DELETE /api/shops/:id`, `POST /api/shops/:id/buy`
+
+
 ## Environment
 
 | Variable | Default | Notes |
@@ -149,12 +157,13 @@ src/
   judge/             # Judge SQLite backup download
   suggestions/       # Feedback stubs + judge moderation
   config/env.ts
-  db/client.ts       # SQLite schema migrate (characters, notes, suggestions, sessions)
+  db/client.ts       # SQLite schema migrate (characters, notes, shops, suggestions, sessions)
+  shops/             # Marketplace shops (seed, buy, judge CRUD)
   app.ts
   index.ts
-public/              # PIN gate + table shell + sheets + notes (app.js, table.js, notes.js, …)
+public/              # PIN gate + table shell + sheets + notes + shops (app.js, table.js, notes.js, shops.js, …)
 src/dice/roll.ts     # Server-authoritative polyhedral rolls
-src/ws/tableRealtime.ts  # Presence + dice + sheet/note events
+src/ws/tableRealtime.ts  # Presence + dice + sheet/note/shop events
 assets/template/     # Roll20 sheet for later sheet-adapt
 vendor/              # FotF2e Basic Rules PDF
 data/                # SQLite (gitignored contents)
@@ -169,9 +178,8 @@ data/                # SQLite (gitignored contents)
 | `npm start` | Run compiled server |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run db:backup` | Snapshot local SQLite → `data/backups/` |
-| `npm run db:backup:prod` | Pull live Fly SQLite (inspect: 24h permanent cadence) |
-| `npm run db:backup:prod:always-permanent` | Force a new permanent prod backup (use before merging a migration PR) |
-| `npm run db:migrate` | Backup-first data migrations against **local** DB |
+| `npm run db:backup:prod` | Pull live Fly SQLite onto this machine (agents: use anytime for context) |
+| `npm run db:migrate` | Backup-first data migrations against local DB (see below) |
 | `npm run fly:deploy-ref -- <ref>` | Deploy a git ref to Fly (temp worktree; local tree unchanged) |
 | `npm run fly:merge-and-deploy -- <pr#>` | Merge PR onto main (if mergeable), then deploy main |
 | `npm run feedback:smoke` | Pull + classify live suggestions only (no Issues, no deletes) |
@@ -185,16 +193,15 @@ data/                # SQLite (gitignored contents)
 Agents and humans: pull prod anytime you need live sheet data.
 
 ```bash
-npm run db:backup:prod                         # inspect pull (24h permanent cadence)
-npm run db:backup:prod:always-permanent        # merge of a migration PR
-npm run db:backup                              # local ./data/app.db
-npm run db:migrate                             # local only; backs up first
+npm run db:backup:prod          # → data/backups/ (gitignored)
+npm run db:backup               # local ./data/app.db
+npm run db:migrate              # local only; backs up first
 npm run db:migrate -- --list
 ```
 
-**Retention:** inspect/debug pulls write a new *permanent* file under `data/backups/permanent/` only if the last permanent backup is missing or older than 24 hours; otherwise scratch (`data/backups/scratch/*-latest.db`). Before merging a PR that contains a migration, always `npm run db:backup:prod:always-permanent` (or `--always-permanent` / `--permanent`) even if a permanent backup is newer than 24h. No auto-prune of permanent files. Never commit backups.
+**Retention:** a new *permanent* file under `data/backups/permanent/` is written only if the last permanent backup is missing or older than 24 hours. Otherwise the pull is scratch (`data/backups/scratch/*-latest.db`). Force with `--permanent` or `--scratch`. No auto-prune of permanent files.
 
-**Prod migrate:** do **not** hand-migrate Fly. After Jacob approves the merge, CI deploy on `main` boots the app, which applies pending `scripts/migrations` on the volume.
+**Prod migrate:** do **not** run against live Fly without Jacob’s explicit OK. After OK: `npm run db:backup:prod` then `npm run db:migrate -- --prod --jacob-ok` (migrates a local copy of the pull; restoring onto Fly is a separate approved step).
 
 ## Production (Fly.io)
 

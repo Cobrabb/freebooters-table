@@ -1,8 +1,6 @@
 import Database from "better-sqlite3";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { AppEnv } from "../config/env.js";
 
 export type AppDatabase = Database.Database;
@@ -15,40 +13,7 @@ export function openDatabase(env: AppEnv): AppDatabase {
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   migrate(db);
-  db.close();
-  applyDataMigrations(env.databasePath);
-  const ready = new Database(env.databasePath);
-  ready.pragma("journal_mode = WAL");
-  ready.pragma("foreign_keys = ON");
-  return ready;
-}
-
-function repoRoot(): string {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const fromDist = path.resolve(here, "..", "..");
-  if (fs.existsSync(path.join(fromDist, "scripts", "db-migrate.mjs"))) {
-    return fromDist;
-  }
-  return process.cwd();
-}
-
-/** Pending data migrations (scripts/migrations) on boot — CI deploy on main applies them on Fly. */
-function applyDataMigrations(databasePath: string): void {
-  const script = path.join(repoRoot(), "scripts", "db-migrate.mjs");
-  if (!fs.existsSync(script)) {
-    if (process.env.NODE_ENV === "production") {
-      throw new Error("scripts/db-migrate.mjs missing in production image");
-    }
-    return;
-  }
-  const r = spawnSync(
-    process.execPath,
-    [script, "--db", databasePath, "--skip-backup"],
-    { stdio: "inherit", env: process.env },
-  );
-  if (r.status !== 0) {
-    throw new Error("data migrations failed");
-  }
+  return db;
 }
 
 function migrate(db: AppDatabase): void {
@@ -162,9 +127,25 @@ function migrate(db: AppDatabase): void {
     CREATE INDEX IF NOT EXISTS notes_updated_at_idx ON notes (updated_at DESC);
   `);
 
+  // Marketplace shops — priced catalogs (judge-managed; seed when empty).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS shops (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL DEFAULT 'Shop',
+      active INTEGER NOT NULL DEFAULT 0,
+      document_json TEXT NOT NULL DEFAULT '{}',
+      revision INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS shops_active_idx ON shops (active);
+    CREATE INDEX IF NOT EXISTS shops_name_idx ON shops (name COLLATE NOCASE);
+  `);
+
   const upsertSchema = db.prepare(
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "8" });
+  upsertSchema.run({ key: "schema_version", value: "9" });
 }
