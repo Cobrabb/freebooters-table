@@ -230,6 +230,15 @@
   font-size: 0.9rem;
 }
 
+.chargen-pane__stat-hints {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.chargen-pane__stat-hint {
+  margin: 0;
+}
+
 .chargen-pane__bumps {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));

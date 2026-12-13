@@ -143,6 +143,21 @@
       "charisma"
     ]
   },
+  "usefulAbilitiesByClass": {
+    "Fighter": ["strength", "constitution", "dexterity"],
+    "Thief": ["dexterity", "intelligence", "luck"],
+    "Cleric": ["wisdom", "charisma", "strength"],
+    "Magic-User": ["intelligence", "constitution", "luck"]
+  },
+  "abilityModifierRows": [
+    { "min": 3, "max": 3, "mod": -3 },
+    { "min": 4, "max": 5, "mod": -2 },
+    { "min": 6, "max": 8, "mod": -1 },
+    { "min": 9, "max": 12, "mod": 0 },
+    { "min": 13, "max": 15, "mod": 1 },
+    { "min": 16, "max": 17, "mod": 2 },
+    { "min": 18, "max": 18, "mod": 3 }
+  ],
   "hitDieByClass": {
     "Fighter": 10,
     "Thief": 6,

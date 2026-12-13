@@ -440,6 +440,7 @@ export function stepView(state: ChargenState): StepView {
           abilities: ABILITIES,
           scores: state.abilitiesTemp ?? state.abilities,
           permanent: state.abilities,
+          ...abilityScoreHints(state),
         },
         summary: state.swap,
       };
@@ -456,6 +457,7 @@ export function stepView(state: ChargenState): StepView {
             : [],
           scores: state.abilitiesTemp ?? state.abilities,
           permanent: state.abilities,
+          ...abilityScoreHints(state),
         },
         summary: state.heritageBonus,
       };
@@ -574,6 +576,24 @@ export function stepView(state: ChargenState): StepView {
     case "done":
       return { id, title: "Ready to sit at the table", mode: "done", locked: true };
   }
+}
+
+/** FotF Basic Rules hints shown while picking ability scores (swap / heritage bumps). */
+function abilityScoreHints(state: ChargenState) {
+  const cls = state.class ? classKey(state.class) : "";
+  const useful = cls
+    ? (chargenTables.usefulAbilitiesByClass[cls] ?? [])
+    : [];
+  /** Raw scores at which the modifier changes when the score increases into that value. */
+  const modChangeScores = chargenTables.abilityModifierRows
+    .filter((row) => row.min > 3)
+    .map((row) => row.min);
+  return {
+    className: cls || null,
+    usefulAbilities: useful,
+    abilityModifierRows: chargenTables.abilityModifierRows,
+    modChangeScores,
+  };
 }
 
 function classMoveOptions(state: ChargenState) {
