@@ -1055,8 +1055,12 @@ function startRealtime() {
         return;
       }
       if (msg.type === "note.updated" && msg.note) {
-        table.applyNoteUpdate?.(msg.note);
-        refreshNotes().catch(() => {});
+        // Apply in place — do not re-fetch the whole list (that thrash-reloads
+        // the sidebar / open sheet while someone is typing).
+        table.applyNoteUpdate?.(msg.note, {
+          soft: true,
+          preserveFocus: true,
+        });
         return;
       }
       if (msg.type === "note.deleted" && msg.noteId) {

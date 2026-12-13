@@ -241,12 +241,16 @@ export function updateNote(
 
   let visibility = existing.visibility;
   if ("visibility" in patch) {
-    if (!(opts.asJudge || existing.ownerId === actorId)) {
-      return { ok: false, error: "forbidden" };
-    }
     const nextVis = parseVisibility(patch.visibility);
     if (!nextVis) return { ok: false, error: "invalid_visibility" };
-    visibility = nextVis;
+    // Collaborators may echo the current visibility in a body save; only
+    // owner/judge may change it.
+    if (nextVis !== existing.visibility) {
+      if (!(opts.asJudge || existing.ownerId === actorId)) {
+        return { ok: false, error: "forbidden" };
+      }
+      visibility = nextVis;
+    }
   }
 
   const docPatch =

@@ -144,7 +144,27 @@ if (zeroDead.ok) {
 }
 assert.equal(findInheritanceOffer(db, ownerA), null);
 
-// Seat takeover moves ownership
+// Seat takeover moves ownership (including unclaimed inheritance on dead sheets)
+const heir = createCharacter(db, ownerA, "Heirloom", "Ada");
+const heirFresh = getCharacter(db, heir.id);
+assert.ok(heirFresh);
+const heirStashed = updateCharacter(
+  db,
+  heir.id,
+  ownerA,
+  { silver_in_stash: 5, silver_on_hand: 0 },
+  { expectedRevision: heirFresh!.revision },
+);
+assert.equal(heirStashed.ok, true);
+const heirDead = markCharacterDead(db, heir.id, ownerA);
+assert.equal(heirDead.ok, true);
+if (heirDead.ok) {
+  assert.equal(heirDead.character.dead, true);
+  assert.equal(heirDead.character.inheritanceClaimed, false);
+}
+assert.ok(findInheritanceOffer(db, ownerA));
+assert.equal(findInheritanceOffer(db, ownerB), null);
+
 const seatChar = createCharacter(db, ownerA, "Seat", "Ada");
 const moved = transferSeatOwnership(db, ownerA, ownerB, "Bea");
 assert.equal(moved.ok, true);
@@ -153,6 +173,16 @@ if (moved.ok) assert.ok(moved.moved >= 1);
 const after = getCharacter(db, seatChar.id);
 assert.equal(after?.ownerId, ownerB);
 assert.equal(after?.ownerName, "Bea");
+
+const heirAfter = getCharacter(db, heir.id);
+assert.equal(heirAfter?.ownerId, ownerB);
+assert.equal(heirAfter?.ownerName, "Bea");
+assert.equal(heirAfter?.inheritanceClaimed, false);
+assert.equal(findInheritanceOffer(db, ownerA), null);
+const offerB = findInheritanceOffer(db, ownerB);
+assert.ok(offerB);
+assert.equal(offerB?.characterId, heir.id);
+assert.equal(offerB?.stash, 5);
 
 // Slice M: judge cannot transfer their own seat
 const judgeSeat = createCharacter(db, ownerB, "JudgeSheet", "Judge");
