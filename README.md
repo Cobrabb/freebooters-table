@@ -17,9 +17,10 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 - Live WebSocket presence + server-authoritative polyhedral dice + roll feed
 - **Custom dice expressions** (e.g. `3d6+1`): any face size 2–1000, numeric modifiers; polyhedral shapes for standard dice, square for weird faces
 - **Character sheets** adapted from the Roll20 Freebooters template: SQLite JSON, owner edit / others read-only, treasure/gear/stash persist, peep opens on *your* table only
+- **Player notes** under each seat’s carrot: private / public / open visibility, optional carry section, archive + judge restore/delete (`/api/notes`)
 - Guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls)
 - **Suggestions** tab: RetroTool-style note cards with +1 votes via `/api/suggestions` + `suggestions` / `suggestion_votes` tables, live WS updates
-- **Judge powers:** edit/archive/delete any sheet, download SQLite backup, remove / mass-clear suggestions
+- **Judge powers:** edit/archive/delete any sheet or note, download SQLite backup, remove / mass-clear suggestions
 - One-command local run via `npm` or Docker Compose
 
 Not yet: local multi-browser acceptance gate (prod host already live for game night).
@@ -91,7 +92,7 @@ App binds to `127.0.0.1:3000` on the host. SQLite persists in `./data`.
 | `POST /auth/pin` | Validates player or judge PIN; sets **HttpOnly** `ft_session` cookie with `role` (`player` \| `judge`) |
 | Rate limit | Failed PIN attempts per IP → 429 + `Retry-After` after threshold |
 | `GET /auth/me`, `/api/*` | Require session; responses include `isJudge` / `role` |
-| Judge powers | Edit/archive/delete any character; `GET /api/judge/backup`; `DELETE /api/suggestions` (+ `/:id`) |
+| Judge powers | Edit/archive/delete any character or note; `GET /api/judge/backup`; `DELETE /api/suggestions` (+ `/:id`) |
 | `GET /ws` | WebSocket upgrade requires session cookie |
 | `GET /health`, static `/` | Public |
 
@@ -143,16 +144,17 @@ See `.env.example`. Do not commit `.env` or `*.db`.
 ```
 src/
   auth/              # Player + judge PIN hash, rate limit, sessions, routes, middleware
+  characters/        # Sheets, archive/dead, stash, revision
+  notes/             # Player notes (private/public/open) + optional carry
   judge/             # Judge SQLite backup download
   suggestions/       # Feedback stubs + judge moderation
   config/env.ts
-  db/client.ts       # SQLite + sessions / suggestions schema
-  ws/placeholder.ts  # gated /ws
+  db/client.ts       # SQLite schema migrate (characters, notes, suggestions, sessions)
   app.ts
   index.ts
-public/              # PIN gate + table shell + realtime client (app.js, table.js, realtime.js)
+public/              # PIN gate + table shell + sheets + notes (app.js, table.js, notes.js, …)
 src/dice/roll.ts     # Server-authoritative polyhedral rolls
-src/ws/tableRealtime.ts  # Presence + dice WebSocket hub
+src/ws/tableRealtime.ts  # Presence + dice + sheet/note events
 assets/template/     # Roll20 sheet for later sheet-adapt
 vendor/              # FotF2e Basic Rules PDF
 data/                # SQLite (gitignored contents)

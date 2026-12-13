@@ -6,19 +6,22 @@ import { attachTableRealtime } from "./ws/tableRealtime.js";
 import type { CharacterEventSink } from "./characters/routes.js";
 import type { ChargenEventSink } from "./chargen/routes.js";
 import type { JudgeEventSink } from "./judge/routes.js";
+import type { NoteEventSink } from "./notes/routes.js";
 import type { SuggestionEventSink } from "./suggestions/routes.js";
 
 const db = openDatabase(env);
 const events: CharacterEventSink &
   ChargenEventSink &
   SuggestionEventSink &
-  JudgeEventSink = {};
+  JudgeEventSink &
+  NoteEventSink = {};
 const app = createApp(env, db, events);
 const server = createServer(app);
 
 const hub = attachTableRealtime(server, env, db);
 events.broadcastCharacter = (payload) => hub.broadcastCharacter(payload);
 events.broadcastSuggestion = (payload) => hub.broadcastSuggestion(payload);
+events.broadcastNote = (payload) => hub.broadcastNote(payload);
 events.setPlayerDisplayName = (playerId, displayName) =>
   hub.setPlayerDisplayName(playerId, displayName);
 events.broadcastRoll = (partial) =>
@@ -34,7 +37,7 @@ server.listen(env.port, env.host, () => {
   );
   console.log(`SQLite: ${env.databasePath}`);
   console.log(
-    "PIN session + presence/dice + sheets + chargen + suggestions + judge powers enabled.",
+    "PIN session + presence/dice + sheets + notes + chargen + suggestions + judge powers enabled.",
   );
 });
 
