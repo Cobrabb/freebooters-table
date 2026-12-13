@@ -546,7 +546,8 @@ body {
 }
 
 .surface-doc:has(.ft-whiteboard-sheet) {
-  overflow: hidden;
+  /* Larger board may exceed the tray; scroll instead of clipping. */
+  overflow: auto;
 }
 
 /* —— Character sheet (modern; ignores Roll20 Freebooters.css) —— */
@@ -816,12 +817,13 @@ body {
 }
 
 .ft-whiteboard-sheet {
-  --sheet-max-w: 680px;
+  /* Room for 1280×520 canvas + chrome (~2× the prior 680px sheet). */
+  --sheet-max-w: 1360px;
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-  width: min(100%, 680px);
-  max-width: 680px;
+  width: min(100%, 1360px);
+  max-width: 1360px;
   max-height: none;
   overflow: hidden;
   padding: 0.4rem 0.65rem 0.35rem;
@@ -874,6 +876,7 @@ body {
 .ft-whiteboard-canvas-wrap {
   width: min(1280px, 100%);
   max-width: 100%;
+  flex: 0 0 auto;
   line-height: 0;
 }
 
@@ -882,7 +885,8 @@ body {
   width: 100%;
   height: auto;
   aspect-ratio: 1280 / 520;
-  max-height: min(520px, calc(100vh - 26rem));
+  /* Prefer the full 2× height; only shrink when the viewport is short. */
+  max-height: min(520px, calc(100vh - 18rem));
   background: #f7f3e8;
   border: 1px solid rgba(15, 26, 23, 0.22);
   border-radius: 0.25rem;
