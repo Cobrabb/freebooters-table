@@ -108,15 +108,17 @@ Routes: `GET /api/suggestions`, judge `DELETE /api/suggestions/:id`, judge `DELE
 
 ### Pull feedback → GitHub Issues
 
-Local Node 22 script (reuses existing `/auth/pin` + `/api/suggestions`; no new server routes). **Durable store = GitHub Issues** (each body includes the site suggestion uuid). Site cards are **not** deleted on pull — only when you complete the ticket.
+Local Node 22 script (reuses existing `/auth/pin` + `/api/suggestions`; no new server routes). **Durable store = GitHub Issues** (bodies list one or more site suggestion uuids). Site cards are **not** deleted on pull — only when you complete the ticket (deletes **all** linked ids).
 
 ```bash
-npm run feedback:smoke                 # classify/report only (no Issues, no deletes)
-npm run feedback:pull                  # create Issues (+ optional data/feedback-archive/ mirror)
-npm run feedback:complete -- <issue#>  # close Issue, then judge-DELETE that id from the site
+npm run feedback:smoke                                    # classify/report only
+npm run feedback:pull                                     # one Issue per unmapped card (+ archive)
+npm run feedback:create -- --title "Player Notes" <id> <id…>  # one feature ← several cards
+npm run feedback:link -- <issue#> <id> [id…]              # attach more ids onto an open Issue
+npm run feedback:complete -- <issue#>                     # close + DELETE every linked id
 ```
 
-`JUDGE_PIN` (default `787878`) for auth; `gh` auth for Issues. Loose ideas get `[Needs definition]` + `needs-definition`; borderline leans loose. Re-pulls skip ids that already have an open `from-feedback` Issue.
+`JUDGE_PIN` (default `787878`) for auth; `gh` auth for Issues. Loose ideas get `[Needs definition]` + `needs-definition`; borderline leans loose. Re-pulls skip ids already on an open `from-feedback` Issue.
 
 ## Environment
 
@@ -168,7 +170,9 @@ data/                # SQLite (gitignored contents)
 | `npm run fly:merge-and-deploy -- <pr#>` | Merge PR onto main (if mergeable), then deploy main |
 | `npm run feedback:smoke` | Pull + classify live suggestions only (no Issues, no deletes) |
 | `npm run feedback:pull` | Create GitHub Issues (+ gitignored local archive); leaves site cards in place |
-| `npm run feedback:complete -- <n>` | Close Issue `#n`, then judge-DELETE that suggestion id from the site |
+| `npm run feedback:create -- [--title T] <id…>` | One Issue covering multiple suggestion uuids |
+| `npm run feedback:link -- <n> <id…>` | Attach more suggestion uuids onto open Issue `#n` |
+| `npm run feedback:complete -- <n>` | Close Issue `#n`, then judge-DELETE **all** linked suggestion ids |
 
 ## Production (Fly.io)
 

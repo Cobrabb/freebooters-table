@@ -13,6 +13,8 @@
     "fly:merge-and-deploy": "bash scripts/fly-merge-and-deploy.sh",
     "feedback:smoke": "node scripts/pull-feedback.mjs --smoke",
     "feedback:pull": "node scripts/pull-feedback.mjs",
+    "feedback:create": "node scripts/pull-feedback.mjs --create",
+    "feedback:link": "node scripts/pull-feedback.mjs --link",
     "feedback:complete": "node scripts/pull-feedback.mjs --complete"
   },
   "engines": {
