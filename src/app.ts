@@ -26,6 +26,11 @@ import {
   createSuggestionsRouter,
   type SuggestionEventSink,
 } from "./suggestions/routes.js";
+import {
+  createShopsRouter,
+  type ShopEventSink,
+} from "./shops/routes.js";
+import { seedDefaultShops } from "./shops/store.js";
 import { createPlaybookRouter } from "./playbooks/routes.js";
 import { resolvePlayerId } from "./auth/player.js";
 
@@ -37,7 +42,8 @@ export function createApp(
   events: CharacterEventSink &
     ChargenEventSink &
     SuggestionEventSink &
-    JudgeEventSink = {},
+    JudgeEventSink &
+    ShopEventSink = {},
 ) {
   const app = express();
   const limiter = new PinRateLimiter(
@@ -45,6 +51,8 @@ export function createApp(
     env.pinWindowMs,
     env.pinLockoutMs,
   );
+
+  seedDefaultShops(db);
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
@@ -97,6 +105,7 @@ export function createApp(
   api.use("/characters", createCharacterRouter(env, db, events));
   api.use("/chargen", createChargenRouter(env, db, events));
   api.use("/suggestions", createSuggestionsRouter(env, db, events));
+  api.use("/shops", createShopsRouter(env, db, events));
   api.use("/judge", createJudgeRouter(env, db, events));
   api.use("/playbooks", createPlaybookRouter(env, db));
   app.use("/api", api);

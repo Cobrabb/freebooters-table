@@ -108,9 +108,25 @@ function migrate(db: AppDatabase): void {
     );
   }
 
+  // Marketplace shops — priced catalogs (judge-managed; seed when empty).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS shops (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL DEFAULT 'Shop',
+      active INTEGER NOT NULL DEFAULT 0,
+      document_json TEXT NOT NULL DEFAULT '{}',
+      revision INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS shops_active_idx ON shops (active);
+    CREATE INDEX IF NOT EXISTS shops_name_idx ON shops (name COLLATE NOCASE);
+  `);
+
   const upsertSchema = db.prepare(
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "7" });
+  upsertSchema.run({ key: "schema_version", value: "8" });
 }

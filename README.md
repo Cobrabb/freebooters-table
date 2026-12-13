@@ -106,6 +106,13 @@ Schema shipped here so judge moderation works even before the feedback UI:
 
 Routes: `GET /api/suggestions`, judge `DELETE /api/suggestions/:id`, judge `DELETE /api/suggestions` (mass-clear).
 
+### Shops (schema_version 8)
+
+- `shops` — `id`, `name`, `active`, `document_json` (items with optional `silver` sell price), `revision`, timestamps
+- Blank/`null` silver = not listed for sale. Only **active** shops are open to players.
+- Fresh DB seeds FotF Marketplace catalogs (one shop per item type) from Basic Rules (3-13-2019).
+- Routes: `GET/POST /api/shops`, `GET/PATCH/DELETE /api/shops/:id`, `POST /api/shops/:id/buy`
+
 ## Environment
 
 | Variable | Default | Notes |
@@ -132,11 +139,12 @@ src/
   judge/             # Judge SQLite backup download
   suggestions/       # Feedback stubs + judge moderation
   config/env.ts
-  db/client.ts       # SQLite + sessions / suggestions schema
+  db/client.ts       # SQLite + sessions / suggestions / shops schema
+  shops/             # Marketplace shops (seed, buy, judge CRUD)
   ws/placeholder.ts  # gated /ws
   app.ts
   index.ts
-public/              # PIN gate + table shell + realtime client (app.js, table.js, realtime.js)
+public/              # PIN gate + table shell + realtime client (app.js, table.js, shops.js, realtime.js)
 src/dice/roll.ts     # Server-authoritative polyhedral rolls
 src/ws/tableRealtime.ts  # Presence + dice WebSocket hub
 assets/template/     # Roll20 sheet for later sheet-adapt

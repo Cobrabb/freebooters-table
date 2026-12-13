@@ -1875,3 +1875,142 @@ body {
 .feedback-vote-count {
   font-variant-numeric: tabular-nums;
 }
+
+/* —— Shops —— */
+.ft-shop-sheet {
+  max-width: 52rem;
+}
+
+.ft-shop-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  align-items: end;
+  margin-bottom: 0.85rem;
+}
+
+.ft-field-shop-title {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.ft-shop-title {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+.ft-shop-active {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--moss);
+  cursor: pointer;
+  user-select: none;
+}
+
+.ft-shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.ft-shop-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1.4fr) auto minmax(3rem, 4rem) minmax(6rem, 1fr) auto minmax(3rem, 4rem) auto minmax(3.5rem, 4.5rem) auto;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.ft-shop-sheet.ft-readonly .ft-shop-row {
+  grid-template-columns: minmax(8rem, 1.6fr) minmax(6rem, 1fr) auto auto;
+}
+
+.ft-shop-desc {
+  min-width: 0;
+}
+
+.ft-shop-meta {
+  font-size: 0.78rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ft-shop-price {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: var(--moss);
+  white-space: nowrap;
+}
+
+.ft-shop-row.is-unlisted {
+  opacity: 0.72;
+}
+
+.shop-item .character-meta strong::before {
+  content: "⛃ ";
+  opacity: 0.55;
+}
+
+.ft-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(15, 26, 23, 0.45);
+  animation: ft-modal-in 160ms var(--motion) both;
+}
+
+.ft-modal {
+  width: min(22rem, 100%);
+  padding: 1rem 1.1rem 1.05rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: rgba(244, 250, 246, 0.96);
+  box-shadow: 0 12px 36px rgba(15, 26, 23, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.ft-modal-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: var(--moss);
+}
+
+.ft-modal-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.ft-modal-choice {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+@keyframes ft-modal-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 720px) {
+  .ft-shop-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .ft-shop-sheet.ft-readonly .ft-shop-row {
+    grid-template-columns: 1fr auto auto;
+  }
+}
