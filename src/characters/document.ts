@@ -1,3 +1,5 @@
+import { armorFromGear } from "../gear/armor.js";
+
 export type GearItem = {
   description: string;
   weight: number;
@@ -427,7 +429,6 @@ export function mergeDocument(
   );
   next.xp = Math.max(0, Math.min(300, Math.floor(asNumber(next.xp, 0))));
   next.capacity_mod = asNumber(next.capacity_mod, 2);
-  next.armor = asNumber(next.armor, 0);
   next.hp = asNumber(next.hp, 0);
   next.hp_max = asNumber(next.hp_max, 0);
   next.appearance = asString(next.appearance).slice(0, 2000);
@@ -470,6 +471,9 @@ export function mergeDocument(
   next.capacity = next.STR + next.capacity_mod;
   next.carried = next.gear.reduce((sum, g) => sum + (Number(g.weight) || 0), 0);
   next.gear = normalizeGear(next.gear);
+  // Armor is derived from gear tag statistics (e.g. "1 armor", "+1 armor"),
+  // same way carried is derived from gear weights.
+  next.armor = armorFromGear(next.gear);
 
   return next;
 }

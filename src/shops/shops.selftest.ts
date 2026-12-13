@@ -84,6 +84,28 @@ if (buyOk.ok) {
   );
 }
 
+const leather = getShop(db, "seed-armor-shields")!.document.items.find(
+  (i) => i.description === "leather armor",
+);
+assert.ok(leather);
+const buyArmor = buyShopItem(
+  db,
+  "seed-armor-shields",
+  leather!.id,
+  sheet.id,
+  owner,
+  { expectedRevision: buyOk.ok ? buyOk.character.revision : 0 },
+);
+assert.equal(buyArmor.ok, true);
+if (buyArmor.ok) {
+  assert.equal(buyArmor.character.document.armor, 1);
+  assert.ok(
+    buyArmor.character.document.gear.some(
+      (g) => g.description === "leather armor" && g.tags === "1 armor",
+    ),
+  );
+}
+
 const warShip = getShop(db, "seed-transport")!.document.items.find(
   (i) => i.description === "war ship",
 );
@@ -95,7 +117,7 @@ const broke = buyShopItem(
   sheet.id,
   owner,
   {
-    expectedRevision: buyOk.ok ? buyOk.character.revision : 0,
+    expectedRevision: buyArmor.ok ? buyArmor.character.revision : 0,
   },
 );
 assert.equal(broke.ok, false);
