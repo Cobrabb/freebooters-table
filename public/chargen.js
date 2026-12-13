@@ -404,8 +404,69 @@ export function createChargenWizard({
     syncSummary();
   }
 
+  function titleAbility(key) {
+    const s = String(key || "");
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+  }
+
+  function formatMod(mod) {
+    const n = Number(mod);
+    if (!Number.isFinite(n)) return String(mod);
+    if (n > 0) return `+${n}`;
+    return String(n);
+  }
+
+  /** Basic Rules hints: class-useful abilities + score→modifier breakpoints. */
+  function renderAbilityScoreHints(step) {
+    const opts = step.options || {};
+    const hints = document.createElement("div");
+    hints.className = "chargen-pane__stat-hints";
+
+    const useful = Array.isArray(opts.usefulAbilities) ? opts.usefulAbilities : [];
+    const className = opts.className || session?.state?.class || "";
+    if (useful.length > 0) {
+      const usefulLine = document.createElement("p");
+      usefulLine.className = "panel-note chargen-pane__stat-hint";
+      const names = useful.map(titleAbility).join(", ");
+      usefulLine.textContent = className
+        ? `${className} useful: ${names}`
+        : `Useful: ${names}`;
+      hints.append(usefulLine);
+    }
+
+    const rows = Array.isArray(opts.abilityModifierRows)
+      ? opts.abilityModifierRows
+      : [];
+    const changeScores = Array.isArray(opts.modChangeScores)
+      ? opts.modChangeScores
+      : [];
+    if (rows.length > 0 || changeScores.length > 0) {
+      const modLine = document.createElement("p");
+      modLine.className = "panel-note chargen-pane__stat-hint";
+      if (changeScores.length > 0) {
+        modLine.textContent = `Mod changes at ${changeScores.join(", ")}`;
+      } else {
+        modLine.textContent = "Modifier table";
+      }
+      if (rows.length > 0) {
+        const detail = rows
+          .map((r) => {
+            const range =
+              r.min === r.max ? String(r.min) : `${r.min}–${r.max}`;
+            return `${range} ${formatMod(r.mod)}`;
+          })
+          .join(" · ");
+        modLine.textContent += ` (${detail})`;
+      }
+      hints.append(modLine);
+    }
+
+    if (hints.childNodes.length > 0) body.append(hints);
+  }
+
   function renderChooseExtras(step) {
     if (step.id === "swap") {
+      renderAbilityScoreHints(step);
       addBtn("Skip swap", () => choose({ skip: true }).catch(fail));
       const scores = step.options?.scores || {};
       const abs = step.options?.abilities || [];
@@ -424,6 +485,7 @@ export function createChargenWizard({
       return;
     }
     if (step.id === "heritageBonus") {
+      renderAbilityScoreHints(step);
       const favored = step.options?.favored || [];
       const heritage = step.options?.heritage || "human";
       const note = document.createElement("p");

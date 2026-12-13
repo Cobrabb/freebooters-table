@@ -5,6 +5,7 @@ import {
   decisionHistory,
   emptyChargenState,
   rollStep,
+  stepView,
   type ChargenState,
 } from "./engine.js";
 import { chargenTables } from "./tables.js";
@@ -38,7 +39,33 @@ assert.ok(state.heritage);
 state = rollStep(state).state; // abilities
 assert.equal(Object.keys(state.abilities || {}).length, 7);
 assert.equal(Object.keys(state.abilitiesTemp || {}).length, 7);
+{
+  const swapView = stepView(state);
+  assert.equal(swapView.id, "swap");
+  const opts = swapView.options as {
+    usefulAbilities?: string[];
+    modChangeScores?: number[];
+    abilityModifierRows?: unknown[];
+  };
+  const useful = chargenTables.usefulAbilitiesByClass[state.class!]!;
+  assert.deepEqual(opts.usefulAbilities, useful);
+  assert.deepEqual(opts.modChangeScores, [4, 6, 9, 13, 16, 18]);
+  assert.equal(opts.abilityModifierRows?.length, 7);
+}
 state = chooseStep(state, { skip: true }); // swap
+{
+  const bumpView = stepView(state);
+  assert.equal(bumpView.id, "heritageBonus");
+  const opts = bumpView.options as {
+    usefulAbilities?: string[];
+    modChangeScores?: number[];
+  };
+  assert.deepEqual(
+    opts.usefulAbilities,
+    chargenTables.usefulAbilitiesByClass[state.class!]!,
+  );
+  assert.deepEqual(opts.modChangeScores, [4, 6, 9, 13, 16, 18]);
+}
 state = chooseStep(state, { bumps: bumpFor(state) });
 assert.ok(state.modifiers);
 state = rollStep(state).state; // hp

@@ -20,6 +20,10 @@ export type ChargenTables = {
   >;
   heritageMoves: Record<string, string>;
   favoredByHeritage: Record<string, string[]>;
+  /** Basic Rules “useful abilities” key — abilities that matter most per class. */
+  usefulAbilitiesByClass: Record<string, string[]>;
+  /** Basic Rules ability modifier table (score ranges → mod). */
+  abilityModifierRows: Array<{ min: number; max: number; mod: number }>;
   hitDieByClass: Record<string, number>;
   alignmentByClass: Record<
     string,
