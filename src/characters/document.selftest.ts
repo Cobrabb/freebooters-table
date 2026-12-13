@@ -3,6 +3,7 @@ import {
   abilityMod,
   emptyDocument,
   mergeDocument,
+  parseDiscipleGearDescription,
   stripPlayerLockedFields,
 } from "./document.js";
 
@@ -86,5 +87,27 @@ assert.equal(lockedKept.level, 1);
 assert.equal(lockedKept.xp, 0);
 assert.equal(lockedKept.hp, 4);
 assert.equal(lockedKept.armor, 1);
+
+// Prod Charles Disciple gear → class feature fields (not a possession).
+const prodDisciple =
+  "Disciple of Zimvance (Light/Life): Can't Stop Won't Stop Healing";
+assert.deepEqual(parseDiscipleGearDescription(prodDisciple), {
+  deity: "Zimvance",
+  domains: ["Light", "Life"],
+  tenet: "Can't Stop Won't Stop Healing",
+});
+const fromGear = mergeDocument(emptyDocument("Charles"), {
+  class: "Cleric",
+  gear: [
+    { description: "Mace", weight: 1, tags: "weapon", uses: null },
+    { description: prodDisciple, weight: 0, tags: "feature", uses: null },
+  ],
+});
+assert.equal(fromGear.deity, "Zimvance");
+assert.deepEqual(fromGear.domains, ["Light", "Life"]);
+assert.equal(fromGear.tenet, "Can't Stop Won't Stop Healing");
+assert.equal(fromGear.gear.length, 1);
+assert.equal(fromGear.gear[0]?.description, "Mace");
+assert.ok(!fromGear.gear.some((g) => /Disciple of/i.test(g.description)));
 
 console.log("document.selftest: ok");

@@ -1633,502 +1633,602 @@
     {
       "min": 1,
       "max": 1,
-      "item": "abacus"
+      "item": "abacus",
+      "weight": 0
     },
     {
       "min": 2,
       "max": 2,
-      "item": "bag of salt"
+      "item": "bag of salt",
+      "weight": 1
     },
     {
       "min": 3,
       "max": 3,
-      "item": "battered helmet"
+      "item": "battered helmet",
+      "weight": 0
     },
     {
       "min": 4,
       "max": 4,
-      "item": "battered shield"
+      "item": "battered shield",
+      "weight": 1
     },
     {
       "min": 5,
       "max": 5,
-      "item": "broken sword"
+      "item": "broken sword",
+      "weight": 1
     },
     {
       "min": 6,
       "max": 6,
-      "item": "bestiary"
+      "item": "bestiary",
+      "weight": 1
     },
     {
       "min": 7,
       "max": 7,
-      "item": "bird cage & pet bird"
+      "item": "bird cage & pet bird",
+      "weight": 1
     },
     {
       "min": 8,
       "max": 8,
-      "item": "book"
+      "item": "book",
+      "weight": 1
     },
     {
       "min": 9,
       "max": 9,
-      "item": "bottle of perfume"
+      "item": "bottle of perfume",
+      "weight": 0
     },
     {
       "min": 10,
       "max": 10,
-      "item": "box of candles"
+      "item": "box of candles",
+      "weight": 0
     },
     {
       "min": 11,
       "max": 11,
-      "item": "bucket of pitch"
+      "item": "bucket of pitch",
+      "weight": 1
     },
     {
       "min": 12,
       "max": 12,
-      "item": "bundle of furs"
+      "item": "bundle of furs",
+      "weight": 3
     },
     {
       "min": 13,
       "max": 13,
-      "item": "cask of grog"
+      "item": "cask of grog",
+      "weight": 2
     },
     {
       "min": 14,
       "max": 14,
-      "item": "cast iron pot"
+      "item": "cast iron pot",
+      "weight": 1
     },
     {
       "min": 15,
       "max": 15,
-      "item": "cheap jewelry/locket"
+      "item": "cheap jewelry/locket",
+      "weight": 0
     },
     {
       "min": 16,
       "max": 16,
-      "item": "child\u2019s doll"
+      "item": "child\u2019s doll",
+      "weight": 0
     },
     {
       "min": 17,
       "max": 17,
-      "item": "clay jar of honey"
+      "item": "clay jar of honey",
+      "weight": 0
     },
     {
       "min": 18,
       "max": 18,
-      "item": "clay pipe & bag of tobacco"
+      "item": "clay pipe & bag of tobacco",
+      "weight": 0
     },
     {
       "min": 19,
       "max": 19,
-      "item": "clay pot of lard"
+      "item": "clay pot of lard",
+      "weight": 1
     },
     {
       "min": 20,
       "max": 20,
-      "item": "coded message"
+      "item": "coded message",
+      "weight": 0
     },
     {
       "min": 21,
       "max": 21,
-      "item": "coin pouch (3d6 sp)"
+      "item": "coin pouch (3d6 sp)",
+      "weight": 0
     },
     {
       "min": 22,
       "max": 22,
-      "item": "copper lantern & lamp oil"
+      "item": "copper lantern & lamp oil",
+      "weight": 1
     },
     {
       "min": 23,
       "max": 23,
-      "item": "cow"
+      "item": "cow",
+      "weight": 0
     },
     {
       "min": 24,
       "max": 24,
-      "item": "crate of wine"
+      "item": "crate of wine",
+      "weight": 4
     },
     {
       "min": 25,
       "max": 25,
-      "item": "donkey"
+      "item": "donkey",
+      "weight": 0
     },
     {
       "min": 26,
       "max": 26,
-      "item": "eyepatch"
+      "item": "eyepatch",
+      "weight": 0
     },
     {
       "min": 27,
       "max": 27,
-      "item": "fancy belt/girdle"
+      "item": "fancy belt/girdle",
+      "weight": 0
     },
     {
       "min": 28,
       "max": 28,
-      "item": "fine dwarven hammer & chisel"
+      "item": "fine dwarven hammer & chisel",
+      "weight": 1
     },
     {
       "min": 29,
       "max": 29,
-      "item": "fine dwarven warhammer"
+      "item": "fine dwarven warhammer",
+      "weight": 1
     },
     {
       "min": 30,
       "max": 30,
-      "item": "fine elven quiver & arrows"
+      "item": "fine elven quiver & arrows",
+      "weight": 0
     },
     {
       "min": 31,
       "max": 31,
-      "item": "fine elven shortbow"
+      "item": "fine elven shortbow",
+      "weight": 1
     },
     {
       "min": 32,
       "max": 32,
-      "item": "fine leather armor"
+      "item": "fine leather armor",
+      "weight": 1
     },
     {
       "min": 33,
       "max": 33,
-      "item": "fine whetstone"
+      "item": "fine whetstone",
+      "weight": 0
     },
     {
       "min": 34,
       "max": 34,
-      "item": "fishing net"
+      "item": "fishing net",
+      "weight": 1
     },
     {
       "min": 35,
       "max": 35,
-      "item": "fishing pole & basket"
+      "item": "fishing pole & basket",
+      "weight": 1
     },
     {
       "min": 36,
       "max": 36,
-      "item": "flask of home remedy"
+      "item": "flask of home remedy",
+      "weight": 0
     },
     {
       "min": 37,
       "max": 37,
-      "item": "flawed gemstone"
+      "item": "flawed gemstone",
+      "weight": 0
     },
     {
       "min": 38,
       "max": 38,
-      "item": "fur-lined cloak"
+      "item": "fur-lined cloak",
+      "weight": 0
     },
     {
       "min": 39,
       "max": 39,
-      "item": "gardening tools"
+      "item": "gardening tools",
+      "weight": 1
     },
     {
       "min": 40,
       "max": 40,
-      "item": "good luck charm"
+      "item": "good luck charm",
+      "weight": 0
     },
     {
       "min": 41,
       "max": 41,
-      "item": "hand mirror"
+      "item": "hand mirror",
+      "weight": 0
     },
     {
       "min": 42,
       "max": 42,
-      "item": "hand of glory"
+      "item": "hand of glory",
+      "weight": 0
     },
     {
       "min": 43,
       "max": 43,
-      "item": "handful of strange seeds"
+      "item": "handful of strange seeds",
+      "weight": 0
     },
     {
       "min": 44,
       "max": 44,
-      "item": "handsaw"
+      "item": "handsaw",
+      "weight": 1
     },
     {
       "min": 45,
       "max": 45,
-      "item": "hatchet"
+      "item": "hatchet",
+      "weight": 1
     },
     {
       "min": 46,
       "max": 46,
-      "item": "heirloom banner"
+      "item": "heirloom banner",
+      "weight": 1
     },
     {
       "min": 47,
       "max": 47,
-      "item": "heirloom chalice"
+      "item": "heirloom chalice",
+      "weight": 1
     },
     {
       "min": 48,
       "max": 48,
-      "item": "heirloom healer\u2019s kit"
+      "item": "heirloom healer\u2019s kit",
+      "weight": 1
     },
     {
       "min": 49,
       "max": 49,
-      "item": "heirloom shield"
+      "item": "heirloom shield",
+      "weight": 2
     },
     {
       "min": 50,
       "max": 50,
-      "item": "heirloom sword"
+      "item": "heirloom sword",
+      "weight": 2
     },
     {
       "min": 51,
       "max": 51,
-      "item": "heirloom walking stick"
+      "item": "heirloom walking stick",
+      "weight": 1
     },
     {
       "min": 52,
       "max": 52,
-      "item": "herbs & poultices"
+      "item": "herbs & poultices",
+      "weight": 1
     },
     {
       "min": 53,
       "max": 53,
-      "item": "hoe"
+      "item": "hoe",
+      "weight": 1
     },
     {
       "min": 54,
       "max": 54,
-      "item": "holy symbol"
+      "item": "holy symbol",
+      "weight": 0
     },
     {
       "min": 55,
       "max": 55,
-      "item": "hourglass"
+      "item": "hourglass",
+      "weight": 0
     },
     {
       "min": 56,
       "max": 56,
-      "item": "hunting dog"
+      "item": "hunting dog",
+      "weight": 0
     },
     {
       "min": 57,
       "max": 57,
-      "item": "huntsman\u2019s horn"
+      "item": "huntsman\u2019s horn",
+      "weight": 0
     },
     {
       "min": 58,
       "max": 58,
-      "item": "iron shackles"
+      "item": "iron shackles",
+      "weight": 1
     },
     {
       "min": 59,
       "max": 59,
-      "item": "jar of pickled monster part"
+      "item": "jar of pickled monster part",
+      "weight": 1
     },
     {
       "min": 60,
       "max": 60,
-      "item": "jar of narcotic"
+      "item": "jar of narcotic",
+      "weight": 0
     },
     {
       "min": 61,
       "max": 61,
-      "item": "lute"
+      "item": "lute",
+      "weight": 1
     },
     {
       "min": 62,
       "max": 62,
-      "item": "music box"
+      "item": "music box",
+      "weight": 0
     },
     {
       "min": 63,
       "max": 63,
-      "item": "nautical chart"
+      "item": "nautical chart",
+      "weight": 0
     },
     {
       "min": 64,
       "max": 64,
-      "item": "notable cloak/robes"
+      "item": "notable cloak/robes",
+      "weight": 0
     },
     {
       "min": 65,
       "max": 65,
-      "item": "notable gloves/gauntlets"
+      "item": "notable gloves/gauntlets",
+      "weight": 0
     },
     {
       "min": 66,
       "max": 66,
-      "item": "notable hat/cap/hood/helmet"
+      "item": "notable hat/cap/hood/helmet",
+      "weight": 0
     },
     {
       "min": 67,
       "max": 67,
-      "item": "notable shoes/boots/sandals"
+      "item": "notable shoes/boots/sandals",
+      "weight": 0
     },
     {
       "min": 68,
       "max": 68,
-      "item": "ocarina/flute"
+      "item": "ocarina/flute",
+      "weight": 0
     },
     {
       "min": 69,
       "max": 69,
-      "item": "pet mouse/rat/cat/snake/crow"
+      "item": "pet mouse/rat/cat/snake/crow",
+      "weight": 0
     },
     {
       "min": 70,
       "max": 70,
-      "item": "piece of jewelry"
+      "item": "piece of jewelry",
+      "weight": 0
     },
     {
       "min": 71,
       "max": 71,
-      "item": "pitchfork"
+      "item": "pitchfork",
+      "weight": 1
     },
     {
       "min": 72,
       "max": 72,
-      "item": "pouch of bandages"
+      "item": "pouch of bandages",
+      "weight": 1
     },
     {
       "min": 73,
       "max": 73,
-      "item": "pouch of gold dust"
+      "item": "pouch of gold dust",
+      "weight": 0
     },
     {
       "min": 74,
       "max": 74,
-      "item": "pouch of knucklebones"
+      "item": "pouch of knucklebones",
+      "weight": 0
     },
     {
       "min": 75,
       "max": 75,
-      "item": "prayer book"
+      "item": "prayer book",
+      "weight": 0
     },
     {
       "min": 76,
       "max": 76,
-      "item": "preserved monster paw"
+      "item": "preserved monster paw",
+      "weight": 0
     },
     {
       "min": 77,
       "max": 77,
-      "item": "promissory note"
+      "item": "promissory note",
+      "weight": 0
     },
     {
       "min": 78,
       "max": 78,
-      "item": "retainer (NPC)"
+      "item": "retainer (NPC)",
+      "weight": 0
     },
     {
       "min": 79,
       "max": 79,
-      "item": "rope (50\u2019) & grappling hook"
+      "item": "rope (50\u2019) & grappling hook",
+      "weight": 2
     },
     {
       "min": 80,
       "max": 80,
-      "item": "riding horse"
+      "item": "riding horse",
+      "weight": 0
     },
     {
       "min": 81,
       "max": 81,
-      "item": "rusty key"
+      "item": "rusty key",
+      "weight": 0
     },
     {
       "min": 82,
       "max": 82,
-      "item": "sack of grain"
+      "item": "sack of grain",
+      "weight": 2
     },
     {
       "min": 83,
       "max": 83,
-      "item": "sack of jerky"
+      "item": "sack of jerky",
+      "weight": 1
     },
     {
       "min": 84,
       "max": 84,
-      "item": "shiny stone"
+      "item": "shiny stone",
+      "weight": 0
     },
     {
       "min": 85,
       "max": 85,
-      "item": "signet ring"
+      "item": "signet ring",
+      "weight": 0
     },
     {
       "min": 86,
       "max": 86,
-      "item": "skeleton key"
+      "item": "skeleton key",
+      "weight": 0
     },
     {
       "min": 87,
       "max": 87,
-      "item": "small drum"
+      "item": "small drum",
+      "weight": 0
     },
     {
       "min": 88,
       "max": 88,
-      "item": "small humanoid skull"
+      "item": "small humanoid skull",
+      "weight": 0
     },
     {
       "min": 89,
       "max": 89,
-      "item": "soapstone idol"
+      "item": "soapstone idol",
+      "weight": 0
     },
     {
       "min": 90,
       "max": 90,
-      "item": "spell scroll"
+      "item": "spell scroll",
+      "weight": 0
     },
     {
       "min": 91,
       "max": 91,
-      "item": "strange egg"
+      "item": "strange egg",
+      "weight": 0
     },
     {
       "min": 92,
       "max": 92,
-      "item": "taxidermied creature"
+      "item": "taxidermied creature",
+      "weight": 1
     },
     {
       "min": 93,
       "max": 93,
-      "item": "tinderbox & 1d6 torches"
+      "item": "tinderbox & 1d6 torches",
+      "weight": 1
     },
     {
       "min": 94,
       "max": 94,
-      "item": "tinker\u2019s kit"
+      "item": "tinker\u2019s kit",
+      "weight": 1
     },
     {
       "min": 95,
       "max": 95,
-      "item": "traveling trunk"
+      "item": "traveling trunk",
+      "weight": 3
     },
     {
       "min": 96,
       "max": 96,
-      "item": "treasure map"
+      "item": "treasure map",
+      "weight": 0
     },
     {
       "min": 97,
       "max": 97,
-      "item": "vial of strange fluid"
+      "item": "vial of strange fluid",
+      "weight": 0
     },
     {
       "min": 98,
       "max": 98,
-      "item": "wanted poster"
+      "item": "wanted poster",
+      "weight": 0
     },
     {
       "min": 99,
       "max": 99,
-      "item": "wooden figurine"
+      "item": "wooden figurine",
+      "weight": 0
     },
     {
       "min": 100,
       "max": 100,
-      "item": "wooden mask"
+      "item": "wooden mask",
+      "weight": 0
     }
   ],
   "spellParts": {

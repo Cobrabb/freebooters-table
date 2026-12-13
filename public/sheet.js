@@ -74,6 +74,9 @@ function ensureLevelingFields(doc) {
   if (!Array.isArray(doc.advanced_moves)) doc.advanced_moves = [];
   if (!Array.isArray(doc.favored_weapons)) doc.favored_weapons = [];
   if (!Array.isArray(doc.expertise)) doc.expertise = [];
+  if (!Array.isArray(doc.domains)) doc.domains = [];
+  if (typeof doc.deity !== "string") doc.deity = "";
+  if (typeof doc.tenet !== "string") doc.tenet = "";
   for (const key of [...MARKABLE, "luck"]) {
     const maxKey = `${key}_max`;
     if (
@@ -302,6 +305,11 @@ export function renderCharacterSheet({
     if (Array.isArray(nextDoc.expertise)) {
       doc.expertise = [...nextDoc.expertise];
     }
+    if (Array.isArray(nextDoc.domains)) {
+      doc.domains = [...nextDoc.domains];
+    }
+    if (typeof nextDoc.deity === "string") doc.deity = nextDoc.deity;
+    if (typeof nextDoc.tenet === "string") doc.tenet = nextDoc.tenet;
 
     if (typeof syncStashControls === "function") syncStashControls();
     if (typeof syncXpControls === "function") syncXpControls();
@@ -784,6 +792,15 @@ export function renderCharacterSheet({
     }
     if (moveId === "tricks_of_the_trade") {
       return Array.isArray(doc.expertise) ? doc.expertise : [];
+    }
+    if (moveId === "disciple") {
+      const bits = [];
+      if (doc.deity) bits.push(doc.deity);
+      if (Array.isArray(doc.domains) && doc.domains.length) {
+        bits.push(doc.domains.join(" / "));
+      }
+      if (doc.tenet) bits.push(doc.tenet);
+      return bits;
     }
     return [];
   }
