@@ -139,6 +139,10 @@ assert.ok(
   !doc.gear.some((g) => /^Disciple of\s+/i.test(g.description)),
   "disciple/domain must not be gear",
 );
+assert.ok(
+  !doc.gear.some((g) => /^Spell:/i.test(g.description)),
+  "spells must not be gear",
+);
 if (doc.class === "Fighter") {
   assert.ok(doc.favored_weapons.length >= 1);
   assert.equal(doc.expertise.length, 0);
@@ -149,6 +153,11 @@ if (doc.class === "Fighter") {
   assert.equal(doc.deity, "Sun");
   assert.deepEqual(doc.domains, ["Light", "Mercy"]);
   assert.equal(doc.tenet, "Aid the wounded");
+} else if (doc.class === "Magic-User") {
+  assert.equal(doc.spells.length, 2);
+  assert.ok(doc.spells.every((s) => s.memorized && s.name));
+  assert.equal(doc.power, Math.max(1, doc.level + doc.INT));
+  assert.ok(doc.gear.some((g) => /^Spellbook$/i.test(g.description)));
 }
 // Random items (incl. fine) must use table weights, not always 0.
 {

@@ -43,6 +43,17 @@ function xpThreshold(level) {
   return 5 + 5 * Math.max(1, Math.floor(Number(level) || 1));
 }
 
+/** Power max = level + INT (minimum 1). */
+function powerMax(level, intMod) {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  const mod = Math.floor(Number(intMod) || 0);
+  return Math.max(1, lv + mod);
+}
+
+function isMagicUserClass(className) {
+  return /^magic/i.test(String(className || "").trim());
+}
+
 /** Heritage field stores "name — ability"; sheet shows name only (abilities → Slice I). */
 function heritageDisplayName(raw) {
   const s = String(raw ?? "");
@@ -77,6 +88,8 @@ function ensureLevelingFields(doc) {
   if (!Array.isArray(doc.domains)) doc.domains = [];
   if (typeof doc.deity !== "string") doc.deity = "";
   if (typeof doc.tenet !== "string") doc.tenet = "";
+  if (!Array.isArray(doc.spells)) doc.spells = [];
+  if (!Number.isFinite(Number(doc.power))) doc.power = 1;
   for (const key of [...MARKABLE, "luck"]) {
     const maxKey = `${key}_max`;
     if (
@@ -243,6 +256,7 @@ export function renderCharacterSheet({
           "charisma",
           "luck",
           "capacity_mod",
+          "level",
         ].includes(key)
       ) {
         refreshDerived();
@@ -332,6 +346,18 @@ export function renderCharacterSheet({
     }
     if (typeof nextDoc.deity === "string") doc.deity = nextDoc.deity;
     if (typeof nextDoc.tenet === "string") doc.tenet = nextDoc.tenet;
+    if (Array.isArray(nextDoc.spells)) {
+      const spellsFocused = spellList?.contains?.(active);
+      doc.spells = structuredClone(nextDoc.spells);
+      if (!spellsFocused && typeof renderSpells === "function") renderSpells();
+    }
+    if (nextDoc.power !== undefined && Number.isFinite(Number(nextDoc.power))) {
+      const powerEl = fieldInputs.get("power");
+      if (!(preserveFocus && powerEl && active === powerEl)) {
+        doc.power = Math.max(0, Math.floor(Number(nextDoc.power)));
+        if (powerEl) powerEl.value = String(doc.power);
+      }
+    }
 
     if (typeof syncStashControls === "function") syncStashControls();
     if (typeof syncXpControls === "function") syncXpControls();
@@ -355,6 +381,13 @@ export function renderCharacterSheet({
     disabled: "true",
   });
 
+  /** @type {HTMLElement | null} */
+  let spellList = null;
+  /** @type {(() => void) | null} */
+  let renderSpells = null;
+  /** @type {HTMLElement | null} */
+  let powerMaxDisplay = null;
+
   function refreshDerived() {
     for (const [abil, modKey] of [
       ["strength", "STR"],
@@ -375,6 +408,9 @@ export function renderCharacterSheet({
       0,
     );
     doc.armor = armorFromGear(doc.gear);
+    if (powerMaxDisplay) {
+      powerMaxDisplay.textContent = String(powerMax(doc.level, doc.INT));
+    }
     capacityInput.value = String(doc.capacity);
     carriedInput.value = String(doc.carried);
     armorInput.value = String(doc.armor);
@@ -825,6 +861,11 @@ export function renderCharacterSheet({
       if (doc.tenet) bits.push(doc.tenet);
       return bits;
     }
+    if (moveId === "spellcaster") {
+      return Array.isArray(doc.spells)
+        ? doc.spells.map((s) => s.name).filter(Boolean)
+        : [];
+    }
     return [];
   }
 
@@ -917,6 +958,113 @@ export function renderCharacterSheet({
     abilitiesList,
   ]);
   void loadAbilitiesCatalog();
+
+  // Magic-User Spells section (power current/max + spellbook). Hidden for other classes.
+  spellList = el("div", { className: "ft-spell-list" });
+  powerMaxDisplay = el("span", {
+    className: "ft-power-max-value",
+    text: String(powerMax(doc.level, doc.INT)),
+  });
+  const powerInput = bindNumber(
+    "power",
+    el("input", {
+      type: "number",
+      className: "ft-input ft-input-num",
+      min: "0",
+      "aria-label": "Current power",
+    }),
+  );
+
+  renderSpells = function renderSpellsFn() {
+    spellList.replaceChildren();
+    if (!Array.isArray(doc.spells)) doc.spells = [];
+    doc.spells.forEach((spell, index) => {
+      const mem = el("input", {
+        type: "checkbox",
+        className: "ft-spell-memorized",
+        "aria-label": "Memorized",
+      });
+      mem.checked = Boolean(spell.memorized);
+      mem.disabled = readOnly;
+      mem.addEventListener("change", () => {
+        if (readOnly) return;
+        doc.spells[index].memorized = mem.checked;
+        scheduleSave();
+      });
+      const nameInput = el("input", {
+        type: "text",
+        className: "ft-input ft-spell-name",
+        maxlength: "80",
+        placeholder: "Spell name",
+        "aria-label": "Spell name",
+      });
+      nameInput.value = String(spell.name || "");
+      nameInput.disabled = readOnly;
+      nameInput.addEventListener("input", () => {
+        if (readOnly) return;
+        doc.spells[index].name = nameInput.value;
+        scheduleSave();
+        void loadAbilitiesCatalog();
+      });
+      const row = el("div", { className: "ft-spell-row" }, [
+        el("label", { className: "ft-spell-mem-label" }, [
+          mem,
+          el("span", { text: "Mem" }),
+        ]),
+        nameInput,
+      ]);
+      if (!readOnly) {
+        row.append(
+          el("button", {
+            type: "button",
+            className: "ghost-btn ft-spell-remove",
+            text: "×",
+            "aria-label": "Remove spell",
+            onClick: () => {
+              doc.spells.splice(index, 1);
+              renderSpells();
+              scheduleSave();
+              void loadAbilitiesCatalog();
+            },
+          }),
+        );
+      }
+      spellList.append(row);
+    });
+  };
+  renderSpells();
+
+  const addSpell = el("button", {
+    type: "button",
+    className: "ghost-btn ft-add-spell",
+    text: "Add spell",
+    onClick: () => {
+      if (readOnly) return;
+      if (!Array.isArray(doc.spells)) doc.spells = [];
+      doc.spells.push({ name: "", memorized: true });
+      renderSpells();
+      scheduleSave();
+    },
+  });
+  if (readOnly) addSpell.disabled = true;
+
+  const spellsSection = section("Spells", "ft-section-spells", [
+    el("div", { className: "ft-power-row" }, [
+      el("div", { className: "ft-power-current" }, [
+        el("span", { className: "ft-label", text: "Power" }),
+        powerInput,
+      ]),
+      el("div", { className: "ft-power-max" }, [
+        el("span", { className: "ft-label", text: "Max" }),
+        powerMaxDisplay,
+      ]),
+    ]),
+    spellList,
+    addSpell,
+  ]);
+  if (!isMagicUserClass(doc.class)) {
+    spellsSection.hidden = true;
+  }
 
   const levelUpPanel = el("div", {
     className: "ft-level-up-panel",
@@ -1530,6 +1678,7 @@ export function renderCharacterSheet({
     levelUpPanel,
     abilityScores,
     abilities,
+    spellsSection,
     persona,
     gear,
     treasure,
