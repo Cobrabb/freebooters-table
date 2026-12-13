@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import { abilityMod, emptyDocument, type CharacterDocument } from "../characters/document.js";
 import { splitInheritance } from "../characters/stash.js";
+import { armorFromGear, catalogArmorTags } from "../gear/armor.js";
 import { parseFormula, rollDice } from "../dice/roll.js";
 import {
   ABILITIES,
@@ -1128,6 +1129,17 @@ function gearItem(
   return { description, weight, tags, uses };
 }
 
+/** Prefer FotF/seed armor tags when the item is known armor/shield gear. */
+function gearItemWithArmor(
+  description: string,
+  weight = 0,
+  tags = "",
+  uses: number | null = null,
+) {
+  const armorTags = catalogArmorTags(description);
+  return gearItem(description, weight, armorTags ?? tags, uses);
+}
+
 function rollGear(state: ChargenState, broadcasts: LockedRoll[]): RollOutcome {
   if (!state.class) throw new Error("invalid_state");
   const cls = classKey(state.class);
@@ -1167,19 +1179,18 @@ function rollGear(state: ChargenState, broadcasts: LockedRoll[]): RollOutcome {
     );
     const armor = pushRoll("1d6");
     items.push(
-      gearItem(
+      gearItemWithArmor(
         armor.total <= 2
           ? "Leather armor"
           : armor.total <= 4
             ? "Scale armor"
             : "Chainmail",
         armor.total <= 2 ? 1 : armor.total <= 4 ? 3 : 2,
-        "armor",
       ),
     );
     const other = pushRoll("1d6");
-    if (other.total <= 3) items.push(gearItem("Buckler", 1, "armor"));
-    else if (other.total <= 5) items.push(gearItem("Shield", 2, "armor"));
+    if (other.total <= 3) items.push(gearItemWithArmor("Buckler", 1));
+    else if (other.total <= 5) items.push(gearItemWithArmor("Shield", 2));
     else items.push(gearItem("Adventuring gear", 2));
   } else if (cls === "Thief") {
     items.push(gearItem("Knife", 0, "weapon"));
@@ -1211,7 +1222,8 @@ function rollGear(state: ChargenState, broadcasts: LockedRoll[]): RollOutcome {
     const other = pushRoll("1d6");
     if (other.total === 1) items.push(gearItem("Flint & steel", 0));
     else if (other.total <= 3) items.push(gearItem("Lockpicks", 0, "tools"));
-    else if (other.total <= 5) items.push(gearItem("Leather armor", 1, "armor"));
+    else if (other.total <= 5)
+      items.push(gearItemWithArmor("Leather armor", 1));
     else items.push(gearItem("Adventuring gear", 2));
   } else if (cls === "Cleric") {
     items.push(gearItem("Holy symbol", 0, "holy"));
@@ -1243,8 +1255,9 @@ function rollGear(state: ChargenState, broadcasts: LockedRoll[]): RollOutcome {
       const sp = pushRoll("1d6");
       items.push(gearItem(`Collection cup (+${sp.total} sp)`, 0));
     } else if (other.total <= 3) items.push(gearItem("Holy book", 1));
-    else if (other.total <= 5) items.push(gearItem("Leather armor", 1, "armor"));
-    else items.push(gearItem("Chainmail", 2, "armor"));
+    else if (other.total <= 5)
+      items.push(gearItemWithArmor("Leather armor", 1));
+    else items.push(gearItemWithArmor("Chainmail", 2));
   } else {
     // Magic-User
     const garb = pushRoll("1d6");
@@ -1294,7 +1307,7 @@ function rollGear(state: ChargenState, broadcasts: LockedRoll[]): RollOutcome {
   const rand = pushRoll("1d100");
   const itemRow = pickRange(chargenTables.randomItems, rand.total);
   items.push(
-    gearItem(
+    gearItemWithArmor(
       itemRow?.item || "Curious trinket",
       typeof itemRow?.weight === "number" ? itemRow.weight : 0,
     ),
@@ -1364,6 +1377,7 @@ export function buildCharacterDocument(state: ChargenState): CharacterDocument {
   doc.capacity = state.capacity ?? doc.STR + 2;
   doc.gear = state.gear?.items ?? [];
   doc.carried = doc.gear.reduce((s, g) => s + (Number(g.weight) || 0), 0);
+  doc.armor = armorFromGear(doc.gear);
   doc.silver_on_hand = state.silver?.total ?? 0;
   doc.favored_weapons = [];
   doc.expertise = [];
