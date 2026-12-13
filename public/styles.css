@@ -1004,6 +1004,75 @@ body {
   gap: 0.55rem 0.65rem;
 }
 
+.ft-power-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  align-items: end;
+  margin-bottom: 0.55rem;
+}
+
+.ft-power-current,
+.ft-power-max {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.ft-power-max-value {
+  display: inline-block;
+  min-width: 2.5rem;
+  padding: 0.35rem 0.45rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--sheet-ink);
+  border: 1px solid var(--sheet-line);
+  border-radius: 0.3rem;
+  background: rgba(255, 255, 255, 0.45);
+  text-align: center;
+}
+
+.ft-spell-list {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.ft-spell-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.ft-spell-mem-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sheet-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.ft-spell-name {
+  min-width: 0;
+}
+
+.ft-spell-remove {
+  padding: 0.25rem 0.45rem;
+  line-height: 1;
+}
+
+.ft-add-spell {
+  justify-self: start;
+  margin-top: 0.4rem;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.85rem;
+}
+
 .ft-gear-list {
   display: grid;
   gap: 0.35rem;

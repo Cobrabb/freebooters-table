@@ -95,6 +95,13 @@ export type CharacterDocument = {
   domains: string[];
   /** Cleric Disciple tenet. */
   tenet: string;
+  /** Magic-User spellbook entries (class feature, not gear). */
+  spells: SpellEntry[];
+  /**
+   * Magic-User current power (casting budget). Max is computed as
+   * level + INT (minimum 1); current may briefly exceed max (e.g. Thaumaturge).
+   */
+  power: number;
   STR: number;
   CON: number;
   DEX: number;
@@ -102,6 +109,12 @@ export type CharacterDocument = {
   WIS: number;
   CHA: number;
   LUC: number;
+};
+
+/** One inscribed spell; memorized flag tracks Study Spellbook / accidents. */
+export type SpellEntry = {
+  name: string;
+  memorized: boolean;
 };
 
 /** Modifier from the temporary (current) score. Temporary may fall below 3 when burned. */
@@ -115,6 +128,17 @@ export function abilityMod(score: number): number {
   if (s <= 15) return 1;
   if (s <= 17) return 2;
   return 3;
+}
+
+/** Magic-User power maximum: current level + INT (minimum 1). */
+export function powerMax(level: number, intMod: number): number {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  const mod = Math.floor(Number(intMod) || 0);
+  return Math.max(1, lv + mod);
+}
+
+export function isMagicUserClass(className: string): boolean {
+  return /^magic/i.test(String(className || "").trim());
 }
 
 function clampPermanent(score: number): number {
@@ -180,6 +204,8 @@ export function emptyDocument(name = "Unnamed Freebooter"): CharacterDocument {
     deity: "",
     domains: [],
     tenet: "",
+    spells: [],
+    power: 1,
     STR: mod,
     CON: mod,
     DEX: mod,
@@ -202,6 +228,10 @@ function asString(value: unknown, fallback = ""): string {
 export const MAX_FAVORED_WEAPONS = 3;
 export const MAX_EXPERTISE = 5;
 export const MAX_DOMAINS = 2;
+export const MAX_SPELLS = 40;
+
+/** Prod / chargen shape: gear row `Spell: Blight Ray`, tags: "spell". */
+export const SPELL_GEAR_RE = /^Spell:\s*(.+)$/i;
 
 /** Unique string list (preserves order); used for favored weapons / expertise. */
 function normalizeChoiceList(raw: unknown, max: number): string[] {
@@ -234,6 +264,61 @@ function extractExpertiseFromGearRaw(raw: unknown): string[] {
     if (value) found.push(value);
   }
   return normalizeChoiceList(found, MAX_EXPERTISE);
+}
+
+export function parseSpellGearDescription(description: string): string | null {
+  const m = SPELL_GEAR_RE.exec(String(description || "").trim());
+  if (!m?.[1]) return null;
+  const name = m[1].trim().slice(0, 80);
+  return name || null;
+}
+
+/** Legacy chargen wrote starting spells as gear `Spell: …` (all memorized). */
+export function extractSpellsFromGearRaw(raw: unknown): SpellEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: SpellEntry[] = [];
+  for (const item of raw) {
+    const row =
+      item && typeof item === "object"
+        ? (item as Record<string, unknown>)
+        : null;
+    const desc = row ? asString(row.description) : "";
+    const name = parseSpellGearDescription(desc);
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name, memorized: true });
+    if (out.length >= MAX_SPELLS) break;
+  }
+  return out;
+}
+
+function normalizeSpells(raw: unknown): SpellEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: SpellEntry[] = [];
+  for (const item of raw) {
+    if (typeof item === "string") {
+      const name = item.trim().slice(0, 80);
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ name, memorized: true });
+    } else if (item && typeof item === "object") {
+      const row = item as Record<string, unknown>;
+      const name = asString(row.name).trim().slice(0, 80);
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ name, memorized: Boolean(row.memorized) });
+    }
+    if (out.length >= MAX_SPELLS) break;
+  }
+  return out;
 }
 
 /**
@@ -282,7 +367,8 @@ export function extractDiscipleFromGearRaw(
 function isLegacyFeatureGear(description: string): boolean {
   return (
     /^Expertise:\s*/i.test(description) ||
-    DISCIPLE_GEAR_RE.test(description.trim())
+    DISCIPLE_GEAR_RE.test(description.trim()) ||
+    SPELL_GEAR_RE.test(description.trim())
   );
 }
 
@@ -353,7 +439,8 @@ export function mergeDocument(
           key !== "advanced_moves" &&
           key !== "favored_weapons" &&
           key !== "expertise" &&
-          key !== "domains",
+          key !== "domains" &&
+          key !== "spells",
       ),
     ),
   } as CharacterDocument;
@@ -416,6 +503,18 @@ export function mergeDocument(
   if (!next.deity && legacyDisciple) next.deity = legacyDisciple.deity;
   if (!next.tenet && legacyDisciple) next.tenet = legacyDisciple.tenet;
 
+  const legacySpells = extractSpellsFromGearRaw(rawGear);
+  if ("spells" in patch) {
+    next.spells = normalizeSpells(patch.spells);
+  } else if (!Array.isArray(next.spells)) {
+    next.spells = legacySpells;
+  } else {
+    next.spells = normalizeSpells(next.spells);
+    if (next.spells.length === 0 && legacySpells.length > 0) {
+      next.spells = legacySpells;
+    }
+  }
+
   next.character_name = asString(next.character_name, base.character_name).slice(
     0,
     64,
@@ -474,6 +573,20 @@ export function mergeDocument(
   // Armor is derived from gear tag statistics (e.g. "1 armor", "+1 armor"),
   // same way carried is derived from gear weights.
   next.armor = armorFromGear(next.gear);
+
+  const maxPower = powerMax(next.level, next.INT);
+  if (Object.prototype.hasOwnProperty.call(patch, "power")) {
+    next.power = Math.max(0, Math.floor(asNumber(patch.power, maxPower)));
+  } else {
+    // Legacy Magic-User sheets omit power; seed to max on full document load.
+    const storedOmitsPower =
+      isMagicUserClass(next.class) &&
+      Object.prototype.hasOwnProperty.call(patch, "class") &&
+      Object.prototype.hasOwnProperty.call(patch, "level");
+    next.power = storedOmitsPower
+      ? maxPower
+      : Math.max(0, Math.floor(asNumber(next.power, maxPower)));
+  }
 
   return next;
 }

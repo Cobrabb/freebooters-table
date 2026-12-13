@@ -15,6 +15,7 @@ export function openDatabase(env: AppEnv): AppDatabase {
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   migrate(db);
+  // Close before spawning db-migrate so SQLite isn't locked; reopen after.
   db.close();
   applyDataMigrations(env.databasePath);
   const ready = new Database(env.databasePath);
