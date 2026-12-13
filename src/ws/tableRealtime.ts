@@ -57,6 +57,7 @@ export type TableRealtimeHub = {
   broadcastCharacter: (payload: unknown) => void;
   broadcastSuggestion: (payload: unknown) => void;
   broadcastNote: (payload: unknown) => void;
+  broadcastShop: (payload: unknown) => void;
   broadcastRoll: (event: Omit<RollEvent, "id" | "timestamp">) => void;
   /** Judge: update live presence displayName for an ft_player id. */
   setPlayerDisplayName: (playerId: string, displayName: string) => boolean;
@@ -284,6 +285,9 @@ export function attachTableRealtime(
       broadcast(payload);
     },
     broadcastNote(payload: unknown) {
+      broadcast(payload);
+    },
+    broadcastShop(payload: unknown) {
       broadcast(payload);
     },
     broadcastRoll(partial) {

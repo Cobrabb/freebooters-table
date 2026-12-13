@@ -149,6 +149,147 @@ async function refreshNotes() {
   return data;
 }
 
+async function refreshShops() {
+  const res = await fetch("/api/shops", { credentials: "same-origin" });
+  if (!res.ok) throw new Error(`shops HTTP ${res.status}`);
+  const data = await res.json();
+  table.setShops?.(data.shops ?? []);
+}
+
+async function peepShop(id) {
+  const res = await fetch(`/api/shops/${id}`, {
+    credentials: "same-origin",
+  });
+  if (res.status === 403) {
+    setWsStatus("Shop is inactive", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Could not open shop (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json();
+  await table.openShopTab?.(data.shop);
+}
+
+async function createShop() {
+  const res = await fetch("/api/shops", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Shop", active: false }),
+  });
+  if (!res.ok) {
+    setWsStatus(`Shop create failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json();
+  await refreshShops();
+  await table.openShopTab?.(data.shop);
+}
+
+async function deleteShop(id, name) {
+  const res = await fetch(`/api/shops/${id}`, {
+    method: "DELETE",
+    credentials: "same-origin",
+  });
+  if (!res.ok) {
+    setWsStatus(`Delete failed (${res.status})`, "err");
+    return;
+  }
+  table.removeShop?.(id);
+  await refreshShops();
+  setWsStatus(`Deleted ${name || "shop"}`, "ok");
+}
+
+async function patchShop(id, payload, expectedRevision) {
+  const body = { ...payload, expectedRevision };
+  const res = await fetch(`/api/shops/${id}`, {
+    method: "PATCH",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 403) {
+    setWsStatus("Edit rejected — judge only", "err");
+    return;
+  }
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 409) {
+    setWsStatus("Shop edit conflict — refreshed", "err");
+    if (data.shop) {
+      table.applyShopUpdate?.(data.shop, { soft: true });
+    } else {
+      await peepShop(id);
+    }
+    await refreshShops();
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Shop save failed (${res.status})`, "err");
+    return;
+  }
+  table.applyShopUpdate?.(data.shop, { soft: true });
+  await refreshShops();
+}
+
+async function buyShopItem(shopId, itemId, characterId, expectedRevision) {
+  const open = table.getOpenCharacter?.(characterId);
+  let revision = expectedRevision ?? open?.revision;
+  if (revision == null) {
+    const res = await fetch(`/api/characters/${characterId}`, {
+      credentials: "same-origin",
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      revision = data.character?.revision;
+    }
+  }
+  const body = {
+    characterId,
+    itemId,
+    expectedRevision: revision,
+  };
+  const res = await fetch(`/api/shops/${shopId}/buy`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 409) {
+    setWsStatus("Buy conflict — refreshed sheet", "err");
+    if (data.character) {
+      table.applyCharacterUpdate?.(data.character, { soft: true });
+    }
+    await refreshCharacters();
+    return;
+  }
+  if (!res.ok) {
+    const msg =
+      data.error === "insufficient_silver"
+        ? "Not enough silver"
+        : data.error === "not_listed"
+          ? "Item not listed"
+          : data.error === "shop_inactive"
+            ? "Shop inactive"
+            : data.error === "character_unavailable"
+              ? "Character unavailable"
+              : `Buy failed (${res.status})`;
+    setWsStatus(msg, "err");
+    if (data.character) {
+      table.applyCharacterUpdate?.(data.character, { soft: true });
+    }
+    return;
+  }
+  if (data.character) {
+    table.applyCharacterUpdate?.(data.character, { soft: true });
+  }
+  await refreshCharacters();
+  const label = data.item?.description || "item";
+  setWsStatus(`Bought ${label}`, "ok");
+}
+
 async function peepCharacter(id) {
   const res = await fetch(`/api/characters/${id}`, {
     credentials: "same-origin",
@@ -682,6 +823,11 @@ const table = createTableShell({
   onCreateSuggestion: createSuggestion,
   onEditSuggestion: editSuggestion,
   onUpvoteSuggestion: upvoteSuggestion,
+  onCreateShop: createShop,
+  onPeepShop: peepShop,
+  onPatchShop: patchShop,
+  onDeleteShop: deleteShop,
+  onBuyShopItem: buyShopItem,
 });
 
 const chargen = createChargenWizard({
@@ -741,6 +887,21 @@ function startRealtime() {
         refreshCharacters().catch(() => {});
       }
     },
+    onShop(msg) {
+      if (msg.type === "shop.created") {
+        refreshShops().catch(() => {});
+        return;
+      }
+      if (msg.type === "shop.updated" && msg.shop) {
+        table.applyShopUpdate?.(msg.shop);
+        refreshShops().catch(() => {});
+        return;
+      }
+      if (msg.type === "shop.deleted" && msg.shopId) {
+        table.removeShop?.(msg.shopId);
+        refreshShops().catch(() => {});
+      }
+    },
     onNote(msg) {
       if (msg.type === "note.created") {
         refreshNotes().catch(() => {});
@@ -775,6 +936,7 @@ async function showTable() {
     // Stamp ft_player before WebSocket so presence can include playerId.
     await refreshCharacters();
     await refreshNotes();
+    await refreshShops();
   } catch (err) {
     setWsStatus(
       `Character list failed: ${err instanceof Error ? err.message : String(err)}`,

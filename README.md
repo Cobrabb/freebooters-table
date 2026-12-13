@@ -121,6 +121,14 @@ npm run feedback:complete -- <issue#>                     # close + DELETE every
 
 `JUDGE_PIN` (default `787878`) for auth; `gh` auth for Issues. Loose ideas get `[Needs definition]` + `needs-definition`; borderline leans loose. Re-pulls skip ids already on an open `from-feedback` Issue.
 
+### Shops (schema_version 9 on mondo; product PR uses v8)
+
+- `shops` — `id`, `name`, `active`, `document_json` (items with optional `silver` sell price), `revision`, timestamps
+- Blank/`null` silver = not listed for sale. Only **active** shops are open to players.
+- Fresh DB seeds FotF Marketplace catalogs (one shop per item type) from Basic Rules (3-13-2019).
+- Routes: `GET/POST /api/shops`, `GET/PATCH/DELETE /api/shops/:id`, `POST /api/shops/:id/buy`
+
+
 ## Environment
 
 | Variable | Default | Notes |
@@ -149,12 +157,13 @@ src/
   judge/             # Judge SQLite backup download
   suggestions/       # Feedback stubs + judge moderation
   config/env.ts
-  db/client.ts       # SQLite schema migrate (characters, notes, suggestions, sessions)
+  db/client.ts       # SQLite schema migrate (characters, notes, shops, suggestions, sessions)
+  shops/             # Marketplace shops (seed, buy, judge CRUD)
   app.ts
   index.ts
-public/              # PIN gate + table shell + sheets + notes (app.js, table.js, notes.js, …)
+public/              # PIN gate + table shell + sheets + notes + shops (app.js, table.js, notes.js, shops.js, …)
 src/dice/roll.ts     # Server-authoritative polyhedral rolls
-src/ws/tableRealtime.ts  # Presence + dice + sheet/note events
+src/ws/tableRealtime.ts  # Presence + dice + sheet/note/shop events
 assets/template/     # Roll20 sheet for later sheet-adapt
 vendor/              # FotF2e Basic Rules PDF
 data/                # SQLite (gitignored contents)
