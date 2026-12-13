@@ -28,8 +28,8 @@ const SIZES = [
   { id: "l", label: "L", brush: 14, eraser: 28 },
 ];
 
-const CANVAS_WIDTH = 640;
-const CANVAS_HEIGHT = 260;
+const CANVAS_WIDTH = 1280;
+const CANVAS_HEIGHT = 520;
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);

@@ -872,7 +872,7 @@ body {
 }
 
 .ft-whiteboard-canvas-wrap {
-  width: min(640px, 100%);
+  width: min(1280px, 100%);
   max-width: 100%;
   line-height: 0;
 }
@@ -881,8 +881,8 @@ body {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 640 / 260;
-  max-height: min(260px, calc(100vh - 26rem));
+  aspect-ratio: 1280 / 520;
+  max-height: min(520px, calc(100vh - 26rem));
   background: #f7f3e8;
   border: 1px solid rgba(15, 26, 23, 0.22);
   border-radius: 0.25rem;
