@@ -127,9 +127,29 @@ function migrate(db: AppDatabase): void {
     CREATE INDEX IF NOT EXISTS notes_updated_at_idx ON notes (updated_at DESC);
   `);
 
+  // Player whiteboards — same visibility/archive lifecycle as notes.
+  // Merge-time: always-permanent prod backup first; CI on main applies this.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS whiteboards (
+      id TEXT PRIMARY KEY NOT NULL,
+      owner_id TEXT NOT NULL,
+      owner_name TEXT NOT NULL DEFAULT 'Player',
+      name TEXT NOT NULL DEFAULT 'Whiteboard',
+      visibility TEXT NOT NULL DEFAULT 'private',
+      archived INTEGER NOT NULL DEFAULT 0,
+      document_json TEXT NOT NULL DEFAULT '{}',
+      revision INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS whiteboards_owner_id_idx ON whiteboards (owner_id);
+    CREATE INDEX IF NOT EXISTS whiteboards_updated_at_idx ON whiteboards (updated_at DESC);
+  `);
+
   const upsertSchema = db.prepare(
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "8" });
+  upsertSchema.run({ key: "schema_version", value: "9" });
 }

@@ -19,6 +19,7 @@
     "better-sqlite3": "^11.8.1",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "signature_pad": "^5.1.9",
     "ws": "^8.18.0"
   },
   "devDependencies": {

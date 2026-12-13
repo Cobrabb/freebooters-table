@@ -18,9 +18,10 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 - **Custom dice expressions** (e.g. `3d6+1`): any face size 2–1000, numeric modifiers; polyhedral shapes for standard dice, square for weird faces
 - **Character sheets** adapted from the Roll20 Freebooters template: SQLite JSON, owner edit / others read-only, treasure/gear/stash persist, peep opens on *your* table only
 - **Player notes** under each seat’s carrot: private / public / open visibility, optional carry section, archive + judge restore/delete (`/api/notes`)
+- **Whiteboards** under the same carrot: private / public / open, signature_pad strokes, archive + judge restore/delete (`/api/whiteboards`)
 - Guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls)
 - **Suggestions** tab: RetroTool-style note cards with +1 votes via `/api/suggestions` + `suggestions` / `suggestion_votes` tables, live WS updates
-- **Judge powers:** edit/archive/delete any sheet or note, download SQLite backup, remove / mass-clear suggestions
+- **Judge powers:** edit/archive/delete any sheet, note, or whiteboard, download SQLite backup, remove / mass-clear suggestions
 - One-command local run via `npm` or Docker Compose
 
 Not yet: local multi-browser acceptance gate (prod host already live for game night).
@@ -92,7 +93,7 @@ App binds to `127.0.0.1:3000` on the host. SQLite persists in `./data`.
 | `POST /auth/pin` | Validates player or judge PIN; sets **HttpOnly** `ft_session` cookie with `role` (`player` \| `judge`) |
 | Rate limit | Failed PIN attempts per IP → 429 + `Retry-After` after threshold |
 | `GET /auth/me`, `/api/*` | Require session; responses include `isJudge` / `role` |
-| Judge powers | Edit/archive/delete any character or note; `GET /api/judge/backup`; `DELETE /api/suggestions` (+ `/:id`) |
+| Judge powers | Edit/archive/delete any character, note, or whiteboard; `GET /api/judge/backup`; `DELETE /api/suggestions` (+ `/:id`) |
 | `GET /ws` | WebSocket upgrade requires session cookie |
 | `GET /health`, static `/` | Public |
 
@@ -132,15 +133,16 @@ src/
   auth/              # Player + judge PIN hash, rate limit, sessions, routes, middleware
   characters/        # Sheets, archive/dead, stash, revision
   notes/             # Player notes (private/public/open) + optional carry
+  whiteboards/       # Player whiteboards (private/public/open) + signature_pad strokes
   judge/             # Judge SQLite backup download
   suggestions/       # Feedback stubs + judge moderation
   config/env.ts
-  db/client.ts       # SQLite schema migrate (characters, notes, suggestions, sessions)
+  db/client.ts       # SQLite schema migrate (characters, notes, whiteboards, suggestions, sessions)
   app.ts
   index.ts
-public/              # PIN gate + table shell + sheets + notes (app.js, table.js, notes.js, …)
+public/              # PIN gate + table shell + sheets + notes + whiteboards
 src/dice/roll.ts     # Server-authoritative polyhedral rolls
-src/ws/tableRealtime.ts  # Presence + dice + sheet/note events
+src/ws/tableRealtime.ts  # Presence + dice + sheet/note/whiteboard events
 assets/template/     # Roll20 sheet for later sheet-adapt
 vendor/              # FotF2e Basic Rules PDF
 data/                # SQLite (gitignored contents)
@@ -172,3 +174,13 @@ npm run fly:deploy-ref -- <branch|tag|sha>   # rollback without changing your ch
 ```
 
 Also: `fly releases --app freebooters-table` / `fly releases rollback`.
+
+## SQLite schema / merge
+
+In-app migrate in `src/db/client.ts` (`CREATE TABLE IF NOT EXISTS`, `schema_version`). Whiteboards are **schema_version 9** on this branch (notes is 8). Additive; no data rewrite.
+
+**Merge-time backup (Jacob asks for merge; not at PR-open):**
+
+1. If the PR includes a SQLite migration (in-app schema or `scripts/migrations`), run the prod backup tool first. That pull is **always permanent**, even if a permanent backup is newer than 24h (`npm run db:backup:prod -- --permanent` on this branch; mondo’s `db:backup:prod:always-permanent` when that script is present).
+2. Inspect/debug pulls keep the 24h permanent cadence.
+3. **Merge/CI** (deploy on `main`) applies the migration on Fly. Do not run prod migrate by hand unless Jacob says so.

@@ -13,6 +13,8 @@ import {
   touchOwnerName,
   transferSeatOwnership,
 } from "../characters/store.js";
+import { touchNoteOwnerName } from "../notes/store.js";
+import { touchWhiteboardOwnerName } from "../whiteboards/store.js";
 
 export type JudgeEventSink = {
   /** Live presence rename for a connected ft_player id. */
@@ -91,6 +93,8 @@ export function createJudgeRouter(
         return;
       }
       touchOwnerName(db, ownerId, displayName);
+      touchNoteOwnerName(db, ownerId, displayName);
+      touchWhiteboardOwnerName(db, ownerId, displayName);
       events.setPlayerDisplayName?.(ownerId, displayName);
     }
 

@@ -5,6 +5,7 @@
 import { renderCharacterSheet } from "./sheet.js";
 import { renderFeedbackBoard } from "./feedback.js";
 import { renderNoteSheet } from "./notes.js";
+import { renderWhiteboardSheet } from "./whiteboard.js";
 
 const POLYHEDRAL = [4, 6, 8, 10, 12, 20, 100];
 const FEEDBACK_TAB_ID = "tab-feedback";
@@ -55,6 +56,11 @@ export function createTableShell({
   onPatchNote,
   onArchiveNote,
   onDeleteNote,
+  onCreateWhiteboard,
+  onPeepWhiteboard,
+  onPatchWhiteboard,
+  onArchiveWhiteboard,
+  onDeleteWhiteboard,
   onDownloadBackup,
   onClearSuggestions,
   onRemoveSuggestion,
@@ -78,7 +84,7 @@ export function createTableShell({
   const rollFeed = root.querySelector("#roll-feed");
   const diceTray = root.querySelector("#dice-tray");
 
-  /** @type {{ id: string; kind: "character" | "feedback" | "note"; title: string; characterId?: string; noteId?: string; ownedByMe?: boolean; canEdit?: boolean; character?: any; note?: any }[]} */
+  /** @type {{ id: string; kind: "character" | "feedback" | "note" | "whiteboard"; title: string; characterId?: string; noteId?: string; boardId?: string; ownedByMe?: boolean; canEdit?: boolean; character?: any; note?: any; board?: any }[]} */
   let openTabs = [];
   /** @type {string | null} */
   let activeId = null;
@@ -95,6 +101,8 @@ export function createTableShell({
   /** @type {any[]} */
   let notes = [];
   /** @type {any[]} */
+  let whiteboards = [];
+  /** @type {any[]} */
   let suggestionItems = [];
   /** @type {boolean} */
   let isJudge = false;
@@ -104,7 +112,7 @@ export function createTableShell({
   const showArchivedByPlayer = new Set();
   /** @type {string | null} */
   let playerEditOwnerId = null;
-  /** @type {ReturnType<typeof renderCharacterSheet> | ReturnType<typeof renderFeedbackBoard> | ReturnType<typeof renderNoteSheet> | null} */
+  /** @type {ReturnType<typeof renderCharacterSheet> | ReturnType<typeof renderFeedbackBoard> | ReturnType<typeof renderNoteSheet> | ReturnType<typeof renderWhiteboardSheet> | null} */
   let sheetView = null;
 
   function closePlayerEditMenu() {
@@ -337,6 +345,13 @@ export function createTableShell({
     renderCharacters();
   }
 
+  function actorOwns(item, fallback) {
+    if (!item) return !!fallback;
+    if (selfPlayerId && item.ownerId && item.ownerId === selfPlayerId) return true;
+    if (item.ownedByMe === true) return true;
+    return !!fallback;
+  }
+
   function sortSheets(list) {
     return [...list].sort((a, b) => {
       const arch = Number(sheetIsArchived(a)) - Number(sheetIsArchived(b));
@@ -346,7 +361,7 @@ export function createTableShell({
   }
 
   function buildPlayerGroups() {
-    /** @type {Map<string, { ownerId: string; name: string; connected: boolean; characters: any[]; notes: any[] }>} */
+    /** @type {Map<string, { ownerId: string; name: string; connected: boolean; characters: any[]; notes: any[]; whiteboards: any[] }>} */
     const groups = new Map();
 
     function ensureGroup(ownerId, name) {
@@ -357,6 +372,7 @@ export function createTableShell({
           connected: false,
           characters: [],
           notes: [],
+          whiteboards: [],
         });
       }
       return groups.get(ownerId);
@@ -374,6 +390,13 @@ export function createTableShell({
       const g = ensureGroup(ownerId, n.ownerName || "Player");
       g.notes.push(n);
       if (n.ownerName) g.name = n.ownerName;
+    }
+
+    for (const b of whiteboards) {
+      const ownerId = b.ownerId || "unknown";
+      const g = ensureGroup(ownerId, b.ownerName || "Player");
+      g.whiteboards.push(b);
+      if (b.ownerName) g.name = b.ownerName;
     }
 
     for (const p of presenceRaw) {
@@ -408,7 +431,12 @@ export function createTableShell({
         ).length;
         const activeNoteCount = group.notes.filter((n) => !n.archived).length;
         const archivedNoteCount = group.notes.filter((n) => n.archived).length;
-        const archivedCount = archivedSheetCount + archivedNoteCount;
+        const activeBoardCount = group.whiteboards.filter((b) => !b.archived)
+          .length;
+        const archivedBoardCount = group.whiteboards.filter((b) => b.archived)
+          .length;
+        const archivedCount =
+          archivedSheetCount + archivedNoteCount + archivedBoardCount;
         const isOwnGroup = !!(
           selfPlayerId && group.ownerId === selfPlayerId
         );
@@ -428,8 +456,12 @@ export function createTableShell({
           activeNoteCount > 0
             ? ` · ${activeNoteCount} note${activeNoteCount === 1 ? "" : "s"}`
             : "";
+        const boardBit =
+          activeBoardCount > 0
+            ? ` · ${activeBoardCount} board${activeBoardCount === 1 ? "" : "s"}`
+            : "";
         header.querySelector(".player-carrot-meta span").textContent =
-          `${group.connected ? "connected" : "offline"} · ${sheetBit}${noteBit}${
+          `${group.connected ? "connected" : "offline"} · ${sheetBit}${noteBit}${boardBit}${
             archivedCount ? ` · ${archivedCount} archived` : ""
           }`;
         header.addEventListener("click", () => {
@@ -493,6 +525,12 @@ export function createTableShell({
           newNote.textContent = "New note";
           newNote.addEventListener("click", () => onCreateNote?.());
           groupControls.append(newNote);
+          const newBoard = document.createElement("button");
+          newBoard.type = "button";
+          newBoard.className = "ghost-btn archive-toggle";
+          newBoard.textContent = "New whiteboard";
+          newBoard.addEventListener("click", () => onCreateWhiteboard?.());
+          groupControls.append(newBoard);
           hasGroupControls = true;
         }
 
@@ -680,7 +718,86 @@ export function createTableShell({
           body.append(row);
         }
 
-        if (visible.length === 0 && visibleNotes.length === 0) {
+        const visibleBoards = sortSheets(
+          group.whiteboards.filter((b) => showArchived || !b.archived),
+        );
+
+        for (const b of visibleBoards) {
+          const row = document.createElement("div");
+          row.className = "character-item board-item";
+          if (b.archived) row.classList.add("archived");
+
+          const meta = document.createElement("div");
+          meta.className = "character-meta";
+          meta.innerHTML = `<strong></strong><span></span>`;
+          meta.querySelector("strong").textContent = b.name || "Whiteboard";
+          const vis = b.visibility || "private";
+          meta.querySelector("span").textContent = `Board · ${vis}${
+            b.ownedByMe ? " · yours" : isJudge ? " · judge" : ""
+          }${b.archived ? " · archived" : ""}`;
+
+          const actions = document.createElement("div");
+          actions.className = "character-actions";
+
+          const canEditBoard = !!(b.canEdit || b.ownedByMe || isJudge);
+          const openLabel =
+            b.ownedByMe || (isJudge && canEditBoard) || b.visibility === "open"
+              ? "Open"
+              : "Peep";
+          actions.append(
+            iconActionButton({
+              icon: "eye",
+              label: openLabel,
+              onClick: () => onPeepWhiteboard?.(b.id),
+            }),
+          );
+
+          if (!b.archived && (b.ownedByMe || isJudge)) {
+            actions.append(
+              iconActionButton({
+                icon: "trash",
+                label: "Archive",
+                onClick: () => {
+                  if (!window.confirm("Are you sure?")) return;
+                  onArchiveWhiteboard?.(b.id, true);
+                },
+              }),
+            );
+          }
+
+          if (b.archived && isJudge) {
+            actions.append(
+              iconActionButton({
+                icon: "up",
+                label: "Unarchive",
+                onClick: () => {
+                  if (!window.confirm("Are you sure?")) return;
+                  onArchiveWhiteboard?.(b.id, false);
+                },
+              }),
+            );
+          }
+
+          if (isJudge) {
+            actions.append(
+              iconActionButton({
+                icon: "x",
+                label: "Delete",
+                className: "danger-btn",
+                onClick: () => onDeleteWhiteboard?.(b.id, b.name),
+              }),
+            );
+          }
+
+          row.append(meta, actions);
+          body.append(row);
+        }
+
+        if (
+          visible.length === 0 &&
+          visibleNotes.length === 0 &&
+          visibleBoards.length === 0
+        ) {
           const empty = document.createElement("p");
           empty.className = "panel-note";
           empty.textContent = "No sheets yet.";
@@ -708,6 +825,15 @@ export function createTableShell({
     isJudge = !!getIsJudge?.();
     for (const n of notes) {
       if ((n.ownedByMe || isJudge) && n.ownerId) expandedPlayers.add(n.ownerId);
+    }
+    renderCharacters();
+  }
+
+  function setWhiteboards(list) {
+    whiteboards = list ?? [];
+    isJudge = !!getIsJudge?.();
+    for (const b of whiteboards) {
+      if ((b.ownedByMe || isJudge) && b.ownerId) expandedPlayers.add(b.ownerId);
     }
     renderCharacters();
   }
@@ -862,6 +988,48 @@ export function createTableShell({
         onServerSync(serverNote) {
           if (!serverNote) return;
           applyNoteUpdate(serverNote, { soft: true });
+        },
+      });
+      return;
+    }
+
+    if (doc.kind === "whiteboard") {
+      if (!doc.board) {
+        surfaceEmpty.hidden = false;
+        surfaceDoc.hidden = true;
+        surfaceDoc.replaceChildren();
+        return;
+      }
+      surfaceEmpty.hidden = true;
+      surfaceDoc.hidden = false;
+      surfaceDoc.replaceChildren();
+      const canEdit = !!(doc.canEdit || doc.ownedByMe);
+      const canSetVisibility = !!(doc.ownedByMe || isJudge);
+      sheetView = renderWhiteboardSheet({
+        mount: surfaceDoc,
+        board: doc.board,
+        readOnly: !canEdit,
+        canSetVisibility,
+        onChange(payload, meta = {}) {
+          if (!canEdit) return;
+          if (payload.name) {
+            doc.board = { ...doc.board, name: payload.name };
+            doc.title = payload.name;
+          }
+          if (payload.visibility) {
+            doc.board = { ...doc.board, visibility: payload.visibility };
+          }
+          if (payload.document) {
+            doc.board = { ...doc.board, document: payload.document };
+          }
+          renderTabChrome();
+          const expectedRevision =
+            meta.expectedRevision ?? doc.board.revision ?? 1;
+          onPatchWhiteboard?.(doc.boardId, payload, expectedRevision);
+        },
+        onServerSync(serverBoard) {
+          if (!serverBoard) return;
+          applyWhiteboardUpdate(serverBoard, { soft: true });
         },
       });
       return;
@@ -1045,22 +1213,33 @@ export function createTableShell({
         ownedByMe: note.ownedByMe ?? notes[rosterIdx].ownedByMe,
         canEdit: note.canEdit ?? notes[rosterIdx].canEdit,
       };
-    } else if (note.id && note.visibility) {
+    } else if (
+      note.id &&
+      (note.visibility === "public" ||
+        note.visibility === "open" ||
+        actorOwns(note) ||
+        getIsJudge?.())
+    ) {
       // Newly visible note (e.g. flipped from private → public).
       notes = [
         {
           ...note,
-          ownedByMe: !!note.ownedByMe,
+          ownedByMe: !!note.ownedByMe || actorOwns(note),
           canEdit: !!note.canEdit,
         },
         ...notes,
       ];
     }
 
-    // Private notes vanishing from this client's view
+    // Private notes vanishing from this client's view.
+    // WS summaries omit ownedByMe — infer from ownerId / existing roster.
+    const noteMine = actorOwns(
+      note,
+      (rosterIdx >= 0 && notes[rosterIdx].ownedByMe) || tab?.ownedByMe,
+    );
     if (
       note.visibility === "private" &&
-      !note.ownedByMe &&
+      !noteMine &&
       !getIsJudge?.() &&
       rosterIdx >= 0
     ) {
@@ -1111,6 +1290,161 @@ export function createTableShell({
         });
       } else if (typeof sheetView.setRevision === "function") {
         sheetView.setRevision(tab.note.revision);
+      }
+      renderTabChrome();
+      renderCharacters();
+      return;
+    }
+    renderTabChrome();
+    renderCharacters();
+  }
+
+  async function openWhiteboardTab(board) {
+    const max = tabCapacity();
+    const canEdit = !!(
+      board.canEdit ||
+      board.ownedByMe ||
+      getIsJudge?.() ||
+      board.visibility === "open"
+    );
+    const existing = openTabs.find(
+      (t) => t.kind === "whiteboard" && t.boardId === board.id,
+    );
+    if (existing) {
+      activeId = existing.id;
+      existing.board = board;
+      existing.title = board.name || existing.title;
+      existing.ownedByMe = !!board.ownedByMe;
+      existing.canEdit = canEdit;
+      renderTabs();
+      return;
+    }
+    if (openTabs.length >= max) {
+      tabBudget.textContent = `Tab limit ${max} for this screen width — close a tab first`;
+      return;
+    }
+    const id = `board-${board.id}`;
+    openTabs = [
+      ...openTabs,
+      {
+        id,
+        kind: "whiteboard",
+        title: board.name || "Whiteboard",
+        boardId: board.id,
+        ownedByMe: !!board.ownedByMe,
+        canEdit,
+        board,
+      },
+    ];
+    activeId = id;
+    renderTabs();
+  }
+
+  function removeWhiteboard(boardId) {
+    whiteboards = whiteboards.filter((b) => b.id !== boardId);
+    const tab = openTabs.find(
+      (t) => t.kind === "whiteboard" && t.boardId === boardId,
+    );
+    if (tab) closeTab(tab.id);
+    renderCharacters();
+  }
+
+  function applyWhiteboardUpdate(board, opts = {}) {
+    const tab = openTabs.find(
+      (t) => t.kind === "whiteboard" && t.boardId === board.id,
+    );
+    const rosterIdx = whiteboards.findIndex((b) => b.id === board.id);
+
+    if (rosterIdx >= 0) {
+      whiteboards[rosterIdx] = {
+        ...whiteboards[rosterIdx],
+        name: board.name ?? whiteboards[rosterIdx].name,
+        visibility: board.visibility ?? whiteboards[rosterIdx].visibility,
+        archived:
+          board.archived != null
+            ? !!board.archived
+            : whiteboards[rosterIdx].archived,
+        strokeCount: board.strokeCount ?? whiteboards[rosterIdx].strokeCount,
+        revision: board.revision ?? whiteboards[rosterIdx].revision,
+        ownerName: board.ownerName ?? whiteboards[rosterIdx].ownerName,
+        updatedAt: board.updatedAt ?? whiteboards[rosterIdx].updatedAt,
+        ownedByMe: board.ownedByMe ?? whiteboards[rosterIdx].ownedByMe,
+        canEdit: board.canEdit ?? whiteboards[rosterIdx].canEdit,
+      };
+    } else if (
+      board.id &&
+      (board.visibility === "public" ||
+        board.visibility === "open" ||
+        actorOwns(board) ||
+        getIsJudge?.())
+    ) {
+      whiteboards = [
+        {
+          ...board,
+          ownedByMe: !!board.ownedByMe || actorOwns(board),
+          canEdit: !!board.canEdit,
+        },
+        ...whiteboards,
+      ];
+    }
+
+    const boardMine = actorOwns(
+      board,
+      (rosterIdx >= 0 && whiteboards[rosterIdx].ownedByMe) || tab?.ownedByMe,
+    );
+    if (
+      board.visibility === "private" &&
+      !boardMine &&
+      !getIsJudge?.() &&
+      rosterIdx >= 0
+    ) {
+      whiteboards = whiteboards.filter((b) => b.id !== board.id);
+      if (tab) closeTab(tab.id);
+      renderCharacters();
+      return;
+    }
+
+    if (!tab) {
+      renderCharacters();
+      return;
+    }
+
+    const canEdit = !!(
+      board.canEdit ||
+      board.ownedByMe ||
+      tab.canEdit ||
+      getIsJudge?.() ||
+      board.visibility === "open"
+    );
+    tab.ownedByMe = board.ownedByMe ?? tab.ownedByMe;
+    tab.canEdit = canEdit;
+    const nextDocument = board.document ?? tab.board.document;
+    tab.board = {
+      ...tab.board,
+      ...board,
+      ownedByMe: tab.ownedByMe,
+      canEdit,
+      document: nextDocument,
+      revision: board.revision ?? tab.board.revision ?? 1,
+    };
+    tab.title = board.name || tab.title;
+
+    if (tab.id === activeId && sheetView) {
+      if (typeof sheetView.applyBoard === "function") {
+        sheetView.applyBoard(tab.board, {
+          preserveFocus: opts.preserveFocus !== false,
+          revision: tab.board.revision,
+        });
+      } else if (
+        board.document &&
+        typeof sheetView.applyDocument === "function"
+      ) {
+        sheetView.applyDocument(board.document, {
+          preserveFocus: opts.preserveFocus !== false,
+          revision: tab.board.revision,
+        });
+      } else if (typeof sheetView.setRevision === "function") {
+        sheetView.setRevision(tab.board.revision);
       }
       renderTabChrome();
       renderCharacters();
@@ -1482,6 +1816,13 @@ export function createTableShell({
     return tab?.note ?? null;
   }
 
+  function getOpenWhiteboard(boardId) {
+    const tab = openTabs.find(
+      (t) => t.kind === "whiteboard" && t.boardId === boardId,
+    );
+    return tab?.board ?? null;
+  }
+
   return {
     mount() {
       buildDiceTray();
@@ -1493,19 +1834,24 @@ export function createTableShell({
     setPresence,
     setCharacters,
     setNotes,
+    setWhiteboards,
     setJudgeMode,
     setSelfPlayerId,
     getOpenCharacter,
     getOpenNote,
+    getOpenWhiteboard,
     openCharacterTab,
     openNoteTab,
+    openWhiteboardTab,
     removeCharacter,
     removeNote,
+    removeWhiteboard,
     openFeedbackTab,
     setSuggestionItems,
     applySuggestionEvent,
     applyCharacterUpdate,
     applyNoteUpdate,
+    applyWhiteboardUpdate,
     handleRoll,
     refreshPresence() {
       renderPresence();

@@ -6,6 +6,8 @@ import type { AppEnv } from "../config/env.js";
 import { readSessionFromRequest } from "../auth/session.js";
 import { readPlayerId } from "../auth/player.js";
 import { touchOwnerName } from "../characters/store.js";
+import { touchNoteOwnerName } from "../notes/store.js";
+import { touchWhiteboardOwnerName } from "../whiteboards/store.js";
 import { parseFormula, rollDice } from "../dice/roll.js";
 
 export type PresencePerson = {
@@ -57,6 +59,7 @@ export type TableRealtimeHub = {
   broadcastCharacter: (payload: unknown) => void;
   broadcastSuggestion: (payload: unknown) => void;
   broadcastNote: (payload: unknown) => void;
+  broadcastWhiteboard: (payload: unknown) => void;
   broadcastRoll: (event: Omit<RollEvent, "id" | "timestamp">) => void;
   /** Judge: update live presence displayName for an ft_player id. */
   setPlayerDisplayName: (playerId: string, displayName: string) => boolean;
@@ -181,6 +184,8 @@ export function attachTableRealtime(
         client.displayName = name;
         if (client.playerId) {
           touchOwnerName(db, client.playerId, name);
+          touchNoteOwnerName(db, client.playerId, name);
+          touchWhiteboardOwnerName(db, client.playerId, name);
         }
         if (type === "hello") {
           send(socket, {
@@ -284,6 +289,9 @@ export function attachTableRealtime(
       broadcast(payload);
     },
     broadcastNote(payload: unknown) {
+      broadcast(payload);
+    },
+    broadcastWhiteboard(payload: unknown) {
       broadcast(payload);
     },
     broadcastRoll(partial) {
