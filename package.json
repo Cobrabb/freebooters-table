@@ -10,7 +10,12 @@
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "fly:deploy-ref": "bash scripts/fly-deploy-ref.sh",
-    "fly:merge-and-deploy": "bash scripts/fly-merge-and-deploy.sh"
+    "fly:merge-and-deploy": "bash scripts/fly-merge-and-deploy.sh",
+    "feedback:smoke": "node scripts/pull-feedback.mjs --smoke",
+    "feedback:pull": "node scripts/pull-feedback.mjs",
+    "feedback:create": "node scripts/pull-feedback.mjs --create",
+    "feedback:link": "node scripts/pull-feedback.mjs --link",
+    "feedback:complete": "node scripts/pull-feedback.mjs --complete"
   },
   "engines": {
     "node": ">=20"
