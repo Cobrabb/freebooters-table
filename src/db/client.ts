@@ -1,6 +1,8 @@
 import Database from "better-sqlite3";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { AppEnv } from "../config/env.js";
 
 export type AppDatabase = Database.Database;
@@ -13,7 +15,41 @@ export function openDatabase(env: AppEnv): AppDatabase {
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   migrate(db);
-  return db;
+  // Close before spawning db-migrate so SQLite isn't locked; reopen after.
+  db.close();
+  applyDataMigrations(env.databasePath);
+  const ready = new Database(env.databasePath);
+  ready.pragma("journal_mode = WAL");
+  ready.pragma("foreign_keys = ON");
+  return ready;
+}
+
+function repoRoot(): string {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const fromDist = path.resolve(here, "..", "..");
+  if (fs.existsSync(path.join(fromDist, "scripts", "db-migrate.mjs"))) {
+    return fromDist;
+  }
+  return process.cwd();
+}
+
+/** Pending data migrations (scripts/migrations) on boot — CI deploy on main applies them on Fly. */
+function applyDataMigrations(databasePath: string): void {
+  const script = path.join(repoRoot(), "scripts", "db-migrate.mjs");
+  if (!fs.existsSync(script)) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("scripts/db-migrate.mjs missing in production image");
+    }
+    return;
+  }
+  const r = spawnSync(
+    process.execPath,
+    [script, "--db", databasePath, "--skip-backup"],
+    { stdio: "inherit", env: process.env },
+  );
+  if (r.status !== 0) {
+    throw new Error("data migrations failed");
+  }
 }
 
 function migrate(db: AppDatabase): void {

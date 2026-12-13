@@ -4,6 +4,8 @@ import {
   emptyDocument,
   mergeDocument,
   parseDiscipleGearDescription,
+  parseSpellGearDescription,
+  powerMax,
   stripPlayerLockedFields,
 } from "./document.js";
 
@@ -109,5 +111,37 @@ assert.equal(fromGear.tenet, "Can't Stop Won't Stop Healing");
 assert.equal(fromGear.gear.length, 1);
 assert.equal(fromGear.gear[0]?.description, "Mace");
 assert.ok(!fromGear.gear.some((g) => /Disciple of/i.test(g.description)));
+
+// Power max = level + INT (minimum 1).
+assert.equal(powerMax(1, 1), 2);
+assert.equal(powerMax(1, -2), 1);
+assert.equal(powerMax(4, 0), 4);
+assert.equal(parseSpellGearDescription("Spell: Blight Ray"), "Blight Ray");
+assert.equal(parseSpellGearDescription("Spellbook"), null);
+
+// Prod MC Spell-Hammer: Spell: gear → spells[]; power seeded to max.
+const fromSpellGear = mergeDocument(emptyDocument("MC Spell-Hammer"), {
+  class: "Magic-User",
+  level: 1,
+  intelligence: 15,
+  gear: [
+    { description: "Spellbook", weight: 1, tags: "", uses: null },
+    { description: "Spell: Blight Ray", weight: 0, tags: "spell", uses: null },
+    {
+      description: "Spell: Tendril of Quicksilver",
+      weight: 0,
+      tags: "spell",
+      uses: null,
+    },
+  ],
+});
+assert.equal(fromSpellGear.INT, 1);
+assert.equal(fromSpellGear.power, 2);
+assert.deepEqual(fromSpellGear.spells, [
+  { name: "Blight Ray", memorized: true },
+  { name: "Tendril of Quicksilver", memorized: true },
+]);
+assert.ok(fromSpellGear.gear.some((g) => g.description === "Spellbook"));
+assert.ok(!fromSpellGear.gear.some((g) => /^Spell:/i.test(g.description)));
 
 console.log("document.selftest: ok");

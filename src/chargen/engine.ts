@@ -1,5 +1,10 @@
 import { randomInt } from "node:crypto";
-import { abilityMod, emptyDocument, type CharacterDocument } from "../characters/document.js";
+import {
+  abilityMod,
+  emptyDocument,
+  powerMax,
+  type CharacterDocument,
+} from "../characters/document.js";
 import { splitInheritance } from "../characters/stash.js";
 import { parseFormula, rollDice } from "../dice/roll.js";
 import {
@@ -1300,13 +1305,7 @@ function rollGear(state: ChargenState, broadcasts: LockedRoll[]): RollOutcome {
     ),
   );
 
-  if (cls === "Magic-User") {
-    const spells = (state.classMove as { spells?: string[] } | undefined)?.spells;
-    if (spells) {
-      for (const sp of spells) items.push(gearItem(`Spell: ${sp}`, 0, "spell"));
-    }
-  }
-  // Thief Expertise and Cleric Disciple (deity/domains/tenet) are class
+  // Thief Expertise, Cleric Disciple, and Magic-User spells are class
   // features — stored on the character document, not as gear/possessions.
 
   state.gear = { items, rolls };
@@ -1370,6 +1369,8 @@ export function buildCharacterDocument(state: ChargenState): CharacterDocument {
   doc.deity = "";
   doc.domains = [];
   doc.tenet = "";
+  doc.spells = [];
+  doc.power = 1;
   const classMove = state.classMove as
     | {
         type?: string;
@@ -1379,6 +1380,7 @@ export function buildCharacterDocument(state: ChargenState): CharacterDocument {
         domain1?: string;
         domain2?: string;
         tenet?: string;
+        spells?: string[];
       }
     | undefined;
   if (classMove?.type === "fighter" && typeof classMove.weapon === "string") {
@@ -1394,6 +1396,19 @@ export function buildCharacterDocument(state: ChargenState): CharacterDocument {
       .filter(Boolean)
       .slice(0, 2);
     doc.tenet = String(classMove.tenet || "").trim().slice(0, 120);
+  }
+  if (classMove?.type === "magic-user" && Array.isArray(classMove.spells)) {
+    const seen = new Set<string>();
+    for (const raw of classMove.spells) {
+      const name = String(raw || "").trim().slice(0, 80);
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      doc.spells.push({ name, memorized: true });
+      if (doc.spells.length >= 40) break;
+    }
+    doc.power = powerMax(doc.level, doc.INT);
   }
   if (state.inheritance) {
     const split = splitInheritance(
