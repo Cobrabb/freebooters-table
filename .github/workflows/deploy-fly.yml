@@ -43,3 +43,5 @@ jobs:
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: flyctl deploy --remote-only
+        # App boot applies pending scripts/migrations against the Fly SQLite volume.
+        # Do not hand-migrate prod. Merge-time backup: npm run db:backup:prod:always-permanent

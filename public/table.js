@@ -4,6 +4,7 @@
 
 import { renderCharacterSheet } from "./sheet.js";
 import { renderFeedbackBoard } from "./feedback.js";
+import { renderNoteSheet } from "./notes.js";
 import { pickShoppingCharacter, renderShopSheet } from "./shops.js";
 
 const POLYHEDRAL = [4, 6, 8, 10, 12, 20, 100];
@@ -50,6 +51,16 @@ export function createTableShell({
   onArchiveCharacter,
   onRestoreCharacter,
   onDeleteCharacter,
+  onCreateNote,
+  onPeepNote,
+  onPatchNote,
+  onArchiveNote,
+  onDeleteNote,
+  onCreateShop,
+  onPeepShop,
+  onPatchShop,
+  onDeleteShop,
+  onBuyShopItem,
   onDownloadBackup,
   onClearSuggestions,
   onRemoveSuggestion,
@@ -60,11 +71,6 @@ export function createTableShell({
   onCreateSuggestion,
   onEditSuggestion,
   onUpvoteSuggestion,
-  onCreateShop,
-  onPeepShop,
-  onPatchShop,
-  onDeleteShop,
-  onBuyShopItem,
 }) {
   const presenceList = root.querySelector("#presence-list");
   const characterList = root.querySelector("#character-list");
@@ -80,7 +86,7 @@ export function createTableShell({
   const rollFeed = root.querySelector("#roll-feed");
   const diceTray = root.querySelector("#dice-tray");
 
-  /** @type {{ id: string; kind: "character" | "feedback" | "shop"; title: string; characterId?: string; shopId?: string; ownedByMe?: boolean; canEdit?: boolean; character?: any; shop?: any }[]} */
+  /** @type {{ id: string; kind: "character" | "feedback" | "note" | "shop"; title: string; characterId?: string; noteId?: string; shopId?: string; ownedByMe?: boolean; canEdit?: boolean; character?: any; note?: any; shop?: any }[]} */
   let openTabs = [];
   /** @type {string | null} */
   let activeId = null;
@@ -95,6 +101,8 @@ export function createTableShell({
   /** @type {any[]} */
   let characters = [];
   /** @type {any[]} */
+  let notes = [];
+  /** @type {any[]} */
   let shops = [];
   /** @type {any[]} */
   let suggestionItems = [];
@@ -106,7 +114,7 @@ export function createTableShell({
   const showArchivedByPlayer = new Set();
   /** @type {string | null} */
   let playerEditOwnerId = null;
-  /** @type {ReturnType<typeof renderCharacterSheet> | ReturnType<typeof renderFeedbackBoard> | ReturnType<typeof renderShopSheet> | null} */
+  /** @type {ReturnType<typeof renderCharacterSheet> | ReturnType<typeof renderFeedbackBoard> | ReturnType<typeof renderNoteSheet> | ReturnType<typeof renderShopSheet> | null} */
   let sheetView = null;
 
   function closePlayerEditMenu() {
@@ -348,39 +356,42 @@ export function createTableShell({
   }
 
   function buildPlayerGroups() {
-    /** @type {Map<string, { ownerId: string; name: string; connected: boolean; characters: any[] }>} */
+    /** @type {Map<string, { ownerId: string; name: string; connected: boolean; characters: any[]; notes: any[] }>} */
     const groups = new Map();
 
-    for (const c of characters) {
-      const ownerId = c.ownerId || "unknown";
+    function ensureGroup(ownerId, name) {
       if (!groups.has(ownerId)) {
         groups.set(ownerId, {
           ownerId,
-          name: c.ownerName || "Player",
+          name: name || "Player",
           connected: false,
           characters: [],
+          notes: [],
         });
       }
-      const g = groups.get(ownerId);
+      return groups.get(ownerId);
+    }
+
+    for (const c of characters) {
+      const ownerId = c.ownerId || "unknown";
+      const g = ensureGroup(ownerId, c.ownerName || "Player");
       g.characters.push(c);
       if (c.ownerName) g.name = c.ownerName;
+    }
+
+    for (const n of notes) {
+      const ownerId = n.ownerId || "unknown";
+      const g = ensureGroup(ownerId, n.ownerName || "Player");
+      g.notes.push(n);
+      if (n.ownerName) g.name = n.ownerName;
     }
 
     for (const p of presenceRaw) {
       const ownerId = p.playerId;
       if (!ownerId) continue;
-      if (!groups.has(ownerId)) {
-        groups.set(ownerId, {
-          ownerId,
-          name: p.displayName || "Player",
-          connected: true,
-          characters: [],
-        });
-      } else {
-        const g = groups.get(ownerId);
-        g.connected = true;
-        g.name = p.displayName || g.name;
-      }
+      const g = ensureGroup(ownerId, p.displayName || "Player");
+      g.connected = true;
+      g.name = p.displayName || g.name;
     }
 
     return [...groups.values()].sort((a, b) => {
@@ -402,8 +413,15 @@ export function createTableShell({
         const showArchived = showArchivedByPlayer.has(group.ownerId);
         const activeCount = group.characters.filter((c) => !sheetIsArchived(c))
           .length;
-        const archivedCount = group.characters.filter((c) => sheetIsArchived(c))
-          .length;
+        const archivedSheetCount = group.characters.filter((c) =>
+          sheetIsArchived(c),
+        ).length;
+        const activeNoteCount = group.notes.filter((n) => !n.archived).length;
+        const archivedNoteCount = group.notes.filter((n) => n.archived).length;
+        const archivedCount = archivedSheetCount + archivedNoteCount;
+        const isOwnGroup = !!(
+          selfPlayerId && group.ownerId === selfPlayerId
+        );
 
         const headerRow = document.createElement("div");
         headerRow.className = "player-group-header";
@@ -415,10 +433,15 @@ export function createTableShell({
         header.innerHTML = `<span class="carrot" aria-hidden="true"></span>
           <span class="player-carrot-meta"><strong></strong><span></span></span>`;
         header.querySelector("strong").textContent = group.name;
+        const sheetBit = `${activeCount} sheet${activeCount === 1 ? "" : "s"}`;
+        const noteBit =
+          activeNoteCount > 0
+            ? ` · ${activeNoteCount} note${activeNoteCount === 1 ? "" : "s"}`
+            : "";
         header.querySelector(".player-carrot-meta span").textContent =
-          `${group.connected ? "connected" : "offline"} · ${activeCount} sheet${
-            activeCount === 1 ? "" : "s"
-          }${archivedCount ? ` · ${archivedCount} archived` : ""}`;
+          `${group.connected ? "connected" : "offline"} · ${sheetBit}${noteBit}${
+            archivedCount ? ` · ${archivedCount} archived` : ""
+          }`;
         header.addEventListener("click", () => {
           if (expandedPlayers.has(group.ownerId)) {
             expandedPlayers.delete(group.ownerId);
@@ -472,6 +495,16 @@ export function createTableShell({
         const groupControls = document.createElement("div");
         groupControls.className = "player-group-controls";
         let hasGroupControls = false;
+
+        if (isOwnGroup) {
+          const newNote = document.createElement("button");
+          newNote.type = "button";
+          newNote.className = "ghost-btn archive-toggle";
+          newNote.textContent = "New note";
+          newNote.addEventListener("click", () => onCreateNote?.());
+          groupControls.append(newNote);
+          hasGroupControls = true;
+        }
 
         if (archivedCount > 0) {
           const toggle = document.createElement("button");
@@ -582,7 +615,82 @@ export function createTableShell({
           body.append(row);
         }
 
-        if (visible.length === 0) {
+        const visibleNotes = sortSheets(
+          group.notes.filter((n) => showArchived || !n.archived),
+        );
+
+        for (const n of visibleNotes) {
+          const row = document.createElement("div");
+          row.className = "character-item note-item";
+          if (n.archived) row.classList.add("archived");
+
+          const meta = document.createElement("div");
+          meta.className = "character-meta";
+          meta.innerHTML = `<strong></strong><span></span>`;
+          meta.querySelector("strong").textContent = n.name || "Note";
+          const vis = n.visibility || "private";
+          meta.querySelector("span").textContent = `Note · ${vis}${
+            n.ownedByMe ? " · yours" : isJudge ? " · judge" : ""
+          }${n.archived ? " · archived" : ""}`;
+
+          const actions = document.createElement("div");
+          actions.className = "character-actions";
+
+          const canEditNote = !!(n.canEdit || n.ownedByMe || isJudge);
+          const openLabel =
+            n.ownedByMe || (isJudge && canEditNote) || n.visibility === "open"
+              ? "Open"
+              : "Peep";
+          actions.append(
+            iconActionButton({
+              icon: "eye",
+              label: openLabel,
+              onClick: () => onPeepNote?.(n.id),
+            }),
+          );
+
+          if (!n.archived && (n.ownedByMe || isJudge)) {
+            actions.append(
+              iconActionButton({
+                icon: "trash",
+                label: "Archive",
+                onClick: () => {
+                  if (!window.confirm("Are you sure?")) return;
+                  onArchiveNote?.(n.id, true);
+                },
+              }),
+            );
+          }
+
+          if (n.archived && isJudge) {
+            actions.append(
+              iconActionButton({
+                icon: "up",
+                label: "Unarchive",
+                onClick: () => {
+                  if (!window.confirm("Are you sure?")) return;
+                  onArchiveNote?.(n.id, false);
+                },
+              }),
+            );
+          }
+
+          if (isJudge) {
+            actions.append(
+              iconActionButton({
+                icon: "x",
+                label: "Delete",
+                className: "danger-btn",
+                onClick: () => onDeleteNote?.(n.id, n.name),
+              }),
+            );
+          }
+
+          row.append(meta, actions);
+          body.append(row);
+        }
+
+        if (visible.length === 0 && visibleNotes.length === 0) {
           const empty = document.createElement("p");
           empty.className = "panel-note";
           empty.textContent = "No sheets yet.";
@@ -603,6 +711,15 @@ export function createTableShell({
     }
     renderCharacters();
     renderJudgePanel();
+  }
+
+  function setNotes(list) {
+    notes = list ?? [];
+    isJudge = !!getIsJudge?.();
+    for (const n of notes) {
+      if ((n.ownedByMe || isJudge) && n.ownerId) expandedPlayers.add(n.ownerId);
+    }
+    renderCharacters();
   }
 
   function renderShops() {
@@ -660,18 +777,18 @@ export function createTableShell({
       shopList.append(row);
     }
   }
-
   function setShops(list) {
     shops = list ?? [];
     renderShops();
   }
-
   function setJudgeMode(next) {
     isJudge = !!next;
     renderCharacters();
     renderShops();
     renderJudgePanel();
-    const tab = openTabs.find((t) => t.kind === "feedback" || t.kind === "shop");
+    const tab = openTabs.find(
+      (t) => t.kind === "feedback" || t.kind === "note" || t.kind === "shop",
+    );
     if (tab && tab.id === activeId) renderSurface();
   }
 
@@ -776,6 +893,48 @@ export function createTableShell({
         onEdit: (id, body) => onEditSuggestion?.(id, body),
         onUpvote: (id) => onUpvoteSuggestion?.(id),
         onRemove: (id) => onRemoveSuggestion?.(id),
+      });
+      return;
+    }
+
+    if (doc.kind === "note") {
+      if (!doc.note) {
+        surfaceEmpty.hidden = false;
+        surfaceDoc.hidden = true;
+        surfaceDoc.replaceChildren();
+        return;
+      }
+      surfaceEmpty.hidden = true;
+      surfaceDoc.hidden = false;
+      surfaceDoc.replaceChildren();
+      const canEdit = !!(doc.canEdit || doc.ownedByMe);
+      const canSetVisibility = !!(doc.ownedByMe || isJudge);
+      sheetView = renderNoteSheet({
+        mount: surfaceDoc,
+        note: doc.note,
+        readOnly: !canEdit,
+        canSetVisibility,
+        onChange(payload, meta = {}) {
+          if (!canEdit) return;
+          if (payload.name) {
+            doc.note = { ...doc.note, name: payload.name };
+            doc.title = payload.name;
+          }
+          if (payload.visibility) {
+            doc.note = { ...doc.note, visibility: payload.visibility };
+          }
+          if (payload.document) {
+            doc.note = { ...doc.note, document: payload.document };
+          }
+          renderTabChrome();
+          const expectedRevision =
+            meta.expectedRevision ?? doc.note.revision ?? 1;
+          onPatchNote?.(doc.noteId, payload, expectedRevision);
+        },
+        onServerSync(serverNote) {
+          if (!serverNote) return;
+          applyNoteUpdate(serverNote, { soft: true });
+        },
       });
       return;
     }
@@ -943,6 +1102,147 @@ export function createTableShell({
     renderCharacters();
   }
 
+  async function openNoteTab(note) {
+    const max = tabCapacity();
+    const canEdit = !!(
+      note.canEdit ||
+      note.ownedByMe ||
+      getIsJudge?.() ||
+      note.visibility === "open"
+    );
+    const existing = openTabs.find(
+      (t) => t.kind === "note" && t.noteId === note.id,
+    );
+    if (existing) {
+      activeId = existing.id;
+      existing.note = note;
+      existing.title = note.name || existing.title;
+      existing.ownedByMe = !!note.ownedByMe;
+      existing.canEdit = canEdit;
+      renderTabs();
+      return;
+    }
+    if (openTabs.length >= max) {
+      tabBudget.textContent = `Tab limit ${max} for this screen width — close a tab first`;
+      return;
+    }
+    const id = `note-${note.id}`;
+    openTabs = [
+      ...openTabs,
+      {
+        id,
+        kind: "note",
+        title: note.name || "Note",
+        noteId: note.id,
+        ownedByMe: !!note.ownedByMe,
+        canEdit,
+        note,
+      },
+    ];
+    activeId = id;
+    renderTabs();
+  }
+
+  function removeNote(noteId) {
+    notes = notes.filter((n) => n.id !== noteId);
+    const tab = openTabs.find((t) => t.kind === "note" && t.noteId === noteId);
+    if (tab) closeTab(tab.id);
+    renderCharacters();
+  }
+
+  function applyNoteUpdate(note, opts = {}) {
+    const tab = openTabs.find((t) => t.kind === "note" && t.noteId === note.id);
+    const rosterIdx = notes.findIndex((n) => n.id === note.id);
+
+    if (rosterIdx >= 0) {
+      notes[rosterIdx] = {
+        ...notes[rosterIdx],
+        name: note.name ?? notes[rosterIdx].name,
+        visibility: note.visibility ?? notes[rosterIdx].visibility,
+        archived:
+          note.archived != null ? !!note.archived : notes[rosterIdx].archived,
+        showCarry: note.showCarry ?? notes[rosterIdx].showCarry,
+        revision: note.revision ?? notes[rosterIdx].revision,
+        ownerName: note.ownerName ?? notes[rosterIdx].ownerName,
+        updatedAt: note.updatedAt ?? notes[rosterIdx].updatedAt,
+        ownedByMe: note.ownedByMe ?? notes[rosterIdx].ownedByMe,
+        canEdit: note.canEdit ?? notes[rosterIdx].canEdit,
+      };
+    } else if (note.id && note.visibility) {
+      // Newly visible note (e.g. flipped from private → public).
+      notes = [
+        {
+          ...note,
+          ownedByMe: !!note.ownedByMe,
+          canEdit: !!note.canEdit,
+        },
+        ...notes,
+      ];
+    }
+
+    // Private notes vanishing from this client's view
+    if (
+      note.visibility === "private" &&
+      !note.ownedByMe &&
+      !getIsJudge?.() &&
+      rosterIdx >= 0
+    ) {
+      notes = notes.filter((n) => n.id !== note.id);
+      if (tab) closeTab(tab.id);
+      renderCharacters();
+      return;
+    }
+
+    if (!tab) {
+      renderCharacters();
+      return;
+    }
+
+    const canEdit = !!(
+      note.canEdit ||
+      note.ownedByMe ||
+      tab.canEdit ||
+      getIsJudge?.() ||
+      note.visibility === "open"
+    );
+    tab.ownedByMe = note.ownedByMe ?? tab.ownedByMe;
+    tab.canEdit = canEdit;
+    const nextDocument = note.document ?? tab.note.document;
+    tab.note = {
+      ...tab.note,
+      ...note,
+      ownedByMe: tab.ownedByMe,
+      canEdit,
+      document: nextDocument,
+      revision: note.revision ?? tab.note.revision ?? 1,
+    };
+    tab.title = note.name || tab.title;
+
+    if (tab.id === activeId && sheetView) {
+      if (typeof sheetView.applyNote === "function") {
+        sheetView.applyNote(tab.note, {
+          preserveFocus: opts.preserveFocus !== false,
+          revision: tab.note.revision,
+        });
+      } else if (
+        note.document &&
+        typeof sheetView.applyDocument === "function"
+      ) {
+        sheetView.applyDocument(note.document, {
+          preserveFocus: opts.preserveFocus !== false,
+          revision: tab.note.revision,
+        });
+      } else if (typeof sheetView.setRevision === "function") {
+        sheetView.setRevision(tab.note.revision);
+      }
+      renderTabChrome();
+      renderCharacters();
+      return;
+    }
+    renderTabChrome();
+    renderCharacters();
+  }
+
   async function openShopTab(shop) {
     const max = tabCapacity();
     const existing = openTabs.find(
@@ -975,14 +1275,12 @@ export function createTableShell({
     activeId = id;
     renderTabs();
   }
-
   function removeShop(shopId) {
     shops = shops.filter((s) => s.id !== shopId);
     const tab = openTabs.find((t) => t.kind === "shop" && t.shopId === shopId);
     if (tab) closeTab(tab.id);
     renderShops();
   }
-
   function applyShopUpdate(shop, { soft = false } = {}) {
     if (!shop?.id) return;
     const idx = shops.findIndex((s) => s.id === shop.id);
@@ -1013,12 +1311,10 @@ export function createTableShell({
       renderTabChrome();
     }
   }
-
   function getOpenShop(shopId) {
     const tab = openTabs.find((t) => t.kind === "shop" && t.shopId === shopId);
     return tab?.shop ?? null;
   }
-
   function openFeedbackTab() {
     const existing = openTabs.find((t) => t.kind === "feedback");
     if (existing) {
@@ -1377,6 +1673,11 @@ export function createTableShell({
     return tab?.character ?? null;
   }
 
+  function getOpenNote(noteId) {
+    const tab = openTabs.find((t) => t.kind === "note" && t.noteId === noteId);
+    return tab?.note ?? null;
+  }
+
   return {
     mount() {
       buildDiceTray();
@@ -1388,20 +1689,25 @@ export function createTableShell({
     },
     setPresence,
     setCharacters,
+    setNotes,
     setShops,
     setJudgeMode,
     setSelfPlayerId,
     getOpenCharacter,
     getOpenShop,
+    getOpenNote,
     openCharacterTab,
     openShopTab,
+    openNoteTab,
     removeCharacter,
     removeShop,
+    removeNote,
     openFeedbackTab,
     setSuggestionItems,
     applySuggestionEvent,
     applyCharacterUpdate,
     applyShopUpdate,
+    applyNoteUpdate,
     handleRoll,
     refreshPresence() {
       renderPresence();

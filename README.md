@@ -17,9 +17,10 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 - Live WebSocket presence + server-authoritative polyhedral dice + roll feed
 - **Custom dice expressions** (e.g. `3d6+1`): any face size 2–1000, numeric modifiers; polyhedral shapes for standard dice, square for weird faces
 - **Character sheets** adapted from the Roll20 Freebooters template: SQLite JSON, owner edit / others read-only, treasure/gear/stash persist, peep opens on *your* table only
+- **Player notes** under each seat’s carrot: private / public / open visibility, optional carry section, archive + judge restore/delete (`/api/notes`)
 - Guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls)
 - **Suggestions** tab: RetroTool-style note cards with +1 votes via `/api/suggestions` + `suggestions` / `suggestion_votes` tables, live WS updates
-- **Judge powers:** edit/archive/delete any sheet, download SQLite backup, remove / mass-clear suggestions
+- **Judge powers:** edit/archive/delete any sheet or note, download SQLite backup, remove / mass-clear suggestions
 - One-command local run via `npm` or Docker Compose
 
 Not yet: local multi-browser acceptance gate (prod host already live for game night).
@@ -91,7 +92,7 @@ App binds to `127.0.0.1:3000` on the host. SQLite persists in `./data`.
 | `POST /auth/pin` | Validates player or judge PIN; sets **HttpOnly** `ft_session` cookie with `role` (`player` \| `judge`) |
 | Rate limit | Failed PIN attempts per IP → 429 + `Retry-After` after threshold |
 | `GET /auth/me`, `/api/*` | Require session; responses include `isJudge` / `role` |
-| Judge powers | Edit/archive/delete any character; `GET /api/judge/backup`; `DELETE /api/suggestions` (+ `/:id`) |
+| Judge powers | Edit/archive/delete any character or note; `GET /api/judge/backup`; `DELETE /api/suggestions` (+ `/:id`) |
 | `GET /ws` | WebSocket upgrade requires session cookie |
 | `GET /health`, static `/` | Public |
 
@@ -106,12 +107,27 @@ Schema shipped here so judge moderation works even before the feedback UI:
 
 Routes: `GET /api/suggestions`, judge `DELETE /api/suggestions/:id`, judge `DELETE /api/suggestions` (mass-clear).
 
-### Shops (schema_version 8)
+### Pull feedback → GitHub Issues
+
+Local Node 22 script (reuses existing `/auth/pin` + `/api/suggestions`; no new server routes). **Durable store = GitHub Issues** (bodies list one or more site suggestion uuids). Site cards are **not** deleted on pull — only when you complete the ticket (deletes **all** linked ids).
+
+```bash
+npm run feedback:smoke                                    # classify/report only
+npm run feedback:pull                                     # one Issue per unmapped card (+ archive)
+npm run feedback:create -- --title "Player Notes" <id> <id…>  # one feature ← several cards
+npm run feedback:link -- <issue#> <id> [id…]              # attach more ids onto an open Issue
+npm run feedback:complete -- <issue#>                     # close + DELETE every linked id
+```
+
+`JUDGE_PIN` (default `787878`) for auth; `gh` auth for Issues. Loose ideas get `[Needs definition]` + `needs-definition`; borderline leans loose. Re-pulls skip ids already on an open `from-feedback` Issue.
+
+### Shops (schema_version 9 on mondo; product PR uses v8)
 
 - `shops` — `id`, `name`, `active`, `document_json` (items with optional `silver` sell price), `revision`, timestamps
 - Blank/`null` silver = not listed for sale. Only **active** shops are open to players.
 - Fresh DB seeds FotF Marketplace catalogs (one shop per item type) from Basic Rules (3-13-2019).
 - Routes: `GET/POST /api/shops`, `GET/PATCH/DELETE /api/shops/:id`, `POST /api/shops/:id/buy`
+
 
 ## Environment
 
@@ -136,17 +152,18 @@ See `.env.example`. Do not commit `.env` or `*.db`.
 ```
 src/
   auth/              # Player + judge PIN hash, rate limit, sessions, routes, middleware
+  characters/        # Sheets, archive/dead, stash, revision
+  notes/             # Player notes (private/public/open) + optional carry
   judge/             # Judge SQLite backup download
   suggestions/       # Feedback stubs + judge moderation
   config/env.ts
-  db/client.ts       # SQLite + sessions / suggestions / shops schema
+  db/client.ts       # SQLite schema migrate (characters, notes, shops, suggestions, sessions)
   shops/             # Marketplace shops (seed, buy, judge CRUD)
-  ws/placeholder.ts  # gated /ws
   app.ts
   index.ts
-public/              # PIN gate + table shell + realtime client (app.js, table.js, shops.js, realtime.js)
+public/              # PIN gate + table shell + sheets + notes + shops (app.js, table.js, notes.js, shops.js, …)
 src/dice/roll.ts     # Server-authoritative polyhedral rolls
-src/ws/tableRealtime.ts  # Presence + dice WebSocket hub
+src/ws/tableRealtime.ts  # Presence + dice + sheet/note/shop events
 assets/template/     # Roll20 sheet for later sheet-adapt
 vendor/              # FotF2e Basic Rules PDF
 data/                # SQLite (gitignored contents)
@@ -160,8 +177,31 @@ data/                # SQLite (gitignored contents)
 | `npm run build` | Compile to `dist/` |
 | `npm start` | Run compiled server |
 | `npm run typecheck` | `tsc --noEmit` |
+| `npm run db:backup` | Snapshot local SQLite → `data/backups/` |
+| `npm run db:backup:prod` | Pull live Fly SQLite onto this machine (agents: use anytime for context) |
+| `npm run db:migrate` | Backup-first data migrations against local DB (see below) |
 | `npm run fly:deploy-ref -- <ref>` | Deploy a git ref to Fly (temp worktree; local tree unchanged) |
 | `npm run fly:merge-and-deploy -- <pr#>` | Merge PR onto main (if mergeable), then deploy main |
+| `npm run feedback:smoke` | Pull + classify live suggestions only (no Issues, no deletes) |
+| `npm run feedback:pull` | Create GitHub Issues (+ gitignored local archive); leaves site cards in place |
+| `npm run feedback:create -- [--title T] <id…>` | One Issue covering multiple suggestion uuids |
+| `npm run feedback:link -- <n> <id…>` | Attach more suggestion uuids onto open Issue `#n` |
+| `npm run feedback:complete -- <n>` | Close Issue `#n`, then judge-DELETE **all** linked suggestion ids |
+
+### DB backup / migrate
+
+Agents and humans: pull prod anytime you need live sheet data.
+
+```bash
+npm run db:backup:prod          # → data/backups/ (gitignored)
+npm run db:backup               # local ./data/app.db
+npm run db:migrate              # local only; backs up first
+npm run db:migrate -- --list
+```
+
+**Retention:** a new *permanent* file under `data/backups/permanent/` is written only if the last permanent backup is missing or older than 24 hours. Otherwise the pull is scratch (`data/backups/scratch/*-latest.db`). Force with `--permanent` or `--scratch`. No auto-prune of permanent files.
+
+**Prod migrate:** do **not** run against live Fly without Jacob’s explicit OK. After OK: `npm run db:backup:prod` then `npm run db:migrate -- --prod --jacob-ok` (migrates a local copy of the pull; restoring onto Fly is a separate approved step).
 
 ## Production (Fly.io)
 

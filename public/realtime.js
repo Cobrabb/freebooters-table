@@ -7,6 +7,7 @@ export function connectTableSocket({
   onPresence,
   onRoll,
   onCharacter,
+  onNote,
   onShop,
   onSuggestion,
   onWelcome,
@@ -66,6 +67,11 @@ export function connectTableSocket({
       case "character.updated":
       case "character.deleted":
         onCharacter?.(msg);
+        break;
+      case "note.created":
+      case "note.updated":
+      case "note.deleted":
+        onNote?.(msg);
         break;
       case "shop.created":
       case "shop.updated":

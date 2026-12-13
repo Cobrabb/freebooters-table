@@ -134,6 +134,21 @@ async function refreshCharacters() {
   return data;
 }
 
+async function refreshNotes() {
+  const res = await fetch("/api/notes", { credentials: "same-origin" });
+  if (!res.ok) throw new Error(`notes HTTP ${res.status}`);
+  const data = await res.json();
+  if (typeof data.isJudge === "boolean") {
+    isJudge = data.isJudge;
+    table.setJudgeMode?.(isJudge);
+  }
+  if (typeof data.playerId === "string" && data.playerId) {
+    table.setSelfPlayerId?.(data.playerId);
+  }
+  table.setNotes?.(data.notes ?? []);
+  return data;
+}
+
 async function refreshShops() {
   const res = await fetch("/api/shops", { credentials: "same-origin" });
   if (!res.ok) throw new Error(`shops HTTP ${res.status}`);
@@ -285,6 +300,129 @@ async function peepCharacter(id) {
   }
   const data = await res.json();
   await table.openCharacterTab(data.character);
+}
+
+async function peepNote(id) {
+  const res = await fetch(`/api/notes/${id}`, {
+    credentials: "same-origin",
+  });
+  if (res.status === 403) {
+    setWsStatus("Note is private", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Could not open note (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json();
+  await table.openNoteTab?.(data.note);
+}
+
+async function createNote() {
+  const ownerName = getDisplayName();
+  const res = await fetch("/api/notes", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Note", ownerName, visibility: "private" }),
+  });
+  if (!res.ok) {
+    setWsStatus(`Note create failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json();
+  await refreshNotes();
+  await table.openNoteTab?.(data.note);
+}
+
+async function archiveNote(id, archived) {
+  const open = table.getOpenNote?.(id);
+  const expectedRevision = open?.revision;
+  const res = await fetch(`/api/notes/${id}`, {
+    method: "PATCH",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      archived,
+      ...(expectedRevision != null ? { expectedRevision } : {}),
+    }),
+  });
+  if (res.status === 403) {
+    const data = await res.json().catch(() => ({}));
+    setWsStatus(
+      data.error === "judge_required"
+        ? "Unarchive requires judge"
+        : "Archive rejected — not your note",
+      "err",
+    );
+    return;
+  }
+  if (res.status === 409) {
+    const data = await res.json().catch(() => ({}));
+    if (data.note) table.applyNoteUpdate?.(data.note, { soft: true });
+    setWsStatus("Archive conflict — refreshed", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Archive failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json().catch(() => ({}));
+  if (data.note) table.applyNoteUpdate?.(data.note, { soft: true });
+  await refreshNotes();
+}
+
+async function deleteNote(id, name) {
+  if (!window.confirm("Are you sure?")) return;
+  const res = await fetch(`/api/notes/${id}`, {
+    method: "DELETE",
+    credentials: "same-origin",
+  });
+  if (res.status === 403) {
+    setWsStatus("Delete rejected — judge PIN required", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Delete failed (${res.status})`, "err");
+    return;
+  }
+  table.removeNote?.(id);
+  await refreshNotes();
+  setWsStatus(`Deleted ${name || "note"}`, "ok");
+}
+
+async function patchNote(id, payload, expectedRevision) {
+  const body = {
+    ...(payload || {}),
+    expectedRevision,
+  };
+  const res = await fetch(`/api/notes/${id}`, {
+    method: "PATCH",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 403) {
+    setWsStatus("Edit rejected — not allowed on this note", "err");
+    return;
+  }
+  if (res.status === 409) {
+    const data = await res.json().catch(() => ({}));
+    if (data.note) {
+      table.applyNoteUpdate?.(data.note, {
+        soft: true,
+        preserveFocus: true,
+      });
+    }
+    setWsStatus("Save conflict — refreshed from table", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Save failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json();
+  table.applyNoteUpdate?.(data.note, { soft: true });
 }
 
 async function createCharacter() {
@@ -663,6 +801,11 @@ const table = createTableShell({
   onArchiveCharacter: archiveCharacter,
   onRestoreCharacter: restoreCharacter,
   onDeleteCharacter: deleteCharacter,
+  onCreateNote: createNote,
+  onPeepNote: peepNote,
+  onPatchNote: patchNote,
+  onArchiveNote: archiveNote,
+  onDeleteNote: deleteNote,
   onTakeoverSeat: takeoverSeat,
   onEditPlayer: editPlayer,
   onDownloadBackup: downloadBackup,
@@ -744,11 +887,6 @@ function startRealtime() {
         refreshCharacters().catch(() => {});
       }
     },
-    onSuggestion(msg) {
-      table.applySuggestionEvent(msg);
-      // Re-fetch so votedByMe / ownedByMe stay accurate for this player.
-      refreshSuggestions().catch(() => {});
-    },
     onShop(msg) {
       if (msg.type === "shop.created") {
         refreshShops().catch(() => {});
@@ -764,6 +902,26 @@ function startRealtime() {
         refreshShops().catch(() => {});
       }
     },
+    onNote(msg) {
+      if (msg.type === "note.created") {
+        refreshNotes().catch(() => {});
+        return;
+      }
+      if (msg.type === "note.updated" && msg.note) {
+        table.applyNoteUpdate?.(msg.note);
+        refreshNotes().catch(() => {});
+        return;
+      }
+      if (msg.type === "note.deleted" && msg.noteId) {
+        table.removeNote?.(msg.noteId);
+        refreshNotes().catch(() => {});
+      }
+    },
+    onSuggestion(msg) {
+      table.applySuggestionEvent(msg);
+      // Re-fetch so votedByMe / ownedByMe stay accurate for this player.
+      refreshSuggestions().catch(() => {});
+    },
     onWelcome() {},
     onStatus: setWsStatus,
   });
@@ -777,17 +935,11 @@ async function showTable() {
   try {
     // Stamp ft_player before WebSocket so presence can include playerId.
     await refreshCharacters();
-  } catch (err) {
-    setWsStatus(
-      `Character list failed: ${err instanceof Error ? err.message : String(err)}`,
-      "err",
-    );
-  }
-  try {
+    await refreshNotes();
     await refreshShops();
   } catch (err) {
     setWsStatus(
-      `Shop list failed: ${err instanceof Error ? err.message : String(err)}`,
+      `Character list failed: ${err instanceof Error ? err.message : String(err)}`,
       "err",
     );
   }

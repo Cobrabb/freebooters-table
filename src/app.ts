@@ -27,6 +27,10 @@ import {
   type SuggestionEventSink,
 } from "./suggestions/routes.js";
 import {
+  createNotesRouter,
+  type NoteEventSink,
+} from "./notes/routes.js";
+import {
   createShopsRouter,
   type ShopEventSink,
 } from "./shops/routes.js";
@@ -43,6 +47,7 @@ export function createApp(
     ChargenEventSink &
     SuggestionEventSink &
     JudgeEventSink &
+    NoteEventSink &
     ShopEventSink = {},
 ) {
   const app = express();
@@ -104,6 +109,7 @@ export function createApp(
   });
   api.use("/characters", createCharacterRouter(env, db, events));
   api.use("/chargen", createChargenRouter(env, db, events));
+  api.use("/notes", createNotesRouter(env, db, events));
   api.use("/suggestions", createSuggestionsRouter(env, db, events));
   api.use("/shops", createShopsRouter(env, db, events));
   api.use("/judge", createJudgeRouter(env, db, events));
