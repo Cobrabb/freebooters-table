@@ -87,6 +87,12 @@ export type CharacterDocument = {
   favored_weapons: string[];
   /** Thief expertise areas (Tricks of the Trade choices; stackable). */
   expertise: string[];
+  /** Cleric Disciple deity name (class feature, not gear). */
+  deity: string;
+  /** Cleric deity domains (two linked domains). */
+  domains: string[];
+  /** Cleric Disciple tenet. */
+  tenet: string;
   STR: number;
   CON: number;
   DEX: number;
@@ -169,6 +175,9 @@ export function emptyDocument(name = "Unnamed Freebooter"): CharacterDocument {
     advanced_moves: [],
     favored_weapons: [],
     expertise: [],
+    deity: "",
+    domains: [],
+    tenet: "",
     STR: mod,
     CON: mod,
     DEX: mod,
@@ -190,6 +199,7 @@ function asString(value: unknown, fallback = ""): string {
 
 export const MAX_FAVORED_WEAPONS = 3;
 export const MAX_EXPERTISE = 5;
+export const MAX_DOMAINS = 2;
 
 /** Unique string list (preserves order); used for favored weapons / expertise. */
 function normalizeChoiceList(raw: unknown, max: number): string[] {
@@ -224,6 +234,56 @@ function extractExpertiseFromGearRaw(raw: unknown): string[] {
   return normalizeChoiceList(found, MAX_EXPERTISE);
 }
 
+/**
+ * Prod shape (Charles / Jeff, inspected 2026-12-13):
+ *   Disciple of Zimvance (Light/Life): Can't Stop Won't Stop Healing
+ * tags: "feature". Domain (with deity/tenet) is a class feature, not gear.
+ */
+export const DISCIPLE_GEAR_RE =
+  /^Disciple of\s+(.+?)\s+\(([^/]+)\/([^)]+)\):\s*(.+)$/i;
+
+export type DiscipleFields = {
+  deity: string;
+  domains: string[];
+  tenet: string;
+};
+
+export function parseDiscipleGearDescription(
+  description: string,
+): DiscipleFields | null {
+  const m = DISCIPLE_GEAR_RE.exec(String(description || "").trim());
+  if (!m) return null;
+  const deity = m[1]!.trim().slice(0, 80);
+  const d1 = m[2]!.trim().slice(0, 40);
+  const d2 = m[3]!.trim().slice(0, 40);
+  const tenet = m[4]!.trim().slice(0, 120);
+  if (!deity || !d1 || !d2 || !tenet) return null;
+  return { deity, domains: [d1, d2], tenet };
+}
+
+export function extractDiscipleFromGearRaw(
+  raw: unknown,
+): DiscipleFields | null {
+  if (!Array.isArray(raw)) return null;
+  for (const item of raw) {
+    const row =
+      item && typeof item === "object"
+        ? (item as Record<string, unknown>)
+        : null;
+    const desc = row ? asString(row.description) : "";
+    const parsed = parseDiscipleGearDescription(desc);
+    if (parsed) return parsed;
+  }
+  return null;
+}
+
+function isLegacyFeatureGear(description: string): boolean {
+  return (
+    /^Expertise:\s*/i.test(description) ||
+    DISCIPLE_GEAR_RE.test(description.trim())
+  );
+}
+
 function normalizeGear(raw: unknown): GearItem[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -243,8 +303,8 @@ function normalizeGear(raw: unknown): GearItem[] {
             : asNumber(row.uses, 0),
       };
     })
-    // Expertise is an ability/feature, not a possession — drop legacy gear rows.
-    .filter((item) => !/^Expertise:\s*/i.test(item.description));
+    // Expertise / Disciple Domain are class features, not possessions.
+    .filter((item) => !isLegacyFeatureGear(item.description));
 }
 
 function normalizeMarks(raw: unknown, fallback: AbilityMarks): AbilityMarks {
@@ -290,7 +350,8 @@ export function mergeDocument(
           key !== "ability_marks" &&
           key !== "advanced_moves" &&
           key !== "favored_weapons" &&
-          key !== "expertise",
+          key !== "expertise" &&
+          key !== "domains",
       ),
     ),
   } as CharacterDocument;
@@ -336,6 +397,22 @@ export function mergeDocument(
       next.expertise = extractExpertiseFromGearRaw(rawGear);
     }
   }
+
+  const legacyDisciple = extractDiscipleFromGearRaw(rawGear);
+  if ("domains" in patch) {
+    next.domains = normalizeChoiceList(patch.domains, MAX_DOMAINS);
+  } else if (!Array.isArray(next.domains)) {
+    next.domains = legacyDisciple?.domains ?? [];
+  } else {
+    next.domains = normalizeChoiceList(next.domains, MAX_DOMAINS);
+    if (next.domains.length === 0 && legacyDisciple) {
+      next.domains = legacyDisciple.domains;
+    }
+  }
+  next.deity = asString(next.deity, "").trim().slice(0, 80);
+  next.tenet = asString(next.tenet, "").trim().slice(0, 120);
+  if (!next.deity && legacyDisciple) next.deity = legacyDisciple.deity;
+  if (!next.tenet && legacyDisciple) next.tenet = legacyDisciple.tenet;
 
   next.character_name = asString(next.character_name, base.character_name).slice(
     0,

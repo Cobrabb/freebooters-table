@@ -9,6 +9,9 @@
     "build": "tsc -p tsconfig.json && mkdir -p dist/chargen && cp src/chargen/tables.json dist/chargen/",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "db:backup": "node scripts/db-backup.mjs",
+    "db:backup:prod": "node scripts/db-backup.mjs --prod",
+    "db:migrate": "node scripts/db-migrate.mjs",
     "fly:deploy-ref": "bash scripts/fly-deploy-ref.sh",
     "fly:merge-and-deploy": "bash scripts/fly-merge-and-deploy.sh"
   },

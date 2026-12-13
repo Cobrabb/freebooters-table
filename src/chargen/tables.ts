@@ -36,7 +36,13 @@ export type ChargenTables = {
   >;
   fighterWeapons: string[];
   thiefExpertise: string[];
-  randomItems: Array<{ min: number; max: number; item: string }>;
+  randomItems: Array<{
+    min: number;
+    max: number;
+    item: string;
+    /** Carry weight from Basic Rules random-item table (incl. fine items). */
+    weight: number;
+  }>;
   spellParts: {
     templates: Array<{ min: number; max: number; pattern: string }>;
     form: string[];
