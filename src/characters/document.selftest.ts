@@ -87,13 +87,29 @@ assert.equal(stripped.hp, 4);
 assert.equal(stripped.armor, 1);
 assert.equal(stripped.appearance, "scarred");
 
-const lockedKept = mergeDocument(emptyDocument("Locked"), stripped);
+const lockedBase = mergeDocument(emptyDocument("Locked"), {
+  hp: 1,
+  hp_max: 10,
+});
+const lockedKept = mergeDocument(lockedBase, stripped);
 assert.equal(lockedKept.class, "Fighter");
 assert.equal(lockedKept.level, 1);
 assert.equal(lockedKept.xp, 0);
+assert.equal(lockedKept.hp_max, 10); // player cannot spoof max
 assert.equal(lockedKept.hp, 4);
 // Armor is derived from gear tags — empty gear → 0 (patch armor ignored).
 assert.equal(lockedKept.armor, 0);
+
+// HP never exceeds max; raising max alone does not auto-bump current.
+const overHp = mergeDocument(emptyDocument("Over"), { hp: 12, hp_max: 8 });
+assert.equal(overHp.hp_max, 8);
+assert.equal(overHp.hp, 8);
+const raisedMax = mergeDocument(overHp, { hp_max: 14 });
+assert.equal(raisedMax.hp_max, 14);
+assert.equal(raisedMax.hp, 8); // unchanged — only level-up bumps current
+const loweredMax = mergeDocument(raisedMax, { hp_max: 5 });
+assert.equal(loweredMax.hp_max, 5);
+assert.equal(loweredMax.hp, 5); // clamped down with max
 
 assert.equal(armorBonusFromTags("1 armor"), 1);
 assert.equal(armorBonusFromTags("awkward, 3 armor"), 3);

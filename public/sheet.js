@@ -206,8 +206,18 @@ export function renderCharacterSheet({
     );
   }
 
+  /** Current HP never exceeds max; manual max edits do not auto-raise current. */
+  function clampHpFields() {
+    const max = Math.max(0, Math.floor(Number(doc.hp_max) || 0));
+    let hp = Math.floor(Number(doc.hp) || 0);
+    if (!Number.isFinite(hp)) hp = 0;
+    doc.hp_max = max;
+    doc.hp = Math.max(0, Math.min(hp, max));
+  }
+
   function collect() {
     ensureLevelingFields(doc);
+    clampHpFields();
     doc.carried = (doc.gear || []).reduce(
       (sum, g) => sum + (Number(g.weight) || 0),
       0,
@@ -589,27 +599,33 @@ export function renderCharacterSheet({
     className: "ft-input ft-input-num",
   });
   bindNumber("hp", hpInput);
-  // Raising max HP also raises current HP by the same delta (on commit).
-  let lastHpMax = Math.floor(Number(doc.hp_max) || 0);
+  // Clamp current HP to max on edit (no auto-heal when max rises via judge/manual).
+  hpInput.addEventListener("input", () => {
+    if (readOnly) return;
+    clampHpFields();
+    if (String(hpInput.value) !== String(doc.hp)) {
+      hpInput.value = String(doc.hp);
+    }
+  });
   hpMaxInput.value = String(doc.hp_max ?? "");
   hpMaxInput.disabled = readOnly || playerFieldLock;
   hpMaxInput.addEventListener("input", () => {
     if (readOnly || playerFieldLock) return;
     doc.hp_max = Number(hpMaxInput.value);
+    clampHpFields();
+    if (String(hpInput.value) !== String(doc.hp)) {
+      hpInput.value = String(doc.hp);
+    }
     scheduleSave();
   });
   hpMaxInput.addEventListener("change", () => {
     if (readOnly || playerFieldLock) return;
-    const nextMax = Math.floor(Number(hpMaxInput.value));
+    const nextMax = Math.max(0, Math.floor(Number(hpMaxInput.value)));
     if (!Number.isFinite(nextMax)) return;
-    const delta = nextMax - lastHpMax;
     doc.hp_max = nextMax;
-    if (delta !== 0) {
-      const nextHp = Math.max(0, Math.floor(Number(doc.hp) || 0) + delta);
-      doc.hp = nextHp;
-      hpInput.value = String(nextHp);
-      lastHpMax = nextMax;
-    }
+    hpMaxInput.value = String(nextMax);
+    clampHpFields();
+    hpInput.value = String(doc.hp);
     scheduleSave();
   });
 
