@@ -13,8 +13,8 @@ export const WHITEBOARD_VISIBILITIES: WhiteboardVisibility[] = [
 ];
 
 /** Default canvas CSS pixels: fits a small/medium table pane without scrolling. */
-export const WHITEBOARD_WIDTH = 640;
-export const WHITEBOARD_HEIGHT = 260;
+export const WHITEBOARD_WIDTH = 1280;
+export const WHITEBOARD_HEIGHT = 520;
 
 /** Cap persisted stroke groups (undo still covers ≥10 on a typical board). */
 export const WHITEBOARD_STROKES_MAX = 400;
