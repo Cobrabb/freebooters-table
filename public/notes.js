@@ -128,9 +128,8 @@ export function renderNoteSheet({
       0,
     );
     doc.capacity = Number(doc.capacity_mod) || 0;
-    return {
-      name: nameInput?.value?.trim() || note.name || "Note",
-      visibility: visibilitySelect?.value || note.visibility || "private",
+    /** @type {Record<string, unknown>} */
+    const payload = {
       document: {
         body: bodyInput?.value ?? doc.body,
         showCarry: !!doc.showCarry,
@@ -140,6 +139,14 @@ export function renderNoteSheet({
         gear: structuredClone(doc.gear || []),
       },
     };
+    // Collaborators on open notes edit body/carry only — omit meta they
+    // cannot change so the server does not treat the echo as a rename/ACL write.
+    if (canSetVisibility) {
+      payload.name = nameInput?.value?.trim() || note.name || "Note";
+      payload.visibility =
+        visibilitySelect?.value || note.visibility || "private";
+    }
+    return payload;
   }
 
   function syncCarryTotals() {

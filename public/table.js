@@ -1038,7 +1038,12 @@ export function createTableShell({
       surfaceEmpty.hidden = true;
       surfaceDoc.hidden = false;
       surfaceDoc.replaceChildren();
-      const canEdit = !!(doc.canEdit || doc.ownedByMe);
+      const canEdit = !!(
+        doc.canEdit ||
+        doc.ownedByMe ||
+        isJudge ||
+        doc.note?.visibility === "open"
+      );
       const canSetVisibility = !!(doc.ownedByMe || isJudge);
       sheetView = renderNoteSheet({
         mount: surfaceDoc,
@@ -1047,11 +1052,11 @@ export function createTableShell({
         canSetVisibility,
         onChange(payload, meta = {}) {
           if (!canEdit) return;
-          if (payload.name) {
+          if (canSetVisibility && payload.name) {
             doc.note = { ...doc.note, name: payload.name };
             doc.title = payload.name;
           }
-          if (payload.visibility) {
+          if (canSetVisibility && payload.visibility) {
             doc.note = { ...doc.note, visibility: payload.visibility };
           }
           if (payload.document) {

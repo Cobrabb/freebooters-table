@@ -80,13 +80,30 @@ if (collab.ok) {
   assert.equal(collab.note.document.gear.length, 1);
 }
 
+// Collaborator may echo the current visibility (body saves include it)
+const echoVis = updateNote(
+  db,
+  openNote.id,
+  ownerB,
+  {
+    visibility: "open",
+    document: { body: "oats and rope — topped up" },
+  },
+  { expectedRevision: collab.ok ? collab.note.revision : 0 },
+);
+assert.equal(echoVis.ok, true);
+if (echoVis.ok) {
+  assert.equal(echoVis.note.visibility, "open");
+  assert.equal(echoVis.note.document.body, "oats and rope — topped up");
+}
+
 // Collaborator cannot change visibility
 const visDenied = updateNote(
   db,
   openNote.id,
   ownerB,
   { visibility: "private" },
-  { expectedRevision: collab.ok ? collab.note.revision : 0 },
+  { expectedRevision: echoVis.ok ? echoVis.note.revision : 0 },
 );
 assert.equal(visDenied.ok, false);
 if (!visDenied.ok) assert.equal(visDenied.error, "forbidden");
@@ -105,7 +122,7 @@ assert.equal(hidden.ok, true);
 if (hidden.ok) {
   assert.equal(hidden.note.document.showCarry, false);
   assert.equal(hidden.note.document.gear.length, 1);
-  assert.equal(hidden.note.document.body, "oats and rope");
+  assert.equal(hidden.note.document.body, "oats and rope — topped up");
 }
 
 // Body size cap
