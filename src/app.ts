@@ -26,6 +26,10 @@ import {
   createSuggestionsRouter,
   type SuggestionEventSink,
 } from "./suggestions/routes.js";
+import {
+  createNotesRouter,
+  type NoteEventSink,
+} from "./notes/routes.js";
 import { createPlaybookRouter } from "./playbooks/routes.js";
 import { resolvePlayerId } from "./auth/player.js";
 
@@ -37,7 +41,8 @@ export function createApp(
   events: CharacterEventSink &
     ChargenEventSink &
     SuggestionEventSink &
-    JudgeEventSink = {},
+    JudgeEventSink &
+    NoteEventSink = {},
 ) {
   const app = express();
   const limiter = new PinRateLimiter(
@@ -96,6 +101,7 @@ export function createApp(
   });
   api.use("/characters", createCharacterRouter(env, db, events));
   api.use("/chargen", createChargenRouter(env, db, events));
+  api.use("/notes", createNotesRouter(env, db, events));
   api.use("/suggestions", createSuggestionsRouter(env, db, events));
   api.use("/judge", createJudgeRouter(env, db, events));
   api.use("/playbooks", createPlaybookRouter(env, db));
