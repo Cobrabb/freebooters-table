@@ -440,6 +440,7 @@ export function stepView(state: ChargenState): StepView {
           abilities: ABILITIES,
           scores: state.abilitiesTemp ?? state.abilities,
           permanent: state.abilities,
+          ...abilityScoreHints(state),
         },
         summary: state.swap,
       };
@@ -456,6 +457,7 @@ export function stepView(state: ChargenState): StepView {
             : [],
           scores: state.abilitiesTemp ?? state.abilities,
           permanent: state.abilities,
+          ...abilityScoreHints(state),
         },
         summary: state.heritageBonus,
       };
@@ -574,6 +576,24 @@ export function stepView(state: ChargenState): StepView {
     case "done":
       return { id, title: "Ready to sit at the table", mode: "done", locked: true };
   }
+}
+
+/** FotF Basic Rules hints shown while picking ability scores (swap / heritage bumps). */
+function abilityScoreHints(state: ChargenState) {
+  const cls = state.class ? classKey(state.class) : "";
+  const useful = cls
+    ? (chargenTables.usefulAbilitiesByClass[cls] ?? [])
+    : [];
+  /** Raw scores at which the modifier changes when the score increases into that value. */
+  const modChangeScores = chargenTables.abilityModifierRows
+    .filter((row) => row.min > 3)
+    .map((row) => row.min);
+  return {
+    className: cls || null,
+    usefulAbilities: useful,
+    abilityModifierRows: chargenTables.abilityModifierRows,
+    modChangeScores,
+  };
 }
 
 function classMoveOptions(state: ChargenState) {
@@ -1273,7 +1293,12 @@ function rollGear(state: ChargenState, broadcasts: LockedRoll[]): RollOutcome {
 
   const rand = pushRoll("1d100");
   const itemRow = pickRange(chargenTables.randomItems, rand.total);
-  items.push(gearItem(itemRow?.item || "Curious trinket", 0));
+  items.push(
+    gearItem(
+      itemRow?.item || "Curious trinket",
+      typeof itemRow?.weight === "number" ? itemRow.weight : 0,
+    ),
+  );
 
   if (cls === "Magic-User") {
     const spells = (state.classMove as { spells?: string[] } | undefined)?.spells;
@@ -1281,22 +1306,8 @@ function rollGear(state: ChargenState, broadcasts: LockedRoll[]): RollOutcome {
       for (const sp of spells) items.push(gearItem(`Spell: ${sp}`, 0, "spell"));
     }
   }
-  // Thief Expertise is a feature/ability choice — stored on the character
-  // document (`expertise[]`), not as gear.
-  if (cls === "Cleric") {
-    const m = state.classMove as
-      | { deity?: string; domain1?: string; domain2?: string; tenet?: string }
-      | undefined;
-    if (m?.deity) {
-      items.push(
-        gearItem(
-          `Disciple of ${m.deity} (${m.domain1}/${m.domain2}): ${m.tenet}`,
-          0,
-          "feature",
-        ),
-      );
-    }
-  }
+  // Thief Expertise and Cleric Disciple (deity/domains/tenet) are class
+  // features — stored on the character document, not as gear/possessions.
 
   state.gear = { items, rolls };
   state.lockedSteps.gear = true;
@@ -1356,14 +1367,33 @@ export function buildCharacterDocument(state: ChargenState): CharacterDocument {
   doc.silver_on_hand = state.silver?.total ?? 0;
   doc.favored_weapons = [];
   doc.expertise = [];
+  doc.deity = "";
+  doc.domains = [];
+  doc.tenet = "";
   const classMove = state.classMove as
-    | { type?: string; weapon?: string; expertise?: string }
+    | {
+        type?: string;
+        weapon?: string;
+        expertise?: string;
+        deity?: string;
+        domain1?: string;
+        domain2?: string;
+        tenet?: string;
+      }
     | undefined;
   if (classMove?.type === "fighter" && typeof classMove.weapon === "string") {
     doc.favored_weapons = [classMove.weapon];
   }
   if (classMove?.type === "thief" && typeof classMove.expertise === "string") {
     doc.expertise = [classMove.expertise];
+  }
+  if (classMove?.type === "cleric") {
+    doc.deity = String(classMove.deity || "").trim().slice(0, 80);
+    doc.domains = [classMove.domain1, classMove.domain2]
+      .map((d) => String(d || "").trim().slice(0, 40))
+      .filter(Boolean)
+      .slice(0, 2);
+    doc.tenet = String(classMove.tenet || "").trim().slice(0, 120);
   }
   if (state.inheritance) {
     const split = splitInheritance(

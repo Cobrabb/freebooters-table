@@ -108,6 +108,35 @@ Schema shipped here so judge moderation works even before the feedback UI:
 
 Routes: `GET /api/suggestions`, judge `DELETE /api/suggestions/:id`, judge `DELETE /api/suggestions` (mass-clear).
 
+### Pull feedback → GitHub Issues
+
+Local Node 22 script (reuses existing `/auth/pin` + `/api/suggestions`; no new server routes). **Durable store = GitHub Issues** (bodies list one or more site suggestion uuids). Site cards are **not** deleted on pull — only when you complete the ticket (deletes **all** linked ids).
+
+```bash
+npm run feedback:smoke                                    # classify/report only
+npm run feedback:pull                                     # one Issue per unmapped card (+ archive)
+npm run feedback:create -- --title "Player Notes" <id> <id…>  # one feature ← several cards
+npm run feedback:link -- <issue#> <id> [id…]              # attach more ids onto an open Issue
+npm run feedback:complete -- <issue#>                     # close + DELETE every linked id
+```
+
+`JUDGE_PIN` (default `787878`) for auth; `gh` auth for Issues. Loose ideas get `[Needs definition]` + `needs-definition`; borderline leans loose. Re-pulls skip ids already on an open `from-feedback` Issue.
+
+### Shops (schema_version 9 on mondo; product PR uses v8)
+
+- `shops` — `id`, `name`, `active`, `document_json` (items with optional `silver` sell price), `revision`, timestamps
+- Blank/`null` silver = not listed for sale. Only **active** shops are open to players.
+- Fresh DB seeds FotF Marketplace catalogs (one shop per item type) from Basic Rules (3-13-2019).
+- Routes: `GET/POST /api/shops`, `GET/PATCH/DELETE /api/shops/:id`, `POST /api/shops/:id/buy`
+
+### Whiteboards (schema_version 10 on mondo; product PR uses v9)
+
+- `whiteboards` — same visibility/archive lifecycle as notes (`private` / `public` / `open`)
+- `open` = anyone can edit (sequential revision, save on stroke-end; not live multi-cursor)
+- Drawing: vendored `signature_pad` (`public/vendor/signature_pad.js`)
+- Routes: `GET/POST /api/whiteboards`, `GET/PATCH/DELETE /api/whiteboards/:id`
+
+
 ## Environment
 
 | Variable | Default | Notes |
@@ -137,12 +166,13 @@ src/
   judge/             # Judge SQLite backup download
   suggestions/       # Feedback stubs + judge moderation
   config/env.ts
-  db/client.ts       # SQLite schema migrate (characters, notes, whiteboards, suggestions, sessions)
+  db/client.ts       # SQLite schema migrate (characters, notes, shops, whiteboards, suggestions, sessions)
+  shops/             # Marketplace shops (seed, buy, judge CRUD)
   app.ts
   index.ts
-public/              # PIN gate + table shell + sheets + notes + whiteboards
+public/              # PIN gate + table shell + sheets + notes + shops + whiteboards
 src/dice/roll.ts     # Server-authoritative polyhedral rolls
-src/ws/tableRealtime.ts  # Presence + dice + sheet/note/whiteboard events
+src/ws/tableRealtime.ts  # Presence + dice + sheet/note/shop/whiteboard events
 assets/template/     # Roll20 sheet for later sheet-adapt
 vendor/              # FotF2e Basic Rules PDF
 data/                # SQLite (gitignored contents)
@@ -156,8 +186,35 @@ data/                # SQLite (gitignored contents)
 | `npm run build` | Compile to `dist/` |
 | `npm start` | Run compiled server |
 | `npm run typecheck` | `tsc --noEmit` |
+| `npm run db:backup` | Snapshot local SQLite → `data/backups/` |
+| `npm run db:backup:prod` | Pull live Fly SQLite onto this machine (agents: use anytime for context) |
+| `npm run db:backup:prod:always-permanent` | Merge-time prod pull that **always** writes a new permanent file |
+| `npm run db:migrate` | Backup-first data migrations against local DB (see below) |
 | `npm run fly:deploy-ref -- <ref>` | Deploy a git ref to Fly (temp worktree; local tree unchanged) |
 | `npm run fly:merge-and-deploy -- <pr#>` | Merge PR onto main (if mergeable), then deploy main |
+| `npm run feedback:smoke` | Pull + classify live suggestions only (no Issues, no deletes) |
+| `npm run feedback:pull` | Create GitHub Issues (+ gitignored local archive); leaves site cards in place |
+| `npm run feedback:create -- [--title T] <id…>` | One Issue covering multiple suggestion uuids |
+| `npm run feedback:link -- <n> <id…>` | Attach more suggestion uuids onto open Issue `#n` |
+| `npm run feedback:complete -- <n>` | Close Issue `#n`, then judge-DELETE **all** linked suggestion ids |
+
+### DB backup / migrate
+
+Agents and humans: pull prod anytime you need live sheet data.
+
+```bash
+npm run db:backup:prod                       # inspect: 24h permanent cadence
+npm run db:backup:prod:always-permanent      # before merging a migration PR
+npm run db:backup                            # local ./data/app.db
+npm run db:migrate                           # local only; backs up first
+npm run db:migrate -- --list
+```
+
+**Retention:** a new *permanent* file under `data/backups/permanent/` is written only if the last permanent backup is missing or older than 24 hours. Otherwise the pull is scratch (`data/backups/scratch/*-latest.db`). Force with `--permanent`, `--always-permanent`, or `--scratch`. No auto-prune of permanent files.
+
+**Merge-time exception:** when Jacob asks to merge a PR that includes a SQLite migration, run `db:backup:prod:always-permanent` first (always a new permanent file, even if one is newer than 24h). Inspect/debug pulls keep the 24h cadence. Do this at merge time, not at PR-open.
+
+**Prod migrate:** do **not** run against live Fly unless Jacob says so. Merge/CI (deploy on `main`) applies in-app schema. After explicit OK for a local copy: `npm run db:backup:prod` then `npm run db:migrate -- --prod --jacob-ok` (restoring onto Fly is a separate approved step).
 
 ## Production (Fly.io)
 
@@ -177,10 +234,10 @@ Also: `fly releases --app freebooters-table` / `fly releases rollback`.
 
 ## SQLite schema / merge
 
-In-app migrate in `src/db/client.ts` (`CREATE TABLE IF NOT EXISTS`, `schema_version`). Whiteboards are **schema_version 9** on this branch (notes is 8). Additive; no data rewrite.
+In-app migrate in `src/db/client.ts` (`CREATE TABLE IF NOT EXISTS`, `schema_version`). Whiteboards are **schema_version 10** on this mondo branch (shops is 9; notes is 8). Additive; no data rewrite.
 
 **Merge-time backup (Jacob asks for merge; not at PR-open):**
 
-1. If the PR includes a SQLite migration (in-app schema or `scripts/migrations`), run the prod backup tool first. That pull is **always permanent**, even if a permanent backup is newer than 24h (`npm run db:backup:prod -- --permanent` on this branch; mondo’s `db:backup:prod:always-permanent` when that script is present).
+1. If the PR includes a SQLite migration (in-app schema or `scripts/migrations`), run the prod backup tool first. That pull is **always permanent**, even if a permanent backup is newer than 24h (`npm run db:backup:prod:always-permanent`).
 2. Inspect/debug pulls keep the 24h permanent cadence.
 3. **Merge/CI** (deploy on `main`) applies the migration on Fly. Do not run prod migrate by hand unless Jacob says so.

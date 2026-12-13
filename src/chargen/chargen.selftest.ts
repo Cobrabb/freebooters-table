@@ -5,6 +5,7 @@ import {
   decisionHistory,
   emptyChargenState,
   rollStep,
+  stepView,
   type ChargenState,
 } from "./engine.js";
 import { chargenTables } from "./tables.js";
@@ -38,7 +39,33 @@ assert.ok(state.heritage);
 state = rollStep(state).state; // abilities
 assert.equal(Object.keys(state.abilities || {}).length, 7);
 assert.equal(Object.keys(state.abilitiesTemp || {}).length, 7);
+{
+  const swapView = stepView(state);
+  assert.equal(swapView.id, "swap");
+  const opts = swapView.options as {
+    usefulAbilities?: string[];
+    modChangeScores?: number[];
+    abilityModifierRows?: unknown[];
+  };
+  const useful = chargenTables.usefulAbilitiesByClass[state.class!]!;
+  assert.deepEqual(opts.usefulAbilities, useful);
+  assert.deepEqual(opts.modChangeScores, [4, 6, 9, 13, 16, 18]);
+  assert.equal(opts.abilityModifierRows?.length, 7);
+}
 state = chooseStep(state, { skip: true }); // swap
+{
+  const bumpView = stepView(state);
+  assert.equal(bumpView.id, "heritageBonus");
+  const opts = bumpView.options as {
+    usefulAbilities?: string[];
+    modChangeScores?: number[];
+  };
+  assert.deepEqual(
+    opts.usefulAbilities,
+    chargenTables.usefulAbilitiesByClass[state.class!]!,
+  );
+  assert.deepEqual(opts.modChangeScores, [4, 6, 9, 13, 16, 18]);
+}
 state = chooseStep(state, { bumps: bumpFor(state) });
 assert.ok(state.modifiers);
 state = rollStep(state).state; // hp
@@ -103,11 +130,34 @@ assert.ok(
   !doc.gear.some((g) => /^Expertise:/i.test(g.description)),
   "expertise must not be gear",
 );
+assert.ok(
+  !doc.gear.some((g) => /^Disciple of\s+/i.test(g.description)),
+  "disciple/domain must not be gear",
+);
 if (doc.class === "Fighter") {
   assert.ok(doc.favored_weapons.length >= 1);
   assert.equal(doc.expertise.length, 0);
 } else if (doc.class === "Thief") {
   assert.deepEqual(doc.expertise, ["Stealth"]);
   assert.equal(doc.favored_weapons.length, 0);
+} else if (doc.class === "Cleric") {
+  assert.equal(doc.deity, "Sun");
+  assert.deepEqual(doc.domains, ["Light", "Mercy"]);
+  assert.equal(doc.tenet, "Aid the wounded");
+}
+// Random items (incl. fine) must use table weights, not always 0.
+{
+  const byName = new Map(
+    chargenTables.randomItems.map((r) => [r.item.toLowerCase(), r.weight]),
+  );
+  for (const g of doc.gear) {
+    const key = g.description.toLowerCase();
+    if (!byName.has(key)) continue;
+    assert.equal(
+      g.weight,
+      byName.get(key),
+      `random item weight for ${g.description}`,
+    );
+  }
 }
 console.log("chargen.selftest: ok", doc.class, doc.heritage.split("—")[0]?.trim());

@@ -5,6 +5,7 @@
 import { renderCharacterSheet } from "./sheet.js";
 import { renderFeedbackBoard } from "./feedback.js";
 import { renderNoteSheet } from "./notes.js";
+import { pickShoppingCharacter, renderShopSheet } from "./shops.js";
 import { renderWhiteboardSheet } from "./whiteboard.js";
 
 const POLYHEDRAL = [4, 6, 8, 10, 12, 20, 100];
@@ -56,6 +57,11 @@ export function createTableShell({
   onPatchNote,
   onArchiveNote,
   onDeleteNote,
+  onCreateShop,
+  onPeepShop,
+  onPatchShop,
+  onDeleteShop,
+  onBuyShopItem,
   onCreateWhiteboard,
   onPeepWhiteboard,
   onPatchWhiteboard,
@@ -74,6 +80,8 @@ export function createTableShell({
 }) {
   const presenceList = root.querySelector("#presence-list");
   const characterList = root.querySelector("#character-list");
+  const shopList = root.querySelector("#shop-list");
+  const createShopBtn = root.querySelector("#create-shop");
   const tabList = root.querySelector("#tab-list");
   const tabBudget = root.querySelector("#tab-budget");
   const createBtn = root.querySelector("#create-character");
@@ -84,7 +92,7 @@ export function createTableShell({
   const rollFeed = root.querySelector("#roll-feed");
   const diceTray = root.querySelector("#dice-tray");
 
-  /** @type {{ id: string; kind: "character" | "feedback" | "note" | "whiteboard"; title: string; characterId?: string; noteId?: string; boardId?: string; ownedByMe?: boolean; canEdit?: boolean; character?: any; note?: any; board?: any }[]} */
+  /** @type {{ id: string; kind: "character" | "feedback" | "note" | "shop" | "whiteboard"; title: string; characterId?: string; noteId?: string; shopId?: string; boardId?: string; ownedByMe?: boolean; canEdit?: boolean; character?: any; note?: any; shop?: any; board?: any }[]} */
   let openTabs = [];
   /** @type {string | null} */
   let activeId = null;
@@ -101,6 +109,8 @@ export function createTableShell({
   /** @type {any[]} */
   let notes = [];
   /** @type {any[]} */
+  let shops = [];
+  /** @type {any[]} */
   let whiteboards = [];
   /** @type {any[]} */
   let suggestionItems = [];
@@ -112,7 +122,7 @@ export function createTableShell({
   const showArchivedByPlayer = new Set();
   /** @type {string | null} */
   let playerEditOwnerId = null;
-  /** @type {ReturnType<typeof renderCharacterSheet> | ReturnType<typeof renderFeedbackBoard> | ReturnType<typeof renderNoteSheet> | ReturnType<typeof renderWhiteboardSheet> | null} */
+  /** @type {ReturnType<typeof renderCharacterSheet> | ReturnType<typeof renderFeedbackBoard> | ReturnType<typeof renderNoteSheet> | ReturnType<typeof renderShopSheet> | ReturnType<typeof renderWhiteboardSheet> | null} */
   let sheetView = null;
 
   function closePlayerEditMenu() {
@@ -829,6 +839,66 @@ export function createTableShell({
     renderCharacters();
   }
 
+  function renderShops() {
+    if (!shopList) return;
+    if (createShopBtn) createShopBtn.hidden = !isJudge;
+    shopList.replaceChildren();
+    const visible = (shops || []).filter((s) => isJudge || s.active);
+    if (visible.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "panel-note";
+      empty.textContent = isJudge ? "No shops yet." : "";
+      if (empty.textContent) shopList.append(empty);
+      return;
+    }
+    for (const s of visible) {
+      const row = document.createElement("li");
+      row.className = "character-item shop-item";
+      const meta = document.createElement("div");
+      meta.className = "character-meta";
+      meta.innerHTML = `<strong></strong><span></span>`;
+      meta.querySelector("strong").textContent = s.name || "Shop";
+      const bits = [];
+      if (isJudge) bits.push(s.active ? "Active" : "Inactive");
+      const listed =
+        typeof s.listedCount === "number"
+          ? s.listedCount
+          : Array.isArray(s.document?.items)
+            ? s.document.items.filter((i) => i.silver != null).length
+            : null;
+      if (listed != null) bits.push(`${listed} listed`);
+      meta.querySelector("span").textContent = bits.join(" · ");
+      const actions = document.createElement("div");
+      actions.className = "character-actions";
+      actions.append(
+        iconActionButton({
+          icon: "eye",
+          label: isJudge ? "Open" : "Open",
+          onClick: () => onPeepShop?.(s.id),
+        }),
+      );
+      if (isJudge) {
+        actions.append(
+          iconActionButton({
+            icon: "x",
+            label: "Delete",
+            className: "danger-btn",
+            onClick: () => {
+              if (!window.confirm("Are you sure?")) return;
+              onDeleteShop?.(s.id, s.name);
+            },
+          }),
+        );
+      }
+      row.append(meta, actions);
+      shopList.append(row);
+    }
+  }
+  function setShops(list) {
+    shops = list ?? [];
+    renderShops();
+  }
+
   function setWhiteboards(list) {
     whiteboards = list ?? [];
     isJudge = !!getIsJudge?.();
@@ -841,8 +911,15 @@ export function createTableShell({
   function setJudgeMode(next) {
     isJudge = !!next;
     renderCharacters();
+    renderShops();
     renderJudgePanel();
-    const tab = openTabs.find((t) => t.kind === "feedback");
+    const tab = openTabs.find(
+      (t) =>
+        t.kind === "feedback" ||
+        t.kind === "note" ||
+        t.kind === "shop" ||
+        t.kind === "whiteboard",
+    );
     if (tab && tab.id === activeId) renderSurface();
   }
 
@@ -988,6 +1065,57 @@ export function createTableShell({
         onServerSync(serverNote) {
           if (!serverNote) return;
           applyNoteUpdate(serverNote, { soft: true });
+        },
+      });
+      return;
+    }
+
+    if (doc.kind === "shop") {
+      if (!doc.shop) {
+        surfaceEmpty.hidden = false;
+        surfaceDoc.hidden = true;
+        surfaceDoc.replaceChildren();
+        return;
+      }
+      surfaceEmpty.hidden = true;
+      surfaceDoc.hidden = false;
+      surfaceDoc.replaceChildren();
+      const canEdit = !!isJudge;
+      sheetView = renderShopSheet({
+        mount: surfaceDoc,
+        shop: doc.shop,
+        readOnly: !canEdit,
+        isJudge,
+        onChange(payload, meta = {}) {
+          if (!canEdit) return;
+          if (payload.name) {
+            doc.shop = { ...doc.shop, name: payload.name };
+            doc.title = payload.name;
+          }
+          if (typeof payload.active === "boolean") {
+            doc.shop = { ...doc.shop, active: payload.active };
+          }
+          if (payload.document) {
+            doc.shop = { ...doc.shop, document: payload.document };
+          }
+          renderTabChrome();
+          renderShops();
+          const expectedRevision =
+            meta.expectedRevision ?? doc.shop.revision ?? 1;
+          onPatchShop?.(doc.shopId, payload, expectedRevision);
+        },
+        onBuy(item) {
+          void (async () => {
+            const characterId = await pickShoppingCharacter(characters);
+            if (!characterId) return;
+            const open = getOpenCharacter(characterId);
+            const expectedRevision = open?.revision ?? undefined;
+            onBuyShopItem?.(doc.shopId, item.id, characterId, expectedRevision);
+          })();
+        },
+        onServerSync(serverShop) {
+          if (!serverShop) return;
+          applyShopUpdate(serverShop, { soft: true });
         },
       });
       return;
@@ -1299,6 +1427,39 @@ export function createTableShell({
     renderCharacters();
   }
 
+  async function openShopTab(shop) {
+    const max = tabCapacity();
+    const existing = openTabs.find(
+      (t) => t.kind === "shop" && t.shopId === shop.id,
+    );
+    if (existing) {
+      activeId = existing.id;
+      existing.shop = shop;
+      existing.title = shop.name || existing.title;
+      existing.canEdit = !!isJudge;
+      renderTabs();
+      return;
+    }
+    if (openTabs.length >= max) {
+      tabBudget.textContent = `Tab limit ${max} for this screen width — close a tab first`;
+      return;
+    }
+    const id = `shop-${shop.id}`;
+    openTabs = [
+      ...openTabs,
+      {
+        id,
+        kind: "shop",
+        title: shop.name || "Shop",
+        shopId: shop.id,
+        canEdit: !!isJudge,
+        shop,
+      },
+    ];
+    activeId = id;
+    renderTabs();
+  }
+
   async function openWhiteboardTab(board) {
     const max = tabCapacity();
     const canEdit = !!(
@@ -1338,6 +1499,47 @@ export function createTableShell({
     ];
     activeId = id;
     renderTabs();
+  }
+
+  function removeShop(shopId) {
+    shops = shops.filter((s) => s.id !== shopId);
+    const tab = openTabs.find((t) => t.kind === "shop" && t.shopId === shopId);
+    if (tab) closeTab(tab.id);
+    renderShops();
+  }
+  function applyShopUpdate(shop, { soft = false } = {}) {
+    if (!shop?.id) return;
+    const idx = shops.findIndex((s) => s.id === shop.id);
+    if (idx >= 0) {
+      shops[idx] = { ...shops[idx], ...shop };
+    } else if (isJudge || shop.active) {
+      shops = [...shops, shop];
+    }
+    if (!isJudge && shop.active === false) {
+      shops = shops.filter((s) => s.id !== shop.id);
+      const closed = openTabs.find(
+        (t) => t.kind === "shop" && t.shopId === shop.id,
+      );
+      if (closed) closeTab(closed.id);
+      renderShops();
+      return;
+    }
+    renderShops();
+    const tab = openTabs.find((t) => t.kind === "shop" && t.shopId === shop.id);
+    if (!tab) return;
+    tab.shop = { ...tab.shop, ...shop };
+    tab.title = shop.name || tab.title;
+    if (tab.id === activeId && sheetView?.applyServer) {
+      sheetView.applyServer(shop, { soft });
+    } else if (tab.id === activeId && !soft) {
+      renderSurface();
+    } else {
+      renderTabChrome();
+    }
+  }
+  function getOpenShop(shopId) {
+    const tab = openTabs.find((t) => t.kind === "shop" && t.shopId === shopId);
+    return tab?.shop ?? null;
   }
 
   function removeWhiteboard(boardId) {
@@ -1787,6 +1989,7 @@ export function createTableShell({
   }
 
   createBtn?.addEventListener("click", () => onCreateCharacter?.());
+  createShopBtn?.addEventListener("click", () => onCreateShop?.());
   feedbackBtn?.addEventListener("click", () => openFeedbackTab());
 
   document.addEventListener("click", (event) => {
@@ -1828,28 +2031,34 @@ export function createTableShell({
       buildDiceTray();
       setPresence([], null);
       renderCharacters();
+      renderShops();
       renderJudgePanel();
       renderTabs();
     },
     setPresence,
     setCharacters,
     setNotes,
+    setShops,
     setWhiteboards,
     setJudgeMode,
     setSelfPlayerId,
     getOpenCharacter,
+    getOpenShop,
     getOpenNote,
     getOpenWhiteboard,
     openCharacterTab,
+    openShopTab,
     openNoteTab,
     openWhiteboardTab,
     removeCharacter,
+    removeShop,
     removeNote,
     removeWhiteboard,
     openFeedbackTab,
     setSuggestionItems,
     applySuggestionEvent,
     applyCharacterUpdate,
+    applyShopUpdate,
     applyNoteUpdate,
     applyWhiteboardUpdate,
     handleRoll,

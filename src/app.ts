@@ -31,6 +31,11 @@ import {
   type NoteEventSink,
 } from "./notes/routes.js";
 import {
+  createShopsRouter,
+  type ShopEventSink,
+} from "./shops/routes.js";
+import { seedDefaultShops } from "./shops/store.js";
+import {
   createWhiteboardsRouter,
   type WhiteboardEventSink,
 } from "./whiteboards/routes.js";
@@ -47,6 +52,7 @@ export function createApp(
     SuggestionEventSink &
     JudgeEventSink &
     NoteEventSink &
+    ShopEventSink &
     WhiteboardEventSink = {},
 ) {
   const app = express();
@@ -55,6 +61,8 @@ export function createApp(
     env.pinWindowMs,
     env.pinLockoutMs,
   );
+
+  seedDefaultShops(db);
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
@@ -109,6 +117,7 @@ export function createApp(
   api.use("/notes", createNotesRouter(env, db, events));
   api.use("/whiteboards", createWhiteboardsRouter(env, db, events));
   api.use("/suggestions", createSuggestionsRouter(env, db, events));
+  api.use("/shops", createShopsRouter(env, db, events));
   api.use("/judge", createJudgeRouter(env, db, events));
   api.use("/playbooks", createPlaybookRouter(env, db));
   app.use("/api", api);
