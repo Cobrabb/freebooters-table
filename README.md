@@ -108,14 +108,15 @@ Routes: `GET /api/suggestions`, judge `DELETE /api/suggestions/:id`, judge `DELE
 
 ### Pull feedback → GitHub Issues
 
-Local Node 22 script (reuses existing `/auth/pin` + `/api/suggestions`; no new server routes):
+Local Node 22 script (reuses existing `/auth/pin` + `/api/suggestions`; no new server routes). **Durable store = GitHub Issues** (each body includes the site suggestion uuid). Site cards are **not** deleted on pull — only when you complete the ticket.
 
 ```bash
-npm run feedback:smoke   # classify/report only against prod (or FEEDBACK_BASE_URL)
-npm run feedback:pull    # create Issues in Cobrabb/freebooters-table, then delete pulled cards
+npm run feedback:smoke                 # classify/report only (no Issues, no deletes)
+npm run feedback:pull                  # create Issues (+ optional data/feedback-archive/ mirror)
+npm run feedback:complete -- <issue#>  # close Issue, then judge-DELETE that id from the site
 ```
 
-Judge PIN via `JUDGE_PIN` (default `787878`). Real mode needs `gh` auth. Loose ideas get a `[Needs definition]` title prefix + `needs-definition` label; borderline items lean loose on purpose.
+`JUDGE_PIN` (default `787878`) for auth; `gh` auth for Issues. Loose ideas get `[Needs definition]` + `needs-definition`; borderline leans loose. Re-pulls skip ids that already have an open `from-feedback` Issue.
 
 ## Environment
 
@@ -166,7 +167,8 @@ data/                # SQLite (gitignored contents)
 | `npm run fly:deploy-ref -- <ref>` | Deploy a git ref to Fly (temp worktree; local tree unchanged) |
 | `npm run fly:merge-and-deploy -- <pr#>` | Merge PR onto main (if mergeable), then deploy main |
 | `npm run feedback:smoke` | Pull + classify live suggestions only (no Issues, no deletes) |
-| `npm run feedback:pull` | Create GitHub Issues from suggestions, then judge-delete them from the site |
+| `npm run feedback:pull` | Create GitHub Issues (+ gitignored local archive); leaves site cards in place |
+| `npm run feedback:complete -- <n>` | Close Issue `#n`, then judge-DELETE that suggestion id from the site |
 
 ## Production (Fly.io)
 

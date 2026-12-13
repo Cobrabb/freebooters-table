@@ -12,7 +12,8 @@
     "fly:deploy-ref": "bash scripts/fly-deploy-ref.sh",
     "fly:merge-and-deploy": "bash scripts/fly-merge-and-deploy.sh",
     "feedback:smoke": "node scripts/pull-feedback.mjs --smoke",
-    "feedback:pull": "node scripts/pull-feedback.mjs"
+    "feedback:pull": "node scripts/pull-feedback.mjs",
+    "feedback:complete": "node scripts/pull-feedback.mjs --complete"
   },
   "engines": {
     "node": ">=20"

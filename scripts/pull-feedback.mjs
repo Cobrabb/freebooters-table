@@ -1,55 +1,94 @@
 #!/usr/bin/env node
 /**
- * Pull site suggestions → classify → (real) GitHub Issues → (real) delete from site.
+ * Pull site suggestions → classify → (real) durable GitHub Issues.
+ * Site cards stay until a ticket is completed.
  *
  * Smoke (fetch + classify only; no tickets, no deletes):
  *   npm run feedback:smoke
  *   node scripts/pull-feedback.mjs --smoke
  *
- * Real (create Issues, then delete each pulled suggestion as judge):
+ * Real pull (create Issues + local archive; does NOT delete from site):
  *   npm run feedback:pull
  *   node scripts/pull-feedback.mjs
  *
+ * Complete a ticket (close Issue, then judge-DELETE that suggestion id from site):
+ *   npm run feedback:complete -- <issue-number>
+ *   node scripts/pull-feedback.mjs --complete <issue-number>
+ *
  * Env: FEEDBACK_BASE_URL (default https://freebooters-table.fly.dev),
  *      JUDGE_PIN (default 787878), GITHUB_REPO (default Cobrabb/freebooters-table),
- *      GH_TOKEN / gh auth for Issue creation in real mode.
+ *      GH_TOKEN / gh auth for Issue create/close in real modes.
+ *
+ * Durable store = GitHub Issues (primary). Optional gitignored mirror:
+ *   data/feedback-archive/ (covered by data/* in .gitignore).
  */
 
 import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const DEFAULT_BASE = "https://freebooters-table.fly.dev";
 const DEFAULT_REPO = "Cobrabb/freebooters-table";
 const SESSION_COOKIE = "ft_session";
+const SUGGESTION_ID_LINE = /^\*\*Suggestion id:\*\*\s*`?([0-9a-f-]{36})`?\s*$/im;
+const SUGGESTION_ID_MARKER = /<!--\s*suggestion-id:\s*([0-9a-f-]{36})\s*-->/i;
 
-const { values: args } = parseArgs({
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ARCHIVE_DIR = join(ROOT, "data", "feedback-archive");
+
+const { values: args, positionals } = parseArgs({
   options: {
     smoke: { type: "boolean", default: false },
+    complete: { type: "string" },
     base: { type: "string" },
     pin: { type: "string" },
     repo: { type: "string" },
     help: { type: "boolean", short: "h", default: false },
   },
-  allowPositionals: false,
+  allowPositionals: true,
 });
 
 if (args.help) {
-  console.log(`Usage: node scripts/pull-feedback.mjs [--smoke] [--base URL] [--pin PIN] [--repo owner/name]
+  console.log(`Usage:
+  node scripts/pull-feedback.mjs --smoke
+  node scripts/pull-feedback.mjs [--base URL] [--pin PIN] [--repo owner/name]
+  node scripts/pull-feedback.mjs --complete <issue-number>
 
-  --smoke   Fetch + classify + report only (no GitHub Issues, no deletes)
-  --base    Site origin (default ${DEFAULT_BASE} or FEEDBACK_BASE_URL)
-  --pin     Judge PIN for auth (default JUDGE_PIN or 787878)
-  --repo    GitHub repo for Issues (default ${DEFAULT_REPO} or GITHUB_REPO)`);
+  --smoke       Fetch + classify + report only (no GitHub Issues, no deletes)
+  --complete N  Close issue N, then DELETE its suggestion id from the site
+  --base        Site origin (default ${DEFAULT_BASE} or FEEDBACK_BASE_URL)
+  --pin         Judge PIN for auth (default JUDGE_PIN or 787878)
+  --repo        GitHub repo for Issues (default ${DEFAULT_REPO} or GITHUB_REPO)
+
+Real pull creates Issues (and a gitignored local archive) but leaves site cards
+in place. Delete happens only via --complete after the Issue is done.`);
   process.exit(0);
 }
 
 const smoke = Boolean(args.smoke);
+const completeIssue =
+  args.complete !== undefined && String(args.complete).trim() !== ""
+    ? String(args.complete).replace(/^#/, "").trim()
+    : null;
+if (positionals.length > 0 && !completeIssue && !smoke) {
+  console.error(
+    `Unexpected args: ${positionals.join(" ")}. For complete mode use --complete <issue-number>.`,
+  );
+  process.exit(1);
+}
 const baseUrl = (args.base || process.env.FEEDBACK_BASE_URL || DEFAULT_BASE).replace(
   /\/$/,
   "",
 );
 const judgePin = args.pin || process.env.JUDGE_PIN || "787878";
 const repo = args.repo || process.env.GITHUB_REPO || DEFAULT_REPO;
+
+if (smoke && completeIssue) {
+  console.error("Use either --smoke or --complete, not both.");
+  process.exit(1);
+}
 
 /** @type {Map<string, string>} */
 const cookies = new Map();
@@ -58,15 +97,17 @@ const cookies = new Map();
  * @param {Response} res
  */
 function storeCookies(res) {
-  const raw = typeof res.headers.getSetCookie === "function"
-    ? res.headers.getSetCookie()
-    : [];
-  const list = raw.length > 0
-    ? raw
-    : (() => {
-        const single = res.headers.get("set-cookie");
-        return single ? [single] : [];
-      })();
+  const raw =
+    typeof res.headers.getSetCookie === "function"
+      ? res.headers.getSetCookie()
+      : [];
+  const list =
+    raw.length > 0
+      ? raw
+      : (() => {
+          const single = res.headers.get("set-cookie");
+          return single ? [single] : [];
+        })();
   for (const line of list) {
     const pair = line.split(";")[0] ?? "";
     const eq = pair.indexOf("=");
@@ -107,6 +148,27 @@ async function api(path, init = {}) {
   return { res, json, text };
 }
 
+async function loginJudge({ requireJudge }) {
+  const auth = await api("/auth/pin", {
+    method: "POST",
+    body: JSON.stringify({ pin: judgePin }),
+  });
+  if (!auth.res.ok || !auth.json?.ok) {
+    throw new Error(
+      `Auth failed (${auth.res.status}): ${auth.text || JSON.stringify(auth.json)}`,
+    );
+  }
+  if (!cookies.has(SESSION_COOKIE)) {
+    throw new Error("Auth succeeded but no ft_session cookie was set");
+  }
+  if (requireJudge && !auth.json.isJudge) {
+    throw new Error(
+      "Session is not judge — set JUDGE_PIN (needed for site deletes on --complete)",
+    );
+  }
+  return auth.json;
+}
+
 /**
  * Conservative classifier: prefer "loose" on borderline items.
  * Complete = actionable bug or feature with clear intent + enough specificity.
@@ -117,7 +179,6 @@ async function api(path, init = {}) {
  */
 function classifyFeedback(item) {
   const body = String(item.body || "").trim();
-  const lower = body.toLowerCase();
   const words = body.split(/\s+/).filter(Boolean);
   const plus = Number(item.plusCount) || 0;
 
@@ -146,7 +207,6 @@ function classifyFeedback(item) {
       body,
     );
 
-  // Very short notes without a concrete anchor → loose.
   if (words.length <= 4 && !bugSignals) {
     return {
       kind: "loose",
@@ -187,7 +247,6 @@ function classifyFeedback(item) {
     };
   }
 
-  // Popularity alone does not make a request complete.
   if (plus >= 3 && featureSignals && !hasWhere) {
     return {
       kind: "loose",
@@ -242,10 +301,7 @@ function ensureLabels() {
     if (check.status === 0) {
       try {
         const found = JSON.parse(check.stdout || "[]");
-        if (
-          Array.isArray(found) &&
-          found.some((l) => l.name === label.name)
-        ) {
+        if (Array.isArray(found) && found.some((l) => l.name === label.name)) {
           continue;
         }
       } catch {
@@ -277,6 +333,52 @@ function ensureLabels() {
 }
 
 /**
+ * Map suggestion id → existing open Issue url (skip duplicates while card still on site).
+ * @returns {Map<string, string>}
+ */
+function loadOpenFeedbackIssues() {
+  /** @type {Map<string, string>} */
+  const byId = new Map();
+  const raw = runGh([
+    "issue",
+    "list",
+    "--repo",
+    repo,
+    "--label",
+    "from-feedback",
+    "--state",
+    "open",
+    "--limit",
+    "200",
+    "--json",
+    "number,url,body",
+  ]);
+  let issues = [];
+  try {
+    issues = JSON.parse(raw || "[]");
+  } catch {
+    throw new Error("Could not parse gh issue list JSON");
+  }
+  for (const issue of issues) {
+    const id = extractSuggestionId(issue.body || "");
+    if (id) byId.set(id, issue.url);
+  }
+  return byId;
+}
+
+/**
+ * @param {string} body
+ * @returns {string | null}
+ */
+function extractSuggestionId(body) {
+  const marker = body.match(SUGGESTION_ID_MARKER);
+  if (marker?.[1]) return marker[1];
+  const line = body.match(SUGGESTION_ID_LINE);
+  if (line?.[1]) return line[1];
+  return null;
+}
+
+/**
  * @param {object} item
  * @param {{ kind: "complete" | "loose", reason: string }} classification
  */
@@ -294,7 +396,7 @@ function createIssue(item, classification) {
   if (isLoose) {
     labels.push("needs-definition");
   } else if (
-    /\b(bug|broken|crash|error|fails?|doesn't work|does not work|wrong|incorrect)\b/i.test(
+    /\b(bug|broken|crash|error|fails?|doesn't|dont|don't|do not|does not|wrong|incorrect)\b/i.test(
       item.body || "",
     )
   ) {
@@ -303,7 +405,10 @@ function createIssue(item, classification) {
     labels.push("enhancement");
   }
 
+  const suggestionId = String(item.id || "").trim();
   const body = [
+    `<!-- suggestion-id: ${suggestionId} -->`,
+    "",
     "## Original feedback",
     "",
     String(item.body || "").trim() || "(empty)",
@@ -313,7 +418,7 @@ function createIssue(item, classification) {
     `- **Author:** ${item.authorName || "Player"}`,
     `- **Author id:** ${item.authorId || "(unknown)"}`,
     `- **+1 count:** ${item.plusCount ?? item.votes ?? 0}`,
-    `- **Suggestion id:** ${item.id}`,
+    `- **Suggestion id:** \`${suggestionId}\``,
     `- **Created:** ${item.createdAt || "(unknown)"}`,
     `- **Updated:** ${item.updatedAt || "(unknown)"}`,
     `- **Source:** ${baseUrl}`,
@@ -327,11 +432,21 @@ function createIssue(item, classification) {
       ? "_Not ready to build_ — clarify scope, acceptance criteria, and UI location before implementing."
       : "_Treat as a defined backlog candidate_ — still review before building.",
     "",
+    "## Site cleanup",
+    "",
+    "This card stays on the live site until the Issue is completed:",
+    "",
+    "```bash",
+    "npm run feedback:complete -- <this-issue-number>",
+    "```",
+    "",
+    "That closes this Issue and judge-DELETEs the suggestion id above from the site.",
+    "",
     "---",
     `_Pulled by \`scripts/pull-feedback.mjs\` on ${new Date().toISOString()}_`,
   ].join("\n");
 
-  const out = runGh([
+  return runGh([
     "issue",
     "create",
     "--repo",
@@ -342,33 +457,115 @@ function createIssue(item, classification) {
     body,
     ...labels.flatMap((l) => ["--label", l]),
   ]);
-  return out;
 }
 
-async function main() {
+/**
+ * @param {object} record
+ */
+function writeArchive(record) {
+  mkdirSync(ARCHIVE_DIR, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const id = String(record.suggestionId || "unknown").slice(0, 8);
+  const path = join(ARCHIVE_DIR, `${stamp}-${id}.json`);
+  writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, "utf8");
+  return path;
+}
+
+async function runComplete(issueNumber) {
+  if (!/^\d+$/.test(issueNumber)) {
+    throw new Error(`Invalid issue number: ${issueNumber}`);
+  }
+
+  console.log(
+    `Complete #${issueNumber}: close Issue in ${repo}, then DELETE suggestion from ${baseUrl}`,
+  );
+
+  const raw = runGh([
+    "issue",
+    "view",
+    issueNumber,
+    "--repo",
+    repo,
+    "--json",
+    "number,url,title,state,body,labels",
+  ]);
+  const issue = JSON.parse(raw);
+  const suggestionId = extractSuggestionId(issue.body || "");
+  if (!suggestionId) {
+    throw new Error(
+      `Issue #${issueNumber} has no Suggestion id — cannot delete from site safely.`,
+    );
+  }
+
+  const hasFeedbackLabel = Array.isArray(issue.labels)
+    ? issue.labels.some((l) => l.name === "from-feedback")
+    : false;
+  if (!hasFeedbackLabel) {
+    console.warn(
+      "Warning: issue is missing label from-feedback; continuing because Suggestion id is present.",
+    );
+  }
+
+  await loginJudge({ requireJudge: true });
+
+  if (issue.state !== "CLOSED") {
+    runGh([
+      "issue",
+      "close",
+      String(issue.number),
+      "--repo",
+      repo,
+      "--reason",
+      "completed",
+      "--comment",
+      `Completed via \`npm run feedback:complete\`. Deleting site suggestion \`${suggestionId}\`.`,
+    ]);
+    console.log(`Closed Issue: ${issue.url}`);
+  } else {
+    console.log(`Issue already closed: ${issue.url}`);
+  }
+
+  const del = await api(`/api/suggestions/${encodeURIComponent(suggestionId)}`, {
+    method: "DELETE",
+  });
+  if (del.res.status === 404) {
+    console.log(
+      `Site suggestion ${suggestionId} already gone (404) — nothing left to delete.`,
+    );
+  } else if (!del.res.ok || !del.json?.ok) {
+    throw new Error(
+      `Issue closed, but site DELETE failed for ${suggestionId} (${del.res.status}): ${del.text}. Re-run feedback:complete after fixing auth/API.`,
+    );
+  } else {
+    console.log(`Deleted from site: ${suggestionId}`);
+  }
+
+  writeArchive({
+    kind: "complete",
+    completedAt: new Date().toISOString(),
+    issueNumber: issue.number,
+    issueUrl: issue.url,
+    issueTitle: issue.title,
+    suggestionId,
+    baseUrl,
+    deletedFromSite: del.res.ok || del.res.status === 404,
+  });
+
+  console.log("");
+  console.log("Done.");
+  console.log(`  Issue:      ${issue.url}`);
+  console.log(`  Suggestion: ${suggestionId}`);
+  console.log(`  Site:       deleted (or already absent)`);
+}
+
+async function runPull() {
   console.log(
     smoke
       ? `Smoke pull from ${baseUrl} (no Issues, no deletes)`
-      : `Real pull from ${baseUrl} → Issues in ${repo}, then delete from site`,
+      : `Real pull from ${baseUrl} → durable Issues in ${repo} (site cards kept until feedback:complete)`,
   );
 
-  const auth = await api("/auth/pin", {
-    method: "POST",
-    body: JSON.stringify({ pin: judgePin }),
-  });
-  if (!auth.res.ok || !auth.json?.ok) {
-    throw new Error(
-      `Auth failed (${auth.res.status}): ${auth.text || JSON.stringify(auth.json)}`,
-    );
-  }
-  if (!cookies.has(SESSION_COOKIE)) {
-    throw new Error("Auth succeeded but no ft_session cookie was set");
-  }
-  if (!auth.json.isJudge && !smoke) {
-    throw new Error(
-      "Session is not judge — real mode needs JUDGE_PIN so deletes can run",
-    );
-  }
+  await loginJudge({ requireJudge: false });
 
   const list = await api("/api/suggestions");
   if (!list.res.ok || !list.json?.ok) {
@@ -386,29 +583,47 @@ async function main() {
     return;
   }
 
+  /** @type {Map<string, string>} */
+  let existing = new Map();
   if (!smoke) {
     ensureLabels();
+    existing = loadOpenFeedbackIssues();
   }
 
-  /** @type {Array<{ item: any, classification: { kind: string, reason: string }, issueUrl?: string, deleted?: boolean }>} */
+  /** @type {Array<{ item: any, classification: { kind: string, reason: string }, issueUrl?: string, skippedExisting?: boolean, archivePath?: string }>} */
   const results = [];
+  const createdUrls = [];
 
   for (const item of suggestions) {
     const classification = classifyFeedback(item);
-    /** @type {{ item: any, classification: { kind: string, reason: string }, issueUrl?: string, deleted?: boolean }} */
+    /** @type {{ item: any, classification: { kind: string, reason: string }, issueUrl?: string, skippedExisting?: boolean, archivePath?: string }} */
     const row = { item, classification };
 
     if (!smoke) {
-      row.issueUrl = createIssue(item, classification);
-      const del = await api(`/api/suggestions/${encodeURIComponent(item.id)}`, {
-        method: "DELETE",
-      });
-      if (!del.res.ok || !del.json?.ok) {
-        throw new Error(
-          `Created ${row.issueUrl} but failed to delete ${item.id} (${del.res.status}): ${del.text}. Stopped so remaining items stay on the site.`,
-        );
+      const prior = existing.get(String(item.id));
+      if (prior) {
+        row.issueUrl = prior;
+        row.skippedExisting = true;
+      } else {
+        row.issueUrl = createIssue(item, classification);
+        createdUrls.push(row.issueUrl);
+        existing.set(String(item.id), row.issueUrl);
+        row.archivePath = writeArchive({
+          kind: "pull",
+          pulledAt: new Date().toISOString(),
+          suggestionId: item.id,
+          authorName: item.authorName,
+          authorId: item.authorId,
+          body: item.body,
+          plusCount: item.plusCount ?? item.votes ?? 0,
+          createdAt: item.createdAt,
+          updatedAt: item.updatedAt,
+          classification,
+          issueUrl: row.issueUrl,
+          baseUrl,
+          repo,
+        });
       }
-      row.deleted = true;
     }
 
     results.push(row);
@@ -421,11 +636,22 @@ async function main() {
     const { item, classification } = row;
     const kindLabel =
       classification.kind === "complete" ? "COMPLETE REQUEST" : "LOOSE IDEA";
-    console.log(`${i + 1}. [${kindLabel}] ${item.authorName || "Player"} (+${item.plusCount ?? 0})`);
+    console.log(
+      `${i + 1}. [${kindLabel}] ${item.authorName || "Player"} (+${item.plusCount ?? 0})`,
+    );
+    console.log(`   id: ${item.id}`);
     console.log(`   "${String(item.body || "").replace(/\s+/g, " ").trim()}"`);
     console.log(`   Reason: ${classification.reason}`);
-    if (row.issueUrl) console.log(`   Issue: ${row.issueUrl}`);
-    if (row.deleted) console.log(`   Deleted from site: yes (${item.id})`);
+    if (row.issueUrl) {
+      console.log(
+        row.skippedExisting
+          ? `   Durable Issue (already open): ${row.issueUrl}`
+          : `   Durable Issue: ${row.issueUrl}`,
+      );
+    }
+    if (row.archivePath) {
+      console.log(`   Local archive: ${row.archivePath}`);
+    }
     console.log("");
   }
 
@@ -434,21 +660,29 @@ async function main() {
       "Smoke confirmation: no GitHub Issues created; no suggestions deleted.",
     );
   } else {
-    const deleted = results.filter((r) => r.deleted).length;
+    console.log("Durable store: GitHub Issues (open these URLs yourself):");
+    for (const row of results) {
+      if (row.issueUrl) console.log(`  - ${row.issueUrl}`);
+    }
+    console.log("");
     console.log(
-      `Real mode done: ${results.length} Issue(s) created, ${deleted} suggestion(s) deleted.`,
+      `Real pull done: ${createdUrls.length} new Issue(s), ${results.filter((r) => r.skippedExisting).length} already ticketed. Site cards NOT deleted.`,
+    );
+    console.log(
+      "When an Issue is done: npm run feedback:complete -- <issue-number>",
     );
   }
 }
 
-const isDirect =
-  process.argv[1] &&
-  (process.argv[1].endsWith("pull-feedback.mjs") ||
-    process.argv[1].includes("pull-feedback"));
-
-if (isDirect) {
-  main().catch((err) => {
-    console.error(err instanceof Error ? err.message : err);
-    process.exit(1);
-  });
+async function main() {
+  if (completeIssue) {
+    await runComplete(completeIssue);
+    return;
+  }
+  await runPull();
 }
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});
