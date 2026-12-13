@@ -57,6 +57,27 @@ assert.equal(even.result.document.hp, 5); // current rises with max
 assert.equal(even.result.document.ability_marks.strength, 1);
 assert.equal(even.result.document.ability_marks.constitution, 1);
 
+// Wounded even level-up: current rises by the same delta as max (not to full).
+doc = mergeDocument(emptyDocument("Wounded"), {
+  xp: 11,
+  hp: 3,
+  hp_max: 10,
+});
+const wounded = applyLevelUp(
+  doc,
+  { kind: "even", abilities: ["strength", "dexterity"] },
+  { rollDie: () => 4 },
+);
+assert.equal(wounded.ok, true);
+if (!wounded.ok) throw new Error("wounded failed");
+assert.equal(wounded.result.summary.hpGained, 4);
+assert.equal(wounded.result.document.hp_max, 14);
+assert.equal(wounded.result.document.hp, 7); // 3 + 4, not filled to 14
+// Persist path still clamps without undoing the level-up bump.
+const persisted = mergeDocument(doc, wounded.result.document as unknown as Record<string, unknown>);
+assert.equal(persisted.hp_max, 14);
+assert.equal(persisted.hp, 7);
+
 // Larger remainder kept (25 XP at L1 → spend 10 → 15)
 doc = mergeDocument(emptyDocument("Rich"), { xp: 25 });
 const rich = applyLevelUp(

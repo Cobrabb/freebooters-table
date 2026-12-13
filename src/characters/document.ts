@@ -528,8 +528,11 @@ export function mergeDocument(
   );
   next.xp = Math.max(0, Math.min(300, Math.floor(asNumber(next.xp, 0))));
   next.capacity_mod = asNumber(next.capacity_mod, 2);
-  next.hp = asNumber(next.hp, 0);
-  next.hp_max = asNumber(next.hp_max, 0);
+  // Current HP never exceeds max. Manual/judge hp_max edits do not auto-bump
+  // current HP — only even level-up (applyLevelUp) raises both by the same delta.
+  next.hp_max = Math.max(0, Math.floor(asNumber(next.hp_max, 0)));
+  next.hp = Math.max(0, Math.floor(asNumber(next.hp, 0)));
+  next.hp = Math.min(next.hp, next.hp_max);
   next.appearance = asString(next.appearance).slice(0, 2000);
   next.traits = asString(next.traits).slice(0, 2000);
   next.heritage = asString(next.heritage).slice(0, 2000);
