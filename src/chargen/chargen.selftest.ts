@@ -103,11 +103,34 @@ assert.ok(
   !doc.gear.some((g) => /^Expertise:/i.test(g.description)),
   "expertise must not be gear",
 );
+assert.ok(
+  !doc.gear.some((g) => /^Disciple of\s+/i.test(g.description)),
+  "disciple/domain must not be gear",
+);
 if (doc.class === "Fighter") {
   assert.ok(doc.favored_weapons.length >= 1);
   assert.equal(doc.expertise.length, 0);
 } else if (doc.class === "Thief") {
   assert.deepEqual(doc.expertise, ["Stealth"]);
   assert.equal(doc.favored_weapons.length, 0);
+} else if (doc.class === "Cleric") {
+  assert.equal(doc.deity, "Sun");
+  assert.deepEqual(doc.domains, ["Light", "Mercy"]);
+  assert.equal(doc.tenet, "Aid the wounded");
+}
+// Random items (incl. fine) must use table weights, not always 0.
+{
+  const byName = new Map(
+    chargenTables.randomItems.map((r) => [r.item.toLowerCase(), r.weight]),
+  );
+  for (const g of doc.gear) {
+    const key = g.description.toLowerCase();
+    if (!byName.has(key)) continue;
+    assert.equal(
+      g.weight,
+      byName.get(key),
+      `random item weight for ${g.description}`,
+    );
+  }
 }
 console.log("chargen.selftest: ok", doc.class, doc.heritage.split("—")[0]?.trim());
