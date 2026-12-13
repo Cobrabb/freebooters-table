@@ -18,9 +18,10 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 - **Custom dice expressions** (e.g. `3d6+1`): any face size 2–1000, numeric modifiers; polyhedral shapes for standard dice, square for weird faces
 - **Character sheets** adapted from the Roll20 Freebooters template: SQLite JSON, owner edit / others read-only, treasure/gear/stash persist, peep opens on *your* table only
 - **Player notes** under each seat’s carrot: private / public / open visibility, optional carry section, archive + judge restore/delete (`/api/notes`)
+- **Whiteboards** under the same carrot: private / public / open, signature_pad strokes, archive + judge restore/delete (`/api/whiteboards`)
 - Guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls)
 - **Suggestions** tab: RetroTool-style note cards with +1 votes via `/api/suggestions` + `suggestions` / `suggestion_votes` tables, live WS updates
-- **Judge powers:** edit/archive/delete any sheet or note, download SQLite backup, remove / mass-clear suggestions
+- **Judge powers:** edit/archive/delete any sheet, note, or whiteboard, download SQLite backup, remove / mass-clear suggestions
 - One-command local run via `npm` or Docker Compose
 
 Not yet: local multi-browser acceptance gate (prod host already live for game night).
@@ -92,7 +93,7 @@ App binds to `127.0.0.1:3000` on the host. SQLite persists in `./data`.
 | `POST /auth/pin` | Validates player or judge PIN; sets **HttpOnly** `ft_session` cookie with `role` (`player` \| `judge`) |
 | Rate limit | Failed PIN attempts per IP → 429 + `Retry-After` after threshold |
 | `GET /auth/me`, `/api/*` | Require session; responses include `isJudge` / `role` |
-| Judge powers | Edit/archive/delete any character or note; `GET /api/judge/backup`; `DELETE /api/suggestions` (+ `/:id`) |
+| Judge powers | Edit/archive/delete any character, note, or whiteboard; `GET /api/judge/backup`; `DELETE /api/suggestions` (+ `/:id`) |
 | `GET /ws` | WebSocket upgrade requires session cookie |
 | `GET /health`, static `/` | Public |
 
@@ -128,6 +129,13 @@ npm run feedback:complete -- <issue#>                     # close + DELETE every
 - Fresh DB seeds FotF Marketplace catalogs (one shop per item type) from Basic Rules (3-13-2019).
 - Routes: `GET/POST /api/shops`, `GET/PATCH/DELETE /api/shops/:id`, `POST /api/shops/:id/buy`
 
+### Whiteboards (schema_version 10 on mondo; product PR uses v9)
+
+- `whiteboards` — same visibility/archive lifecycle as notes (`private` / `public` / `open`)
+- `open` = anyone can edit (sequential revision, save on stroke-end; not live multi-cursor)
+- Drawing: vendored `signature_pad` (`public/vendor/signature_pad.js`)
+- Routes: `GET/POST /api/whiteboards`, `GET/PATCH/DELETE /api/whiteboards/:id`
+
 
 ## Environment
 
@@ -154,16 +162,17 @@ src/
   auth/              # Player + judge PIN hash, rate limit, sessions, routes, middleware
   characters/        # Sheets, archive/dead, stash, revision
   notes/             # Player notes (private/public/open) + optional carry
+  whiteboards/       # Player whiteboards (private/public/open) + signature_pad strokes
   judge/             # Judge SQLite backup download
   suggestions/       # Feedback stubs + judge moderation
   config/env.ts
-  db/client.ts       # SQLite schema migrate (characters, notes, shops, suggestions, sessions)
+  db/client.ts       # SQLite schema migrate (characters, notes, shops, whiteboards, suggestions, sessions)
   shops/             # Marketplace shops (seed, buy, judge CRUD)
   app.ts
   index.ts
-public/              # PIN gate + table shell + sheets + notes + shops (app.js, table.js, notes.js, shops.js, …)
+public/              # PIN gate + table shell + sheets + notes + shops + whiteboards
 src/dice/roll.ts     # Server-authoritative polyhedral rolls
-src/ws/tableRealtime.ts  # Presence + dice + sheet/note/shop events
+src/ws/tableRealtime.ts  # Presence + dice + sheet/note/shop/whiteboard events
 assets/template/     # Roll20 sheet for later sheet-adapt
 vendor/              # FotF2e Basic Rules PDF
 data/                # SQLite (gitignored contents)
@@ -179,6 +188,7 @@ data/                # SQLite (gitignored contents)
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run db:backup` | Snapshot local SQLite → `data/backups/` |
 | `npm run db:backup:prod` | Pull live Fly SQLite onto this machine (agents: use anytime for context) |
+| `npm run db:backup:prod:always-permanent` | Merge-time prod pull that **always** writes a new permanent file |
 | `npm run db:migrate` | Backup-first data migrations against local DB (see below) |
 | `npm run fly:deploy-ref -- <ref>` | Deploy a git ref to Fly (temp worktree; local tree unchanged) |
 | `npm run fly:merge-and-deploy -- <pr#>` | Merge PR onto main (if mergeable), then deploy main |
@@ -193,15 +203,18 @@ data/                # SQLite (gitignored contents)
 Agents and humans: pull prod anytime you need live sheet data.
 
 ```bash
-npm run db:backup:prod          # → data/backups/ (gitignored)
-npm run db:backup               # local ./data/app.db
-npm run db:migrate              # local only; backs up first
+npm run db:backup:prod                       # inspect: 24h permanent cadence
+npm run db:backup:prod:always-permanent      # before merging a migration PR
+npm run db:backup                            # local ./data/app.db
+npm run db:migrate                           # local only; backs up first
 npm run db:migrate -- --list
 ```
 
-**Retention:** a new *permanent* file under `data/backups/permanent/` is written only if the last permanent backup is missing or older than 24 hours. Otherwise the pull is scratch (`data/backups/scratch/*-latest.db`). Force with `--permanent` or `--scratch`. No auto-prune of permanent files.
+**Retention:** a new *permanent* file under `data/backups/permanent/` is written only if the last permanent backup is missing or older than 24 hours. Otherwise the pull is scratch (`data/backups/scratch/*-latest.db`). Force with `--permanent`, `--always-permanent`, or `--scratch`. No auto-prune of permanent files.
 
-**Prod migrate:** do **not** run against live Fly without Jacob’s explicit OK. After OK: `npm run db:backup:prod` then `npm run db:migrate -- --prod --jacob-ok` (migrates a local copy of the pull; restoring onto Fly is a separate approved step).
+**Merge-time exception:** when Jacob asks to merge a PR that includes a SQLite migration, run `db:backup:prod:always-permanent` first (always a new permanent file, even if one is newer than 24h). Inspect/debug pulls keep the 24h cadence. Do this at merge time, not at PR-open.
+
+**Prod migrate:** do **not** run against live Fly unless Jacob says so. Merge/CI (deploy on `main`) applies in-app schema. After explicit OK for a local copy: `npm run db:backup:prod` then `npm run db:migrate -- --prod --jacob-ok` (restoring onto Fly is a separate approved step).
 
 ## Production (Fly.io)
 
@@ -218,3 +231,13 @@ npm run fly:deploy-ref -- <branch|tag|sha>   # rollback without changing your ch
 ```
 
 Also: `fly releases --app freebooters-table` / `fly releases rollback`.
+
+## SQLite schema / merge
+
+In-app migrate in `src/db/client.ts` (`CREATE TABLE IF NOT EXISTS`, `schema_version`). Whiteboards are **schema_version 10** on this mondo branch (shops is 9; notes is 8). Additive; no data rewrite.
+
+**Merge-time backup (Jacob asks for merge; not at PR-open):**
+
+1. If the PR includes a SQLite migration (in-app schema or `scripts/migrations`), run the prod backup tool first. That pull is **always permanent**, even if a permanent backup is newer than 24h (`npm run db:backup:prod:always-permanent`).
+2. Inspect/debug pulls keep the 24h permanent cadence.
+3. **Merge/CI** (deploy on `main`) applies the migration on Fly. Do not run prod migrate by hand unless Jacob says so.

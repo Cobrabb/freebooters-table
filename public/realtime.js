@@ -9,6 +9,7 @@ export function connectTableSocket({
   onCharacter,
   onNote,
   onShop,
+  onWhiteboard,
   onSuggestion,
   onWelcome,
   onStatus,
@@ -77,6 +78,11 @@ export function connectTableSocket({
       case "shop.updated":
       case "shop.deleted":
         onShop?.(msg);
+        break;
+      case "whiteboard.created":
+      case "whiteboard.updated":
+      case "whiteboard.deleted":
+        onWhiteboard?.(msg);
         break;
       case "suggestion.created":
       case "suggestion.updated":

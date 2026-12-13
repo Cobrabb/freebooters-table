@@ -545,6 +545,10 @@ body {
   animation: doc-in 260ms var(--motion) both;
 }
 
+.surface-doc:has(.ft-whiteboard-sheet) {
+  overflow: hidden;
+}
+
 /* —— Character sheet (modern; ignores Roll20 Freebooters.css) —— */
 .ft-sheet {
   --sheet-ink: #15241e;
@@ -803,6 +807,87 @@ body {
   content: "✎ ";
   opacity: 0.55;
   font-weight: 400;
+}
+
+.board-item .character-meta strong::before {
+  content: "▢ ";
+  opacity: 0.55;
+  font-weight: 400;
+}
+
+.ft-whiteboard-sheet {
+  --sheet-max-w: 680px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: min(100%, 680px);
+  max-width: 680px;
+  max-height: none;
+  overflow: hidden;
+  padding: 0.4rem 0.65rem 0.35rem;
+}
+
+.ft-wb-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.7rem;
+  align-items: center;
+}
+
+.ft-wb-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.ft-wb-swatch {
+  width: 1.35rem;
+  height: 1.35rem;
+  padding: 0;
+  border: 2px solid rgba(15, 26, 23, 0.35);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.ft-wb-swatch.is-active {
+  outline: 2px solid var(--sheet-accent, #3f7a5c);
+  outline-offset: 1px;
+}
+
+.ft-wb-sizes {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.ft-wb-size,
+.ft-wb-tool {
+  font-size: 0.82rem;
+  padding: 0.22rem 0.5rem;
+}
+
+.ft-wb-size.is-active,
+.ft-wb-tool.is-active {
+  background: rgba(63, 122, 92, 0.18);
+  border-color: var(--leaf);
+}
+
+.ft-whiteboard-canvas-wrap {
+  width: min(640px, 100%);
+  max-width: 100%;
+  line-height: 0;
+}
+
+.ft-whiteboard-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 640 / 260;
+  max-height: min(260px, calc(100vh - 26rem));
+  background: #f7f3e8;
+  border: 1px solid rgba(15, 26, 23, 0.22);
+  border-radius: 0.25rem;
+  touch-action: none;
+  cursor: crosshair;
 }
 
 .ft-vitals-grid,

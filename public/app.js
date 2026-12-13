@@ -290,6 +290,21 @@ async function buyShopItem(shopId, itemId, characterId, expectedRevision) {
   setWsStatus(`Bought ${label}`, "ok");
 }
 
+async function refreshWhiteboards() {
+  const res = await fetch("/api/whiteboards", { credentials: "same-origin" });
+  if (!res.ok) throw new Error(`whiteboards HTTP ${res.status}`);
+  const data = await res.json();
+  if (typeof data.isJudge === "boolean") {
+    isJudge = data.isJudge;
+    table.setJudgeMode?.(isJudge);
+  }
+  if (typeof data.playerId === "string" && data.playerId) {
+    table.setSelfPlayerId?.(data.playerId);
+  }
+  table.setWhiteboards?.(data.whiteboards ?? []);
+  return data;
+}
+
 async function peepCharacter(id) {
   const res = await fetch(`/api/characters/${id}`, {
     credentials: "same-origin",
@@ -423,6 +438,133 @@ async function patchNote(id, payload, expectedRevision) {
   }
   const data = await res.json();
   table.applyNoteUpdate?.(data.note, { soft: true });
+}
+
+async function peepWhiteboard(id) {
+  const res = await fetch(`/api/whiteboards/${id}`, {
+    credentials: "same-origin",
+  });
+  if (res.status === 403) {
+    setWsStatus("Whiteboard is private", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Could not open whiteboard (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json();
+  await table.openWhiteboardTab?.(data.board);
+}
+
+async function createWhiteboard() {
+  const ownerName = getDisplayName();
+  const res = await fetch("/api/whiteboards", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: "Whiteboard",
+      ownerName,
+      visibility: "private",
+    }),
+  });
+  if (!res.ok) {
+    setWsStatus(`Whiteboard create failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json();
+  await refreshWhiteboards();
+  await table.openWhiteboardTab?.(data.board);
+}
+
+async function archiveWhiteboard(id, archived) {
+  const open = table.getOpenWhiteboard?.(id);
+  const expectedRevision = open?.revision;
+  const res = await fetch(`/api/whiteboards/${id}`, {
+    method: "PATCH",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      archived,
+      ...(expectedRevision != null ? { expectedRevision } : {}),
+    }),
+  });
+  if (res.status === 403) {
+    const data = await res.json().catch(() => ({}));
+    setWsStatus(
+      data.error === "judge_required"
+        ? "Unarchive requires judge"
+        : "Archive rejected — not your whiteboard",
+      "err",
+    );
+    return;
+  }
+  if (res.status === 409) {
+    const data = await res.json().catch(() => ({}));
+    if (data.board) table.applyWhiteboardUpdate?.(data.board, { soft: true });
+    setWsStatus("Archive conflict — refreshed", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Archive failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json().catch(() => ({}));
+  if (data.board) table.applyWhiteboardUpdate?.(data.board, { soft: true });
+  await refreshWhiteboards();
+}
+
+async function deleteWhiteboard(id, name) {
+  if (!window.confirm("Are you sure?")) return;
+  const res = await fetch(`/api/whiteboards/${id}`, {
+    method: "DELETE",
+    credentials: "same-origin",
+  });
+  if (res.status === 403) {
+    setWsStatus("Delete rejected — judge PIN required", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Delete failed (${res.status})`, "err");
+    return;
+  }
+  table.removeWhiteboard?.(id);
+  await refreshWhiteboards();
+  setWsStatus(`Deleted ${name || "whiteboard"}`, "ok");
+}
+
+async function patchWhiteboard(id, payload, expectedRevision) {
+  const body = {
+    ...(payload || {}),
+    expectedRevision,
+  };
+  const res = await fetch(`/api/whiteboards/${id}`, {
+    method: "PATCH",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 403) {
+    setWsStatus("Edit rejected — not allowed on this whiteboard", "err");
+    return;
+  }
+  if (res.status === 409) {
+    const data = await res.json().catch(() => ({}));
+    if (data.board) {
+      table.applyWhiteboardUpdate?.(data.board, {
+        soft: true,
+        preserveFocus: true,
+      });
+    }
+    setWsStatus("Save conflict — refreshed from table", "err");
+    return;
+  }
+  if (!res.ok) {
+    setWsStatus(`Save failed (${res.status})`, "err");
+    return;
+  }
+  const data = await res.json();
+  table.applyWhiteboardUpdate?.(data.board, { soft: true });
 }
 
 async function createCharacter() {
@@ -806,6 +948,11 @@ const table = createTableShell({
   onPatchNote: patchNote,
   onArchiveNote: archiveNote,
   onDeleteNote: deleteNote,
+  onCreateWhiteboard: createWhiteboard,
+  onPeepWhiteboard: peepWhiteboard,
+  onPatchWhiteboard: patchWhiteboard,
+  onArchiveWhiteboard: archiveWhiteboard,
+  onDeleteWhiteboard: deleteWhiteboard,
   onTakeoverSeat: takeoverSeat,
   onEditPlayer: editPlayer,
   onDownloadBackup: downloadBackup,
@@ -917,6 +1064,21 @@ function startRealtime() {
         refreshNotes().catch(() => {});
       }
     },
+    onWhiteboard(msg) {
+      if (msg.type === "whiteboard.created") {
+        refreshWhiteboards().catch(() => {});
+        return;
+      }
+      if (msg.type === "whiteboard.updated" && msg.board) {
+        table.applyWhiteboardUpdate?.(msg.board);
+        refreshWhiteboards().catch(() => {});
+        return;
+      }
+      if (msg.type === "whiteboard.deleted" && msg.boardId) {
+        table.removeWhiteboard?.(msg.boardId);
+        refreshWhiteboards().catch(() => {});
+      }
+    },
     onSuggestion(msg) {
       table.applySuggestionEvent(msg);
       // Re-fetch so votedByMe / ownedByMe stay accurate for this player.
@@ -937,6 +1099,7 @@ async function showTable() {
     await refreshCharacters();
     await refreshNotes();
     await refreshShops();
+    await refreshWhiteboards();
   } catch (err) {
     setWsStatus(
       `Character list failed: ${err instanceof Error ? err.message : String(err)}`,

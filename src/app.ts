@@ -35,6 +35,10 @@ import {
   type ShopEventSink,
 } from "./shops/routes.js";
 import { seedDefaultShops } from "./shops/store.js";
+import {
+  createWhiteboardsRouter,
+  type WhiteboardEventSink,
+} from "./whiteboards/routes.js";
 import { createPlaybookRouter } from "./playbooks/routes.js";
 import { resolvePlayerId } from "./auth/player.js";
 
@@ -48,7 +52,8 @@ export function createApp(
     SuggestionEventSink &
     JudgeEventSink &
     NoteEventSink &
-    ShopEventSink = {},
+    ShopEventSink &
+    WhiteboardEventSink = {},
 ) {
   const app = express();
   const limiter = new PinRateLimiter(
@@ -61,7 +66,7 @@ export function createApp(
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
-  app.use(express.json({ limit: "256kb" }));
+  app.use(express.json({ limit: "512kb" }));
 
   app.get("/health", (_req, res) => {
     let schemaVersion: string | null = null;
@@ -110,6 +115,7 @@ export function createApp(
   api.use("/characters", createCharacterRouter(env, db, events));
   api.use("/chargen", createChargenRouter(env, db, events));
   api.use("/notes", createNotesRouter(env, db, events));
+  api.use("/whiteboards", createWhiteboardsRouter(env, db, events));
   api.use("/suggestions", createSuggestionsRouter(env, db, events));
   api.use("/shops", createShopsRouter(env, db, events));
   api.use("/judge", createJudgeRouter(env, db, events));

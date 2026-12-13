@@ -11,7 +11,8 @@
  *   - A new permanent file is written only if the newest permanent is
  *     missing or older than 24 hours.
  *   - Otherwise the pull is scratch (data/backups/scratch/, overwritten).
- *   - Force with --permanent or --scratch.
+ *   - Force with --permanent, --always-permanent, or --scratch.
+ *   - Merge of a PR with a SQLite migration always uses --always-permanent.
  *
  * Prod paths (first that works):
  *   1) Judge HTTP backup (PIN) — no flyctl needed
@@ -60,7 +61,8 @@ function parseArgs(argv) {
     if (a === "--prod") out.prod = true;
     else if (a === "--db") out.db = argv[++i];
     else if (a === "--scratch") out.scratch = true;
-    else if (a === "--permanent") out.permanent = true;
+    else if (a === "--permanent" || a === "--always-permanent")
+      out.permanent = true;
     else if (a === "--help" || a === "-h") out.help = true;
     else throw new Error(`unknown arg: ${a}`);
   }
@@ -272,12 +274,14 @@ async function backupProd(opts = {}) {
 
 function usage() {
   console.log(`Usage:
-  npm run db:backup [-- --db <path>] [--scratch|--permanent]
-  npm run db:backup:prod [-- --scratch|--permanent]
+  npm run db:backup [-- --db <path>] [--scratch|--permanent|--always-permanent]
+  npm run db:backup:prod [-- --scratch|--permanent|--always-permanent]
+  npm run db:backup:prod:always-permanent
 
 Agents: use db:backup:prod anytime you need live sheet/DB context.
-Permanent retention only when the last permanent backup is >24h old
-(or --permanent). Otherwise scratch under data/backups/scratch/.`);
+Inspect pulls: permanent only when the last permanent backup is >24h old
+(or --permanent). Merge of a migration PR: always-permanent.
+Otherwise scratch under data/backups/scratch/.`);
 }
 
 const args = parseArgs(process.argv.slice(2));
