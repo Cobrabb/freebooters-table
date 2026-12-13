@@ -106,6 +106,17 @@ Schema shipped here so judge moderation works even before the feedback UI:
 
 Routes: `GET /api/suggestions`, judge `DELETE /api/suggestions/:id`, judge `DELETE /api/suggestions` (mass-clear).
 
+### Pull feedback → GitHub Issues
+
+Local Node 22 script (reuses existing `/auth/pin` + `/api/suggestions`; no new server routes):
+
+```bash
+npm run feedback:smoke   # classify/report only against prod (or FEEDBACK_BASE_URL)
+npm run feedback:pull    # create Issues in Cobrabb/freebooters-table, then delete pulled cards
+```
+
+Judge PIN via `JUDGE_PIN` (default `787878`). Real mode needs `gh` auth. Loose ideas get a `[Needs definition]` title prefix + `needs-definition` label; borderline items lean loose on purpose.
+
 ## Environment
 
 | Variable | Default | Notes |
@@ -154,6 +165,8 @@ data/                # SQLite (gitignored contents)
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run fly:deploy-ref -- <ref>` | Deploy a git ref to Fly (temp worktree; local tree unchanged) |
 | `npm run fly:merge-and-deploy -- <pr#>` | Merge PR onto main (if mergeable), then deploy main |
+| `npm run feedback:smoke` | Pull + classify live suggestions only (no Issues, no deletes) |
+| `npm run feedback:pull` | Create GitHub Issues from suggestions, then judge-delete them from the site |
 
 ## Production (Fly.io)
 
