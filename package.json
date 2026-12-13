@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "db:backup": "node scripts/db-backup.mjs",
     "db:backup:prod": "node scripts/db-backup.mjs --prod",
+    "db:backup:prod:always-permanent": "node scripts/db-backup.mjs --prod --always-permanent",
     "db:migrate": "node scripts/db-migrate.mjs",
     "fly:deploy-ref": "bash scripts/fly-deploy-ref.sh",
     "fly:merge-and-deploy": "bash scripts/fly-merge-and-deploy.sh"

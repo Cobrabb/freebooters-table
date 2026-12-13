@@ -6,9 +6,10 @@
  *   npm run db:migrate
  *   npm run db:migrate -- --db ./data/app.db
  *
- * Prod: ONLY with Jacob's explicit OK. Always backup-first.
- *   npm run db:backup:prod
- *   npm run db:migrate -- --prod --jacob-ok
+ * Prod: do **not** hand-migrate the Fly volume. Merge to main; CI deploy
+ * boots the app which applies pending data migrations. Before that merge,
+ * take an always-permanent backup:
+ *   npm run db:backup:prod:always-permanent
  *
  * Lists migrations:
  *   npm run db:migrate -- --list
@@ -27,7 +28,6 @@ function parseArgs(argv) {
     prod: false,
     db: null,
     list: false,
-    jacobOk: false,
     skipBackup: false,
     only: null,
     help: false,
@@ -37,7 +37,11 @@ function parseArgs(argv) {
     if (a === "--prod") out.prod = true;
     else if (a === "--db") out.db = argv[++i];
     else if (a === "--list") out.list = true;
-    else if (a === "--jacob-ok") out.jacobOk = true;
+    else if (a === "--jacob-ok") {
+      throw new Error(
+        "--jacob-ok is retired: do not hand-migrate prod. Merge to main; CI/boot applies.",
+      );
+    }
     else if (a === "--skip-backup") out.skipBackup = true;
     else if (a === "--only") out.only = argv[++i];
     else if (a === "--help" || a === "-h") out.help = true;
@@ -102,10 +106,9 @@ function recordApplied(db, id) {
   ).run({ value: JSON.stringify([...set]) });
 }
 
-function runBackup(prod) {
+function runBackup() {
   const script = path.join(ROOT, "scripts", "db-backup.mjs");
-  const args = [script, ...(prod ? ["--prod"] : [])];
-  const r = spawnSync(process.execPath, args, {
+  const r = spawnSync(process.execPath, [script], {
     cwd: ROOT,
     env: process.env,
     encoding: "utf8",
@@ -116,37 +119,14 @@ function runBackup(prod) {
   }
 }
 
-function resolveProdDbPath() {
-  // Prefer newest permanent, else scratch latest from a just-run backup.
-  const permanent = path.join(ROOT, "data", "backups", "permanent");
-  const scratch = path.join(ROOT, "data", "backups", "scratch", "prod-latest.db");
-  const files = fs.existsSync(permanent)
-    ? fs
-        .readdirSync(permanent)
-        .filter((n) => n.startsWith("prod-") && n.endsWith(".db"))
-        .map((n) => ({
-          n,
-          full: path.join(permanent, n),
-          m: fs.statSync(path.join(permanent, n)).mtimeMs,
-        }))
-        .sort((a, b) => b.m - a.m)
-    : [];
-  if (files[0]) return files[0].full;
-  if (fs.existsSync(scratch)) return scratch;
-  throw new Error(
-    "no local prod backup found after backup step; aborting (will not touch Fly volume)",
-  );
-}
-
 function usage() {
   console.log(`Usage:
   npm run db:migrate [-- --db <path>] [--only <id>]
   npm run db:migrate -- --list
-  npm run db:migrate -- --prod --jacob-ok   # ONLY with Jacob's explicit OK
 
-Always backs up first (unless --skip-backup). Prod migrate edits a *local copy*
-of the pulled DB by default path resolution after backup — use a dedicated
-apply path only when Jacob has approved pushing changes to Fly.`);
+Local only (backs up first unless --skip-backup).
+Prod: npm run db:backup:prod:always-permanent then merge to main;
+CI/boot applies migrations on Fly. Do not hand-migrate prod.`);
 }
 
 const args = parseArgs(process.argv.slice(2));
@@ -163,29 +143,19 @@ if (args.list) {
   process.exit(0);
 }
 
-if (args.prod && !args.jacobOk) {
+if (args.prod) {
   console.error(
-    "Refusing prod migrate without --jacob-ok (needs Jacob's explicit OK).",
+    "Refusing to hand-migrate prod. Take npm run db:backup:prod:always-permanent, merge to main; CI/boot applies on Fly.",
   );
   process.exit(1);
 }
 
 if (!args.skipBackup) {
-  console.log(args.prod ? "Backing up prod first…" : "Backing up local DB first…");
-  runBackup(args.prod);
+  console.log("Backing up local DB first…");
+  runBackup();
 }
 
-let dbPath;
-if (args.prod) {
-  // Safety: this tool migrates a *local* copy from the backup pull.
-  // Applying back onto Fly is a separate, explicit Jacob-approved step.
-  dbPath = args.db ? path.resolve(args.db) : resolveProdDbPath();
-  console.log(
-    `Migrating LOCAL COPY of prod backup: ${dbPath}\n(Does not write the Fly volume. Push/restore only with Jacob's OK.)`,
-  );
-} else {
-  dbPath = localDbPath(args.db);
-}
+const dbPath = localDbPath(args.db);
 
 if (!fs.existsSync(dbPath)) {
   console.error(`database not found: ${dbPath}`);

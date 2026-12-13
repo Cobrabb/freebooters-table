@@ -153,8 +153,9 @@ data/                # SQLite (gitignored contents)
 | `npm start` | Run compiled server |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run db:backup` | Snapshot local SQLite → `data/backups/` |
-| `npm run db:backup:prod` | Pull live Fly SQLite onto this machine (agents: use anytime for context) |
-| `npm run db:migrate` | Backup-first data migrations against local DB (see below) |
+| `npm run db:backup:prod` | Pull live Fly SQLite (inspect: 24h permanent cadence) |
+| `npm run db:backup:prod:always-permanent` | Force a new permanent prod backup (use before merging a migration PR) |
+| `npm run db:migrate` | Backup-first data migrations against **local** DB |
 | `npm run fly:deploy-ref -- <ref>` | Deploy a git ref to Fly (temp worktree; local tree unchanged) |
 | `npm run fly:merge-and-deploy -- <pr#>` | Merge PR onto main (if mergeable), then deploy main |
 
@@ -163,15 +164,16 @@ data/                # SQLite (gitignored contents)
 Agents and humans: pull prod anytime you need live sheet data.
 
 ```bash
-npm run db:backup:prod          # → data/backups/ (gitignored)
-npm run db:backup               # local ./data/app.db
-npm run db:migrate              # local only; backs up first
+npm run db:backup:prod                         # inspect pull (24h permanent cadence)
+npm run db:backup:prod:always-permanent        # merge of a migration PR
+npm run db:backup                              # local ./data/app.db
+npm run db:migrate                             # local only; backs up first
 npm run db:migrate -- --list
 ```
 
-**Retention:** a new *permanent* file under `data/backups/permanent/` is written only if the last permanent backup is missing or older than 24 hours. Otherwise the pull is scratch (`data/backups/scratch/*-latest.db`). Force with `--permanent` or `--scratch`. No auto-prune of permanent files.
+**Retention:** inspect/debug pulls write a new *permanent* file under `data/backups/permanent/` only if the last permanent backup is missing or older than 24 hours; otherwise scratch (`data/backups/scratch/*-latest.db`). Before merging a PR that contains a migration, always `npm run db:backup:prod:always-permanent` (or `--always-permanent` / `--permanent`) even if a permanent backup is newer than 24h. No auto-prune of permanent files. Never commit backups.
 
-**Prod migrate:** do **not** run against live Fly without Jacob’s explicit OK. After OK: `npm run db:backup:prod` then `npm run db:migrate -- --prod --jacob-ok` (migrates a local copy of the pull; restoring onto Fly is a separate approved step).
+**Prod migrate:** do **not** hand-migrate Fly. After Jacob approves the merge, CI deploy on `main` boots the app, which applies pending `scripts/migrations` on the volume.
 
 ## Production (Fly.io)
 

@@ -8,10 +8,17 @@
  *
  * Retention:
  *   - Permanent copies live under data/backups/permanent/ (gitignored).
- *   - A new permanent file is written only if the newest permanent is
- *     missing or older than 24 hours.
- *   - Otherwise the pull is scratch (data/backups/scratch/, overwritten).
- *   - Force with --permanent or --scratch.
+ *   - Inspect/debug pulls: a new permanent file only if the newest
+ *     permanent is missing or older than 24 hours; otherwise scratch
+ *     (data/backups/scratch/, overwritten).
+ *   - Merge of a PR that contains a migration: always write a new
+ *     permanent file, even if one is <24h old:
+ *       npm run db:backup:prod:always-permanent
+ *       npm run db:backup:prod -- --always-permanent
+ *   - --permanent is an alias of --always-permanent. --scratch forces scratch.
+ *
+ * Prod migrate is applied by CI/boot on Fly after merge to main — do not
+ * hand-migrate the live volume.
  *
  * Prod paths (first that works):
  *   1) Judge HTTP backup (PIN) — no flyctl needed
@@ -60,12 +67,14 @@ function parseArgs(argv) {
     if (a === "--prod") out.prod = true;
     else if (a === "--db") out.db = argv[++i];
     else if (a === "--scratch") out.scratch = true;
-    else if (a === "--permanent") out.permanent = true;
+    else if (a === "--permanent" || a === "--always-permanent") {
+      out.permanent = true;
+    }
     else if (a === "--help" || a === "-h") out.help = true;
     else throw new Error(`unknown arg: ${a}`);
   }
   if (out.scratch && out.permanent) {
-    throw new Error("use only one of --scratch or --permanent");
+    throw new Error("use only one of --scratch or --always-permanent");
   }
   return out;
 }
@@ -97,7 +106,7 @@ function chooseDestination(label, opts = {}) {
     return {
       kind: "permanent",
       destPath: path.join(PERMANENT_DIR, `${label}-${stamp()}.db`),
-      reason: "--permanent",
+      reason: "--always-permanent",
     };
   }
   if (opts.scratch) {
@@ -272,12 +281,13 @@ async function backupProd(opts = {}) {
 
 function usage() {
   console.log(`Usage:
-  npm run db:backup [-- --db <path>] [--scratch|--permanent]
-  npm run db:backup:prod [-- --scratch|--permanent]
+  npm run db:backup [-- --db <path>] [--scratch|--always-permanent]
+  npm run db:backup:prod [-- --scratch|--always-permanent]
+  npm run db:backup:prod:always-permanent
 
-Agents: use db:backup:prod anytime you need live sheet/DB context.
-Permanent retention only when the last permanent backup is >24h old
-(or --permanent). Otherwise scratch under data/backups/scratch/.`);
+Inspect pulls: 24h permanent cadence (else scratch).
+Merge of a migration PR: --always-permanent (even if last permanent is <24h).
+CI deploy on main applies migrations on Fly; do not hand-migrate prod.`);
 }
 
 const args = parseArgs(process.argv.slice(2));
