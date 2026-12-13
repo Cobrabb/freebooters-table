@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import {
+  armorBonusFromTags,
+  armorFromGear,
+} from "../gear/armor.js";
+import {
   abilityMod,
   emptyDocument,
   mergeDocument,
@@ -86,7 +90,29 @@ assert.equal(lockedKept.class, "Fighter");
 assert.equal(lockedKept.level, 1);
 assert.equal(lockedKept.xp, 0);
 assert.equal(lockedKept.hp, 4);
-assert.equal(lockedKept.armor, 1);
+// Armor is derived from gear tags — empty gear → 0 (patch armor ignored).
+assert.equal(lockedKept.armor, 0);
+
+assert.equal(armorBonusFromTags("1 armor"), 1);
+assert.equal(armorBonusFromTags("awkward, 3 armor"), 3);
+assert.equal(armorBonusFromTags("small, +1 armor"), 1);
+assert.equal(armorBonusFromTags("armor"), 0);
+assert.equal(
+  armorFromGear([
+    { tags: "1 armor" },
+    { tags: "+1 armor" },
+  ]),
+  2,
+);
+
+const armored = mergeDocument(emptyDocument("Armored"), {
+  gear: [
+    { description: "Leather armor", weight: 1, tags: "1 armor", uses: null },
+    { description: "Shield", weight: 2, tags: "+1 armor", uses: null },
+  ],
+  armor: 99,
+});
+assert.equal(armored.armor, 2);
 
 // Prod Charles Disciple gear → class feature fields (not a possession).
 const prodDisciple =

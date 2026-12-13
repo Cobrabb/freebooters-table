@@ -172,12 +172,34 @@ export function renderCharacterSheet({
     );
   }
 
+  /** Armor bonus from item tags (e.g. "1 armor", "+1 armor") — mirrors server. */
+  function armorBonusFromTags(tags) {
+    const text = String(tags || "");
+    let total = 0;
+    const re = /([+-]?\d+)\s+armor\b/gi;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n)) total += n;
+    }
+    return total;
+  }
+
+  function armorFromGear(gear) {
+    if (!Array.isArray(gear)) return 0;
+    return gear.reduce(
+      (sum, g) => sum + armorBonusFromTags(String(g?.tags ?? "")),
+      0,
+    );
+  }
+
   function collect() {
     ensureLevelingFields(doc);
     doc.carried = (doc.gear || []).reduce(
       (sum, g) => sum + (Number(g.weight) || 0),
       0,
     );
+    doc.armor = armorFromGear(doc.gear);
     doc.STR = abilityMod(doc.strength);
     doc.CON = abilityMod(doc.constitution);
     doc.DEX = abilityMod(doc.dexterity);
@@ -327,6 +349,11 @@ export function renderCharacterSheet({
     className: "ft-input ft-input-num",
     disabled: "true",
   });
+  const armorInput = el("input", {
+    type: "number",
+    className: "ft-input ft-input-num",
+    disabled: "true",
+  });
 
   function refreshDerived() {
     for (const [abil, modKey] of [
@@ -347,8 +374,10 @@ export function renderCharacterSheet({
       (sum, g) => sum + (Number(g.weight) || 0),
       0,
     );
+    doc.armor = armorFromGear(doc.gear);
     capacityInput.value = String(doc.capacity);
     carriedInput.value = String(doc.carried);
+    armorInput.value = String(doc.armor);
   }
 
   const classSelect = el("select", { className: "ft-input ft-input-select" });
@@ -548,19 +577,13 @@ export function renderCharacterSheet({
     scheduleSave();
   });
 
-  // 2. Vitals (combat-facing)
+  // 2. Vitals (combat-facing) — armor is derived from gear tag statistics.
+  armorInput.value = String(doc.armor ?? 0);
   const vitals = section("Vitals", "ft-section-vitals", [
     el("div", { className: "ft-vitals-grid" }, [
       field("HP", hpInput, "ft-field-stat"),
       field("HP max", hpMaxInput, "ft-field-stat"),
-      field(
-        "Armor",
-        bindNumber(
-          "armor",
-          el("input", { type: "number", className: "ft-input ft-input-num" }),
-        ),
-        "ft-field-stat",
-      ),
+      field("Armor", armorInput, "ft-field-stat"),
     ]),
     el("div", { className: "ft-xp-actions" }, xpActions),
   ]);

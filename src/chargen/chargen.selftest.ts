@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import {
+  armorFromGear,
+  catalogArmorTags,
+  tagsHaveArmorStat,
+} from "../gear/armor.js";
+import {
   buildCharacterDocument,
   chooseStep,
   decisionHistory,
@@ -159,5 +164,18 @@ if (doc.class === "Fighter") {
       `random item weight for ${g.description}`,
     );
   }
+}
+// Known armor/shield gear carries numeric armor tags; sheet armor sums them.
+{
+  for (const g of doc.gear) {
+    const catalog = catalogArmorTags(g.description);
+    if (!catalog) continue;
+    assert.ok(
+      tagsHaveArmorStat(g.tags),
+      `armor tags for ${g.description}: ${g.tags}`,
+    );
+    assert.equal(g.tags, catalog);
+  }
+  assert.equal(doc.armor, armorFromGear(doc.gear));
 }
 console.log("chargen.selftest: ok", doc.class, doc.heritage.split("—")[0]?.trim());
