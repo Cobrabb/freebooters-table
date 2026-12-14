@@ -1101,6 +1101,45 @@ body {
   min-width: 0;
 }
 
+/* Collapsed gear names truncate; click toggles .is-expanded to wrap fully. */
+.ft-gear-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  resize: none;
+  line-height: 1.35;
+  min-height: 2.05rem;
+  height: 2.05rem;
+  cursor: pointer;
+  field-sizing: fixed;
+}
+
+.ft-gear-row.is-expanded {
+  align-items: start;
+}
+
+.ft-gear-row.is-expanded .ft-gear-desc {
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: clip;
+  height: auto;
+  min-height: 2.05rem;
+  field-sizing: content;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.ft-readonly .ft-gear-desc[readonly] {
+  opacity: 0.85;
+  background: rgba(255, 255, 255, 0.45);
+  color: var(--sheet-muted);
+  cursor: pointer;
+}
+
+.ft-gear-row.is-expanded .ft-gear-desc[readonly] {
+  cursor: pointer;
+}
+
 .ft-gear-remove {
   padding: 0.25rem 0.45rem;
   line-height: 1;

@@ -1407,6 +1407,8 @@ export function renderCharacterSheet({
   ]);
 
   const gearList = el("div", { className: "ft-gear-list" });
+  /** Indices of gear rows with an expanded (full-wrap) description. */
+  const expandedGear = new Set();
 
   function bindGearField(index, key, input) {
     const item = doc.gear[index];
@@ -1427,19 +1429,89 @@ export function renderCharacterSheet({
     return input;
   }
 
+  function autosizeGearDesc(input) {
+    if (!input.isConnected) return;
+    if (!input.closest(".ft-gear-row")?.classList.contains("is-expanded")) {
+      input.style.height = "";
+      return;
+    }
+    input.style.height = "auto";
+    // +1px avoids rare clip when scrollHeight rounds down vs painted text.
+    input.style.height = `${input.scrollHeight + 1}px`;
+  }
+
+  function autosizeExpandedGearDescs() {
+    gearList
+      .querySelectorAll(".ft-gear-row.is-expanded .ft-gear-desc")
+      .forEach((node) => autosizeGearDesc(node));
+  }
+
+  function setGearDescExpanded(row, input, index, open) {
+    row.classList.toggle("is-expanded", open);
+    input.setAttribute("aria-expanded", String(open));
+    if (open) expandedGear.add(index);
+    else expandedGear.delete(index);
+    autosizeGearDesc(input);
+  }
+
+  function bindGearDescription(index, row) {
+    const input = el("textarea", {
+      className: "ft-input ft-gear-desc",
+      rows: "1",
+      placeholder: "Item",
+      "aria-label": "Gear description",
+      "aria-expanded": "false",
+    });
+    bindGearField(index, "description", input);
+    // Keep clickable when the sheet is read-only (disabled inputs ignore clicks).
+    input.disabled = false;
+    input.readOnly = readOnly;
+
+    let wasFocused = false;
+    let wasExpanded = false;
+    input.addEventListener("mousedown", () => {
+      wasFocused = document.activeElement === input;
+      wasExpanded = row.classList.contains("is-expanded");
+    });
+    input.addEventListener("click", () => {
+      if (!wasExpanded) {
+        setGearDescExpanded(row, input, index, true);
+        return;
+      }
+      // Second click while focused (no text drag) collapses — same toggle idea as details.
+      if (wasFocused && input.selectionStart === input.selectionEnd) {
+        setGearDescExpanded(row, input, index, false);
+        input.blur();
+      }
+    });
+    input.addEventListener("input", () => autosizeGearDesc(input));
+    input.addEventListener("keydown", (ev) => {
+      if (!readOnly) return;
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        setGearDescExpanded(
+          row,
+          input,
+          index,
+          !row.classList.contains("is-expanded"),
+        );
+      }
+    });
+
+    if (expandedGear.has(index)) {
+      // Class only here — measure after the row is in the document (see renderGear).
+      row.classList.add("is-expanded");
+      input.setAttribute("aria-expanded", "true");
+    }
+    return input;
+  }
+
   function renderGear() {
     gearList.replaceChildren();
     (doc.gear || []).forEach((item, index) => {
-      const row = el("div", { className: "ft-gear-row" }, [
-        bindGearField(
-          index,
-          "description",
-          el("input", {
-            type: "text",
-            className: "ft-input ft-gear-desc",
-            placeholder: "Item",
-          }),
-        ),
+      const row = el("div", { className: "ft-gear-row" });
+      row.append(
+        bindGearDescription(index, row),
         el("span", { className: "ft-gear-unit", text: "wt" }),
         bindGearField(
           index,
@@ -1467,7 +1539,7 @@ export function renderCharacterSheet({
             className: "ft-input ft-input-num",
           }),
         ),
-      ]);
+      );
       if (!readOnly) {
         row.append(
           el("button", {
@@ -1477,6 +1549,13 @@ export function renderCharacterSheet({
             "aria-label": "Remove gear",
             onClick: () => {
               doc.gear.splice(index, 1);
+              const next = new Set();
+              for (const i of expandedGear) {
+                if (i < index) next.add(i);
+                else if (i > index) next.add(i - 1);
+              }
+              expandedGear.clear();
+              for (const i of next) expandedGear.add(i);
               renderGear();
               refreshDerived();
               scheduleSave();
@@ -1486,6 +1565,9 @@ export function renderCharacterSheet({
       }
       gearList.append(row);
     });
+    // After mount: size any restored expanded rows (scrollHeight is 0 pre-connect).
+    autosizeExpandedGearDescs();
+    requestAnimationFrame(autosizeExpandedGearDescs);
   }
 
   renderGear();
