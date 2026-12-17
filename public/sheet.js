@@ -54,6 +54,24 @@ function isMagicUserClass(className) {
   return /^magic/i.test(String(className || "").trim());
 }
 
+/** Class Load. Capacity = this + STR. Matches src/characters/document.ts. */
+function classLoadBase(className) {
+  const n = String(className || "").trim().toLowerCase();
+  if (n.startsWith("fight")) return 10;
+  if (n.startsWith("cler")) return 8;
+  if (n.startsWith("thief")) return 6;
+  if (n.startsWith("magic")) return 4;
+  return null;
+}
+
+function applyCarry(doc) {
+  const load = classLoadBase(doc.class);
+  if (load != null) doc.capacity_mod = load;
+  else if (!Number.isFinite(Number(doc.capacity_mod))) doc.capacity_mod = 0;
+  const str = Number(doc.STR);
+  doc.capacity = (Number.isFinite(str) ? str : 0) + Number(doc.capacity_mod || 0);
+}
+
 /** Heritage field stores "name — ability"; sheet shows name only (abilities → Slice I). */
 function heritageDisplayName(raw) {
   const s = String(raw ?? "");
@@ -147,6 +165,8 @@ export function renderCharacterSheet({
   onMarkedDead,
   /** Soft sync after specialized writes (xp/marks/stash) — refresh revision. */
   onServerSync,
+  /** Called with this sheet's view so a remount replaces the caller's handle. */
+  onView,
 }) {
   mount.replaceChildren();
   const doc = structuredClone(character.document);
@@ -230,22 +250,26 @@ export function renderCharacterSheet({
     doc.WIS = abilityMod(doc.wisdom);
     doc.CHA = abilityMod(doc.charisma);
     doc.LUC = abilityMod(doc.luck);
-    doc.capacity = doc.STR + Number(doc.capacity_mod || 0);
+    applyCarry(doc);
     return doc;
   }
 
   function remount(nextDoc) {
     window.clearTimeout(saveTimer);
     Object.assign(doc, nextDoc);
+    // Keep the same character object so a save that lands on this sheet
+    // (or the one it replaces) updates the revision the new sheet reads.
+    character.document = doc;
     renderCharacterSheet({
       mount,
-      character: { ...character, document: doc, revision: character.revision },
+      character,
       readOnly,
       judgeMode,
       isJudge,
       onChange,
       onMarkedDead,
       onServerSync,
+      onView,
     });
   }
 
@@ -265,7 +289,6 @@ export function renderCharacterSheet({
           "wisdom",
           "charisma",
           "luck",
-          "capacity_mod",
           "level",
         ].includes(key)
       ) {
@@ -375,6 +398,11 @@ export function renderCharacterSheet({
   }
 
   const modSpans = {};
+  const loadModInput = el("input", {
+    type: "number",
+    className: "ft-input ft-input-num",
+    disabled: "true",
+  });
   const capacityInput = el("input", {
     type: "number",
     className: "ft-input ft-input-num",
@@ -412,7 +440,7 @@ export function renderCharacterSheet({
       doc[modKey] = mod;
       if (modSpans[modKey]) modSpans[modKey].textContent = String(mod);
     }
-    doc.capacity = doc.STR + Number(doc.capacity_mod || 0);
+    applyCarry(doc);
     doc.carried = (doc.gear || []).reduce(
       (sum, g) => sum + (Number(g.weight) || 0),
       0,
@@ -421,6 +449,7 @@ export function renderCharacterSheet({
     if (powerMaxDisplay) {
       powerMaxDisplay.textContent = String(powerMax(doc.level, doc.INT));
     }
+    loadModInput.value = String(doc.capacity_mod);
     capacityInput.value = String(doc.capacity);
     carriedInput.value = String(doc.carried);
     armorInput.value = String(doc.armor);
@@ -1508,14 +1537,7 @@ export function renderCharacterSheet({
     gearList,
     addGear,
     el("div", { className: "ft-load-row" }, [
-      field(
-        "Load mod",
-        bindNumber(
-          "capacity_mod",
-          el("input", { type: "number", className: "ft-input ft-input-num" }),
-        ),
-        "ft-field-stat",
-      ),
+      field("Load mod", loadModInput, "ft-field-stat"),
       field("Capacity", capacityInput, "ft-field-stat"),
       field("Carried", carriedInput, "ft-field-stat"),
     ]),
@@ -1702,7 +1724,7 @@ export function renderCharacterSheet({
   mount.append(root);
   refreshDerived();
 
-  return {
+  const view = {
     applyDocument(nextDoc, opts = {}) {
       softApplyDocument(nextDoc, {
         preserveFocus: opts.preserveFocus !== false,
@@ -1732,4 +1754,6 @@ export function renderCharacterSheet({
       mount.replaceChildren();
     },
   };
+  onView?.(view);
+  return view;
 }

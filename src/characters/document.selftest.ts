@@ -5,6 +5,7 @@ import {
 } from "../gear/armor.js";
 import {
   abilityMod,
+  classLoadBase,
   emptyDocument,
   mergeDocument,
   parseDiscipleGearDescription,
@@ -185,5 +186,54 @@ assert.deepEqual(fromSpellGear.spells, [
 ]);
 assert.ok(fromSpellGear.gear.some((g) => g.description === "Spellbook"));
 assert.ok(!fromSpellGear.gear.some((g) => /^Spell:/i.test(g.description)));
+
+// Carry capacity = class load + current STR modifier (not a stored +2).
+assert.equal(classLoadBase("Cleric"), 8);
+assert.equal(classLoadBase("Fighter"), 10);
+assert.equal(classLoadBase("Thief"), 6);
+assert.equal(classLoadBase("Magic-User"), 4);
+assert.equal(classLoadBase("Magic User"), 4);
+assert.equal(classLoadBase("Bard"), null);
+
+const freshFighter = emptyDocument("Fresh");
+assert.equal(freshFighter.class, "Fighter");
+assert.equal(freshFighter.STR, 0);
+assert.equal(freshFighter.capacity_mod, 10);
+assert.equal(freshFighter.capacity, 10);
+
+const cleric = mergeDocument(emptyDocument("Cleric"), {
+  class: "Cleric",
+  strength: 15,
+  strength_max: 15,
+  capacity: 2,
+  capacity_mod: 2,
+});
+assert.equal(cleric.STR, 1);
+assert.equal(cleric.capacity_mod, 8);
+assert.equal(cleric.capacity, 9);
+
+const thief = mergeDocument(emptyDocument("Thief"), {
+  class: "Thief",
+  strength: 6,
+  strength_max: 6,
+});
+assert.equal(thief.STR, -1);
+assert.equal(thief.capacity_mod, 6);
+assert.equal(thief.capacity, 5);
+
+const mage = mergeDocument(emptyDocument("Mage"), {
+  class: "Magic User",
+  strength: 18,
+  strength_max: 18,
+});
+assert.equal(mage.STR, 3);
+assert.equal(mage.capacity_mod, 4);
+assert.equal(mage.capacity, 7);
+
+// STR score change updates capacity; a patched capacity number does not stick.
+const burnedStr = mergeDocument(mage, { strength: 8, capacity: 99, capacity_mod: 2 });
+assert.equal(burnedStr.STR, -1);
+assert.equal(burnedStr.capacity_mod, 4);
+assert.equal(burnedStr.capacity, 3);
 
 console.log("document.selftest: ok");

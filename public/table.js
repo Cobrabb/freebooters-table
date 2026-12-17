@@ -1212,6 +1212,9 @@ export function createTableShell({
         if (tab) closeTab(tab.id);
         applyCharacterUpdate(character, { soft: true });
       },
+      onView(view) {
+        sheetView = view;
+      },
     });
   }
 

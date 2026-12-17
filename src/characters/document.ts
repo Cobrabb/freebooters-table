@@ -137,6 +137,29 @@ export function powerMax(level: number, intMod: number): number {
   return Math.max(1, lv + mod);
 }
 
+/**
+ * Class Load (carry base). Capacity = this + STR modifier.
+ * Cleric 8, Fighter 10, Thief 6, Magic-User 4.
+ * Null when the class is not one of those four.
+ */
+export function classLoadBase(className: string): number | null {
+  const n = String(className || "").trim().toLowerCase();
+  if (n.startsWith("fight")) return 10;
+  if (n.startsWith("cler")) return 8;
+  if (n.startsWith("thief")) return 6;
+  if (n.startsWith("magic")) return 4;
+  return null;
+}
+
+/** Set Load from class (when recognized) and Capacity from STR + Load. */
+export function applyCarryCapacity(doc: CharacterDocument): void {
+  const load = classLoadBase(doc.class);
+  if (load != null) doc.capacity_mod = load;
+  else if (!Number.isFinite(doc.capacity_mod)) doc.capacity_mod = 0;
+  const str = Number(doc.STR);
+  doc.capacity = (Number.isFinite(str) ? str : 0) + doc.capacity_mod;
+}
+
 export function isMagicUserClass(className: string): boolean {
   return /^magic/i.test(String(className || "").trim());
 }
@@ -165,15 +188,15 @@ function emptyMarks(): AbilityMarks {
 export function emptyDocument(name = "Unnamed Freebooter"): CharacterDocument {
   const base = 10;
   const mod = abilityMod(base);
-  return {
+  const doc: CharacterDocument = {
     character_name: name,
     level: 1,
     class: "Fighter",
     silver_on_hand: 0,
     silver_in_stash: 0,
     gear: [],
-    capacity_mod: 2,
-    capacity: mod + 2,
+    capacity_mod: 0,
+    capacity: 0,
     carried: 0,
     appearance: "",
     traits: "",
@@ -214,6 +237,8 @@ export function emptyDocument(name = "Unnamed Freebooter"): CharacterDocument {
     CHA: mod,
     LUC: mod,
   };
+  applyCarryCapacity(doc);
+  return doc;
 }
 
 function asNumber(value: unknown, fallback: number): number {
@@ -527,7 +552,6 @@ export function mergeDocument(
     Math.min(100, Math.floor(asNumber(next.silver_in_stash, 0))),
   );
   next.xp = Math.max(0, Math.min(300, Math.floor(asNumber(next.xp, 0))));
-  next.capacity_mod = asNumber(next.capacity_mod, 2);
   // Current HP never exceeds max. Manual/judge hp_max edits do not auto-bump
   // current HP — only even level-up (applyLevelUp) raises both by the same delta.
   next.hp_max = Math.max(0, Math.floor(asNumber(next.hp_max, 0)));
@@ -570,7 +594,8 @@ export function mergeDocument(
   next.WIS = abilityMod(next.wisdom);
   next.CHA = abilityMod(next.charisma);
   next.LUC = abilityMod(next.luck);
-  next.capacity = next.STR + next.capacity_mod;
+  // Load and capacity follow class + current STR. Patched numbers do not stick.
+  applyCarryCapacity(next);
   next.carried = next.gear.reduce((sum, g) => sum + (Number(g.weight) || 0), 0);
   next.gear = normalizeGear(next.gear);
   // Armor is derived from gear tag statistics (e.g. "1 armor", "+1 armor"),

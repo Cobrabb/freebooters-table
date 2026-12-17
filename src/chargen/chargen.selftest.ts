@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { classLoadBase } from "../characters/document.js";
 import {
   armorFromGear,
   catalogArmorTags,
@@ -186,5 +187,11 @@ if (doc.class === "Fighter") {
     assert.equal(g.tags, catalog);
   }
   assert.equal(doc.armor, armorFromGear(doc.gear));
+}
+{
+  const load = classLoadBase(doc.class);
+  assert.equal(load != null, true);
+  assert.equal(doc.capacity_mod, load);
+  assert.equal(doc.capacity, doc.STR + (load ?? 0));
 }
 console.log("chargen.selftest: ok", doc.class, doc.heritage.split("—")[0]?.trim());

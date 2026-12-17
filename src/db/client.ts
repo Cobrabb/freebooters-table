@@ -203,5 +203,5 @@ function migrate(db: AppDatabase): void {
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "11" });
+  upsertSchema.run({ key: "schema_version", value: "12" });
 }

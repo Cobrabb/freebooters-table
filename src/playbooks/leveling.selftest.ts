@@ -282,4 +282,19 @@ assert.ok(
   ),
 );
 
+// Raising STR across a modifier step updates carry capacity.
+let carrier = mergeDocument(emptyDocument("Carrier"), {
+  class: "Fighter",
+  strength: 12,
+  strength_max: 12,
+  capacity_mod: 2,
+  capacity: 2,
+});
+assert.equal(carrier.capacity, 10);
+carrier = setAbilityMarkCount(carrier, "strength", 5);
+assert.equal(carrier.strength, 13);
+assert.equal(carrier.STR, 1);
+assert.equal(carrier.capacity_mod, 10);
+assert.equal(carrier.capacity, 11);
+
 console.log("leveling.selftest: ok");

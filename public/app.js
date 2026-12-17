@@ -842,12 +842,38 @@ async function editSuggestion(id, body) {
   setWsStatus("Suggestion saved", "ok");
 }
 
-async function patchCharacter(id, document, expectedRevision) {
+let characterPatchQueue = Promise.resolve();
+
+function revisionAtLeast(openRevision, expectedRevision) {
+  const openRev = Math.floor(Number(openRevision));
+  const expected = Math.floor(Number(expectedRevision));
+  const openOk = Number.isFinite(openRev) && openRev >= 1;
+  const expectedOk = Number.isFinite(expected) && expected >= 1;
+  if (openOk && expectedOk) return Math.max(openRev, expected);
+  if (expectedOk) return expected;
+  if (openOk) return openRev;
+  return 1;
+}
+
+function patchCharacter(id, document, expectedRevision) {
+  const run = characterPatchQueue.then(() =>
+    sendCharacterPatch(id, document, expectedRevision),
+  );
+  characterPatchQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+async function sendCharacterPatch(id, document, expectedRevision) {
+  const open = table.getOpenCharacter?.(id);
+  const revision = revisionAtLeast(open?.revision, expectedRevision);
   const res = await fetch(`/api/characters/${id}`, {
     method: "PATCH",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ document, expectedRevision }),
+    body: JSON.stringify({ document, expectedRevision: revision }),
   });
   if (res.status === 403) {
     setWsStatus("Edit rejected — not your character", "err");

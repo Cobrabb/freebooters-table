@@ -1,5 +1,6 @@
 import {
   abilityMod,
+  applyCarryCapacity,
   MAX_EXPERTISE,
   MAX_FAVORED_WEAPONS,
 } from "../characters/document.js";
@@ -159,7 +160,7 @@ function recomputeMods(doc: CharacterDocument): CharacterDocument {
   doc.WIS = abilityMod(doc.wisdom);
   doc.CHA = abilityMod(doc.charisma);
   doc.LUC = abilityMod(doc.luck);
-  doc.capacity = doc.STR + doc.capacity_mod;
+  applyCarryCapacity(doc);
   return doc;
 }
 
