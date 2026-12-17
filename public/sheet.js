@@ -1478,11 +1478,16 @@ export function renderCharacterSheet({
         setGearDescExpanded(row, input, index, true);
         return;
       }
-      // Second click while focused (no text drag) collapses — same toggle idea as details.
+      // Second click while focused (no text drag) collapses.
       if (wasFocused && input.selectionStart === input.selectionEnd) {
         setGearDescExpanded(row, input, index, false);
         input.blur();
       }
+    });
+    // Click-away / tab-away collapses; expanded state is only while the name is focused.
+    input.addEventListener("blur", () => {
+      if (!row.classList.contains("is-expanded")) return;
+      setGearDescExpanded(row, input, index, false);
     });
     input.addEventListener("input", () => autosizeGearDesc(input));
     input.addEventListener("keydown", (ev) => {

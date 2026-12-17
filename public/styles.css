@@ -1101,7 +1101,7 @@ body {
   min-width: 0;
 }
 
-/* Collapsed gear names truncate; click toggles .is-expanded to wrap fully. */
+/* Collapsed gear names truncate. Click expands; blur or a second click collapses. */
 .ft-gear-desc {
   overflow: hidden;
   text-overflow: ellipsis;
