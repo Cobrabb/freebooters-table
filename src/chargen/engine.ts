@@ -1,6 +1,8 @@
 import { randomInt } from "node:crypto";
 import {
   abilityMod,
+  applyCarryCapacity,
+  classLoadBase,
   emptyDocument,
   powerMax,
   type CharacterDocument,
@@ -911,7 +913,7 @@ function deriveModifiers(state: ChargenState): void {
 
 function deriveCapacity(state: ChargenState): void {
   const strMod = state.modifiers?.strength ?? 0;
-  state.capacity = strMod + 2;
+  state.capacity = strMod + (classLoadBase(state.class || "") ?? 0);
   state.lockedSteps.capacity = true;
   if (state.current === "capacity") advance(state);
 }
@@ -1372,8 +1374,7 @@ export function buildCharacterDocument(state: ChargenState): CharacterDocument {
   // Burn-luck-for-HP writes the raised total into both max and current.
   doc.hp_max = state.hp?.total ?? 1;
   doc.hp = doc.hp_max;
-  doc.capacity_mod = 2;
-  doc.capacity = state.capacity ?? doc.STR + 2;
+  applyCarryCapacity(doc);
   doc.gear = state.gear?.items ?? [];
   doc.carried = doc.gear.reduce((s, g) => s + (Number(g.weight) || 0), 0);
   doc.armor = armorFromGear(doc.gear);
