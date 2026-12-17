@@ -86,7 +86,7 @@ function script(totals: number[]) {
     roll: s.roll,
   });
   s.done();
-  assert.equal(lines[0]!.item, "currency");
+  assert.equal(lines[0]!.item, "currency ×1");
   assert.equal(lines[0]!.value, 5);
 }
 
@@ -103,15 +103,11 @@ function script(totals: number[]) {
   s.done();
   assert.deepEqual(
     lines.map((line) => line.item),
-    [
-      "skin/hide/fur/shell (protection/ward)",
-      "nothing",
-      "nothing",
-    ],
+    ["nothing ×2", "skin/hide/fur/shell (protection/ward)"],
   );
   assert.deepEqual(
     lines.map((line) => line.value),
-    [20, 0, 0],
+    [0, 20],
   );
 }
 
@@ -140,10 +136,11 @@ function script(totals: number[]) {
     roll: s.roll,
   });
   s.done();
-  assert.equal(lines[0]!.item, "book/scroll");
-  assert.deepEqual(lines[0]!.spells, ["Acid Armor"]);
-  assert.equal(lines[0]!.value, 6);
-  assert.equal(lines[1]!.item, "nothing");
+  assert.equal(lines[0]!.item, "nothing ×1");
+  assert.equal(lines[0]!.value, 0);
+  assert.equal(lines[1]!.item, "book/scroll");
+  assert.deepEqual(lines[1]!.spells, ["Acid Armor"]);
+  assert.equal(lines[1]!.value, 6);
 }
 
 {
@@ -156,9 +153,9 @@ function script(totals: number[]) {
     roll: s.roll,
   });
   s.done();
-  assert.equal(lines[0]!.item, "weapon/armor");
-  assert.equal(lines[0]!.item.includes("staff"), false);
-  assert.equal(lines[1]!.item, "nothing");
+  assert.equal(lines[0]!.item, "nothing ×1");
+  assert.equal(lines[1]!.item, "weapon/armor");
+  assert.equal(lines[1]!.item.includes("staff"), false);
 }
 
 {
@@ -244,8 +241,8 @@ function script(totals: number[]) {
   });
   s.done();
   assert.equal(s.formulas[1], "1d6+6");
-  assert.equal(lines[0]!.item, "magical wand/staff/rod/orb");
-  assert.equal(lines[1]!.item, "nothing");
+  assert.equal(lines[0]!.item, "nothing ×1");
+  assert.equal(lines[1]!.item, "magical wand/staff/rod/orb");
 }
 
 {
@@ -286,9 +283,9 @@ function script(totals: number[]) {
     roll: s.roll,
   });
   s.done();
-  assert.equal(lines[0]!.item, "foodstuffs (4 rations)");
-  assert.equal(lines[0]!.value, 6);
-  assert.equal(lines[1]!.item, "nothing");
+  assert.equal(lines[0]!.item, "nothing ×1");
+  assert.equal(lines[1]!.item, "foodstuffs (4 rations)");
+  assert.equal(lines[1]!.value, 6);
 }
 
 {
@@ -301,10 +298,9 @@ function script(totals: number[]) {
     roll: s.roll,
   });
   s.done();
-  assert.deepEqual(
-    lines.map((line) => line.item),
-    ["nothing", "nothing"],
-  );
+  assert.deepEqual(lines, [
+    { item: "nothing ×2", value: 0, spells: [] },
+  ]);
 }
 
 {
@@ -356,9 +352,10 @@ function script(totals: number[]) {
     roll: s.roll,
   });
   s.done();
-  assert.equal(lines[0]!.item, "currency");
-  assert.equal(lines[0]!.value, 9);
-  assert.equal(lines[1]!.item, "nothing");
+  assert.equal(lines[0]!.item, "nothing ×1");
+  assert.equal(lines[0]!.value, 0);
+  assert.equal(lines[1]!.item, "currency ×1");
+  assert.equal(lines[1]!.value, 9);
 }
 
 {
@@ -375,11 +372,13 @@ function script(totals: number[]) {
     roll: s.roll,
   });
   s.done();
-  assert.equal(lines.length, MAX_ROLL_AGAINS + 1);
-  assert.equal(
-    lines.every((line) => line.item === "currency" && line.value === 3),
-    true,
-  );
+  assert.deepEqual(lines, [
+    {
+      item: `currency ×${MAX_ROLL_AGAINS + 1}`,
+      value: 3 * (MAX_ROLL_AGAINS + 1),
+      spells: [],
+    },
+  ]);
 }
 
 {
@@ -415,6 +414,45 @@ function script(totals: number[]) {
   assert.equal(lines[0]!.item, "spellbook");
   assert.equal(lines[0]!.spells.length, 2);
   assert.deepEqual(lines[0]!.spells, ["Acid Armor", "Acid Armor"]);
+}
+
+{
+  // 125 sp, 25 sp, and nothing → nothing ×1, then currency ×2 at 150 sp.
+  // A separate item stays its own line and is not added into the silver.
+  const s = script([2, 125, 3, 1, 1, 4, 2, 25, 1]);
+  const { lines } = rollTreasure({
+    damage: "1d8",
+    amount: 4,
+    wealthy: false,
+    column: "owned",
+    roll: s.roll,
+  });
+  s.done();
+  assert.deepEqual(lines, [
+    { item: "nothing ×1", value: 0, spells: [] },
+    { item: "currency ×2", value: 150, spells: [] },
+    { item: "decanter/vessel/cup", value: 4, spells: [] },
+  ]);
+}
+
+{
+  const s = script([2, 3, 2, 4]);
+  const { lines } = rollTreasure({
+    damage: "1d6",
+    amount: 2,
+    wealthy: false,
+    column: "inherent",
+    roll: s.roll,
+  });
+  s.done();
+  assert.deepEqual(
+    lines.map((line) => line.item),
+    ["1 ration", "1 ration"],
+  );
+  assert.deepEqual(
+    lines.map((line) => line.value),
+    [3, 4],
+  );
 }
 
 console.log("booty.selftest ok");

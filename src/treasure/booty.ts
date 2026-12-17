@@ -824,5 +824,43 @@ export function rollTreasure(input: {
 
   const count = Math.min(amount, MAX_TREASURE_AMOUNT);
   for (let i = 0; i < count; i += 1) oneInitial(false);
-  return { lines };
+  return { lines: collapseTreasureLines(lines) };
+}
+
+/** One nothing line, then one currency line, then every other item in order. */
+export function collapseTreasureLines(lines: TreasureLine[]): TreasureLine[] {
+  let nothingCount = 0;
+  let nothingValue = 0;
+  let currencyCount = 0;
+  let currencyValue = 0;
+  const rest: TreasureLine[] = [];
+  for (const line of lines) {
+    if (line.item === "nothing" && line.spells.length === 0) {
+      nothingCount += 1;
+      nothingValue += line.value;
+      continue;
+    }
+    if (line.item === "currency" && line.spells.length === 0) {
+      currencyCount += 1;
+      currencyValue += line.value;
+      continue;
+    }
+    rest.push(line);
+  }
+  const summary: TreasureLine[] = [];
+  if (nothingCount > 0) {
+    summary.push({
+      item: `nothing ×${nothingCount}`,
+      value: nothingValue,
+      spells: [],
+    });
+  }
+  if (currencyCount > 0) {
+    summary.push({
+      item: `currency ×${currencyCount}`,
+      value: currencyValue,
+      spells: [],
+    });
+  }
+  return [...summary, ...rest];
 }
