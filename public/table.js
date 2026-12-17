@@ -77,6 +77,7 @@ export function createTableShell({
   onCreateSuggestion,
   onEditSuggestion,
   onUpvoteSuggestion,
+  onJudgeMode,
 }) {
   const presenceList = root.querySelector("#presence-list");
   const characterList = root.querySelector("#character-list");
@@ -910,6 +911,7 @@ export function createTableShell({
 
   function setJudgeMode(next) {
     isJudge = !!next;
+    onJudgeMode?.(isJudge);
     renderCharacters();
     renderShops();
     renderJudgePanel();

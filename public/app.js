@@ -1,6 +1,7 @@
 import { createTableShell } from "./table.js";
 import { connectTableSocket } from "./realtime.js";
 import { createChargenWizard } from "./chargen.js";
+import { createTablesPane } from "./tables.js";
 
 const gate = document.getElementById("gate");
 const tableApp = document.getElementById("table-app");
@@ -9,6 +10,7 @@ const pinForm = document.getElementById("pin-form");
 const pinInput = document.getElementById("pin");
 const displayNameInput = document.getElementById("display-name");
 const logoutBtn = document.getElementById("logout");
+const tablesBtn = document.getElementById("open-tables");
 const wsStatus = document.getElementById("ws-status");
 
 const NAME_COOKIE = "ft_display_name";
@@ -19,6 +21,8 @@ const NAME_TTL_SEC = 60 * 60 * 24 * 365; // 1 year
 let socketClient = null;
 /** @type {boolean} */
 let isJudge = false;
+/** @type {ReturnType<typeof createTablesPane> | null} */
+let tablesPane = null;
 
 function readNameCookie() {
   const match = document.cookie.match(
@@ -568,6 +572,7 @@ async function patchWhiteboard(id, payload, expectedRevision) {
 }
 
 async function createCharacter() {
+  tablesPane?.clearAndClose();
   try {
     await chargen.start();
   } catch (err) {
@@ -996,6 +1001,10 @@ const table = createTableShell({
   onCreateSuggestion: createSuggestion,
   onEditSuggestion: editSuggestion,
   onUpvoteSuggestion: upvoteSuggestion,
+  onJudgeMode(next) {
+    if (tablesBtn) tablesBtn.hidden = !next;
+    if (!next) tablesPane?.clearAndClose();
+  },
   onCreateShop: createShop,
   onPeepShop: peepShop,
   onPatchShop: patchShop,
@@ -1011,6 +1020,25 @@ const chargen = createChargenWizard({
     await refreshCharacters();
     await table.openCharacterTab(character);
   },
+});
+
+tablesPane = createTablesPane({
+  root: tableApp,
+  getDisplayName,
+  getIsJudge: () => isJudge,
+  onStatus(text, kind) {
+    if (text) setWsStatus(text, kind);
+    else setWsStatus("Connected to table", "ok");
+  },
+});
+
+tablesBtn?.addEventListener("click", () => {
+  if (!isJudge) return;
+  if (chargen.isInProgress()) {
+    setWsStatus("Character creation is in progress", "err");
+    return;
+  }
+  tablesPane?.open();
 });
 
 // Expose blank create for debugging via console if needed

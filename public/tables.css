@@ -1,0 +1,208 @@
+/**
+ * Judge "Roll Against Table" pane. Same side as character creation.
+ */
+
+.table-app.tables-pane-open .table-topbar,
+.table-app.tables-pane-open .table-layout {
+  padding-right: min(26rem, 42vw);
+  transition: padding-right var(--motion, 220ms ease);
+}
+
+@media (max-width: 900px) {
+  .table-app.tables-pane-open .table-topbar,
+  .table-app.tables-pane-open .table-layout {
+    padding-right: min(22rem, 88vw);
+  }
+}
+
+.tables-pane {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  width: min(26rem, 42vw);
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  animation: tables-pane-in 280ms var(--motion, 220ms ease) both;
+}
+
+.tables-pane[hidden] {
+  display: none !important;
+}
+
+.tables-pane__shell {
+  pointer-events: auto;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0.85rem 0.95rem 1rem;
+  background: rgba(238, 245, 240, 0.96);
+  color: var(--ink, #0f1a17);
+  border-left: 1px solid var(--line, rgba(15, 26, 23, 0.16));
+  box-shadow: -10px 0 28px rgba(12, 22, 18, 0.12);
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+  gap: 0.7rem;
+}
+
+.tables-pane__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.tables-pane__header h2 {
+  margin: 0;
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 1.25rem;
+  line-height: 1.2;
+  color: var(--moss, #1f3d32);
+}
+
+.tables-pane__tool {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.tables-pane__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.7rem;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.tables-pane__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.82rem;
+  color: var(--moss, #1f3d32);
+}
+
+.tables-pane__field input[type="text"],
+.tables-pane__field input[type="number"] {
+  font: inherit;
+  color: var(--ink, #0f1a17);
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid var(--line, rgba(15, 26, 23, 0.16));
+  border-radius: 0.35rem;
+  padding: 0.45rem 0.55rem;
+}
+
+.tables-pane__field input[type="text"] {
+  width: 8.5rem;
+}
+
+.tables-pane__field input[type="number"] {
+  width: 5.5rem;
+}
+
+.tables-pane__check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  padding-bottom: 0.45rem;
+}
+
+.tables-pane__toggle {
+  display: flex;
+  border: 1px solid var(--line, rgba(15, 26, 23, 0.16));
+  border-radius: 0.35rem;
+  overflow: hidden;
+}
+
+.tables-pane__toggle button {
+  border: 0;
+  background: transparent;
+  color: var(--moss, #1f3d32);
+  font: inherit;
+  padding: 0.45rem 0.7rem;
+  cursor: pointer;
+}
+
+.tables-pane__toggle button[aria-pressed="true"] {
+  background: var(--moss, #1f3d32);
+  color: #f4faf6;
+}
+
+.tables-pane__roll {
+  align-self: flex-start;
+  flex-shrink: 0;
+}
+
+.tables-pane__error {
+  margin: 0;
+  flex-shrink: 0;
+  color: #8a2b2b;
+  font-size: 0.9rem;
+}
+
+.tables-pane__error[hidden] {
+  display: none !important;
+}
+
+.tables-pane__results {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.tables-pane__batch {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line, rgba(15, 26, 23, 0.16));
+}
+
+.tables-pane__batch li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line, rgba(15, 26, 23, 0.12));
+}
+
+.tables-pane__item {
+  flex: 1;
+  min-width: 0;
+}
+
+.tables-pane__value {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes tables-pane-in {
+  from {
+    transform: translateX(12px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (max-width: 900px) {
+  .tables-pane {
+    width: min(22rem, 88vw);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tables-pane {
+    animation: none;
+  }
+}
