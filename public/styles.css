@@ -1101,43 +1101,36 @@ body {
   min-width: 0;
 }
 
-/* Collapsed gear names truncate. Click expands; blur or a second click collapses. */
-.ft-gear-desc {
+/* Name stays one line in the row. Click toggles a wrapped readout underneath. */
+.ft-sheet .ft-gear-desc {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  resize: none;
-  line-height: 1.35;
-  min-height: 2.05rem;
-  height: 2.05rem;
+}
+
+.ft-sheet .ft-gear-desc[readonly] {
   cursor: pointer;
-  field-sizing: fixed;
 }
 
-.ft-gear-row.is-expanded {
-  align-items: start;
-}
-
-.ft-gear-row.is-expanded .ft-gear-desc {
+.ft-gear-name-full {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0.05rem 0.45rem 0.15rem;
+  font-size: 0.92rem;
+  line-height: 1.35;
   white-space: normal;
-  overflow: hidden;
-  text-overflow: clip;
-  height: auto;
-  min-height: 2.05rem;
-  field-sizing: content;
   overflow-wrap: anywhere;
-  cursor: text;
+  color: var(--sheet-ink);
+}
+
+.ft-gear-name-full[hidden] {
+  display: none !important;
 }
 
 .ft-readonly .ft-gear-desc[readonly] {
   opacity: 0.85;
   background: rgba(255, 255, 255, 0.45);
   color: var(--sheet-muted);
-  cursor: pointer;
-}
-
-.ft-gear-row.is-expanded .ft-gear-desc[readonly] {
-  cursor: pointer;
 }
 
 .ft-gear-remove {
