@@ -15,11 +15,27 @@ import {
 } from "../characters/store.js";
 import { touchNoteOwnerName } from "../notes/store.js";
 import { touchWhiteboardOwnerName } from "../whiteboards/store.js";
+import { parseFormula, rollDice } from "../dice/roll.js";
+import {
+  MAX_TREASURE_AMOUNT,
+  rollTreasure,
+  type TreasureColumn,
+} from "../treasure/booty.js";
 
 export type JudgeEventSink = {
   /** Live presence rename for a connected ft_player id. */
   setPlayerDisplayName?: (playerId: string, displayName: string) => boolean;
   broadcastCharacter?: (payload: unknown) => void;
+  /** Public dice only. Treasure lines stay on the judge's HTTP response. */
+  broadcastRoll?: (event: {
+    roller: string;
+    rollerId: string;
+    formula: string;
+    results: number[];
+    faces?: { sides: number; value: number }[];
+    modifier?: number;
+    total: number;
+  }) => void;
 };
 
 /**
@@ -175,6 +191,75 @@ export function createJudgeRouter(
       displayName: displayName ?? undefined,
       characters: updatedCharacters,
     });
+  });
+
+  /**
+   * Roll treasure. Dice are broadcast on the public roll path.
+   * The item list is returned only to this judge request.
+   * Body: { damage, amount, wealthy?, column: "inherent" | "owned", displayName? }
+   */
+  router.post("/treasure", (req: AuthedRequest, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const damage = typeof body.damage === "string" ? body.damage : "";
+    if (!parseFormula(damage)) {
+      res.status(400).json({ ok: false, error: "bad_damage" });
+      return;
+    }
+    if (
+      typeof body.amount !== "number" ||
+      !Number.isInteger(body.amount) ||
+      !Number.isSafeInteger(body.amount)
+    ) {
+      res.status(400).json({ ok: false, error: "bad_amount" });
+      return;
+    }
+    if (body.amount > MAX_TREASURE_AMOUNT) {
+      res.status(400).json({ ok: false, error: "amount_too_large" });
+      return;
+    }
+    const column: TreasureColumn | null =
+      body.column === "inherent" || body.column === "owned" ? body.column : null;
+    if (!column) {
+      res.status(400).json({ ok: false, error: "bad_column" });
+      return;
+    }
+    if (body.wealthy !== undefined && typeof body.wealthy !== "boolean") {
+      res.status(400).json({ ok: false, error: "bad_wealthy" });
+      return;
+    }
+
+    const playerId = resolvePlayerId(req, res, env);
+    const displayName =
+      typeof body.displayName === "string" && body.displayName.trim()
+        ? body.displayName.trim().slice(0, 32)
+        : "Judge";
+
+    try {
+      const outcome = rollTreasure({
+        damage,
+        amount: body.amount,
+        wealthy: body.wealthy === true,
+        column,
+        roll(formula) {
+          const spec = parseFormula(formula);
+          if (!spec) throw new Error(`bad_formula:${formula}`);
+          const rolled = rollDice(spec);
+          events.broadcastRoll?.({
+            roller: displayName,
+            rollerId: playerId,
+            formula: rolled.formula,
+            results: rolled.results,
+            faces: rolled.faces,
+            modifier: rolled.modifier,
+            total: rolled.total,
+          });
+          return rolled;
+        },
+      });
+      res.json({ ok: true, lines: outcome.lines });
+    } catch {
+      res.status(400).json({ ok: false, error: "roll_failed" });
+    }
   });
 
   router.get("/backup", async (_req: AuthedRequest, res) => {

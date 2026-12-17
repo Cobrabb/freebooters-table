@@ -953,26 +953,38 @@ function traitFromRoll(roll: number, kind: "virtue" | "vice"): string {
   return kind === "virtue" ? row.virtue : row.vice;
 }
 
-function makeSpellName(): { name: string; rolls: LockedRoll[] } {
-  const rolls: LockedRoll[] = [];
-  const tRoll = rollFormula("1d12");
-  rolls.push(tRoll);
-  const tmpl = pickRange(chargenTables.spellParts.templates, tRoll.total)!;
+/** Wizard spell name from the Spell Name table. `roll` supplies each die. */
+export function rollWizardSpellName(
+  roll: (formula: string) => { total: number },
+): string {
+  const tRoll = roll("1d12");
+  const tmpl = pickRange(chargenTables.spellParts.templates, tRoll.total);
+  if (!tmpl) throw new Error("spell_template");
   const parts = chargenTables.spellParts;
   const word = (key: "form" | "element" | "adjective" | "wiz1" | "wiz2") => {
-    const r = rollFormula("1d100");
-    rolls.push(r);
-    return parts[key][r.total - 1]!;
+    const r = roll("1d100");
+    const picked = parts[key][r.total - 1];
+    if (!picked) throw new Error("spell_part");
+    return picked;
   };
   const form = word("form");
   const element = word("element");
   const adjective = word("adjective");
   const wizard = `${word("wiz1")}${word("wiz2")}`.replace(/--/g, "-");
-  const name = tmpl.pattern
+  return tmpl.pattern
     .replace("{form}", form)
     .replace("{element}", element)
     .replace("{adjective}", adjective)
     .replace("{wizard}", wizard);
+}
+
+function makeSpellName(): { name: string; rolls: LockedRoll[] } {
+  const rolls: LockedRoll[] = [];
+  const name = rollWizardSpellName((formula) => {
+    const rolled = rollFormula(formula);
+    rolls.push(rolled);
+    return rolled;
+  });
   return { name, rolls };
 }
 

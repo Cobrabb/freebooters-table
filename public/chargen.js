@@ -11,6 +11,7 @@ export function createChargenWizard({
 }) {
   let sessionId = null;
   let session = null;
+  let starting = false;
   /** @type {{ rolls: Array<{ formula: string; results: number[]; total: number; modifier?: number }>; context: string } | null} */
   let lastRoll = null;
   let abandoning = false;
@@ -116,20 +117,29 @@ export function createChargenWizard({
     return data;
   }
 
+  function isInProgress() {
+    return starting || !pane.hidden;
+  }
+
   async function start() {
-    if (sessionId && !session?.characterId) {
-      await abandonServerSession(sessionId);
-      clearLocal();
+    starting = true;
+    try {
+      if (sessionId && !session?.characterId) {
+        await abandonServerSession(sessionId);
+        clearLocal();
+      }
+      const data = await api("/", {
+        method: "POST",
+        body: "{}",
+      });
+      sessionId = data.session.id;
+      session = data.session;
+      lastRoll = null;
+      setOpen(true);
+      render();
+    } finally {
+      starting = false;
     }
-    const data = await api("/", {
-      method: "POST",
-      body: "{}",
-    });
-    sessionId = data.session.id;
-    session = data.session;
-    lastRoll = null;
-    setOpen(true);
-    render();
   }
 
   async function choose(payload) {
@@ -623,5 +633,5 @@ export function createChargenWizard({
     );
   }
 
-  return { start, close: cancel, cancel };
+  return { start, close: cancel, cancel, isInProgress };
 }
