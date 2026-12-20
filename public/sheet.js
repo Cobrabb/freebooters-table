@@ -67,6 +67,43 @@ function mettleMax(level, advancedMoves) {
   return lv + (veteran ? 2 : 1);
 }
 
+/** Study spellbook: level + 1, or level + INT with Wizard. */
+function memorizedSpellLimit(level, intMod, advancedMoves) {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  const wizard = Array.isArray(advancedMoves) && advancedMoves.includes("wizard");
+  if (!wizard) return lv + 1;
+  const mod = Math.floor(Number(intMod) || 0);
+  return Math.max(0, lv + mod);
+}
+
+function namedMemorizedCount(spells, skipIndex = -1) {
+  if (!Array.isArray(spells)) return 0;
+  let n = 0;
+  spells.forEach((spell, index) => {
+    if (index === skipIndex) return;
+    if (spell?.memorized && String(spell.name || "").trim()) n += 1;
+  });
+  return n;
+}
+
+function clampDocMemorizedSpells(doc) {
+  if (!isMagicUserClass(doc.class) || !Array.isArray(doc.spells)) return false;
+  const limit = memorizedSpellLimit(doc.level, doc.INT, doc.advanced_moves);
+  let kept = 0;
+  let changed = false;
+  for (const spell of doc.spells) {
+    if (!spell?.memorized) continue;
+    if (!String(spell.name || "").trim()) continue;
+    if (kept < limit) {
+      kept += 1;
+      continue;
+    }
+    spell.memorized = false;
+    changed = true;
+  }
+  return changed;
+}
+
 function isMagicUserClass(className) {
   return /^magic/i.test(String(className || "").trim());
 }
@@ -314,6 +351,7 @@ export function renderCharacterSheet({
     applyCarry(doc);
     clampFavorField();
     refreshDerived();
+    clampDocMemorizedSpells(doc);
     return doc;
   }
 
@@ -580,6 +618,12 @@ export function renderCharacterSheet({
     lastMettleMax = nextMettleMax;
     lastPowerMax = nextPowerMax;
     syncCombinedFields();
+    const memorizedClamped = clampDocMemorizedSpells(doc);
+    if (memorizedClamped && typeof renderSpells === "function") {
+      renderSpells();
+    } else if (typeof syncSpellMemorizedUi === "function") {
+      syncSpellMemorizedUi();
+    }
     loadModInput.value = String(doc.capacity_mod);
     capacityInput.value = String(doc.capacity);
     carriedInput.value = String(doc.carried);
@@ -1302,6 +1346,9 @@ export function renderCharacterSheet({
   renderSpells = function renderSpellsFn() {
     spellList.replaceChildren();
     if (!Array.isArray(doc.spells)) doc.spells = [];
+    clampDocMemorizedSpells(doc);
+    const memLimit = memorizedSpellLimit(doc.level, doc.INT, doc.advanced_moves);
+    const memCount = namedMemorizedCount(doc.spells);
     doc.spells.forEach((spell, index) => {
       const mem = el("input", {
         type: "checkbox",
@@ -1309,10 +1356,26 @@ export function renderCharacterSheet({
         "aria-label": "Memorized",
       });
       mem.checked = Boolean(spell.memorized);
-      mem.disabled = readOnly;
+      const named = Boolean(String(spell.name || "").trim());
+      mem.disabled =
+        readOnly || (!mem.checked && named && memCount >= memLimit);
       mem.addEventListener("change", () => {
         if (readOnly) return;
+        if (mem.checked) {
+          const namedNow = Boolean(String(doc.spells[index].name || "").trim());
+          const others = namedMemorizedCount(doc.spells, index);
+          const limit = memorizedSpellLimit(
+            doc.level,
+            doc.INT,
+            doc.advanced_moves,
+          );
+          if (namedNow && others >= limit) {
+            mem.checked = false;
+            return;
+          }
+        }
         doc.spells[index].memorized = mem.checked;
+        syncSpellMemorizedUi();
         scheduleSave();
       });
       const nameInput = el("input", {
@@ -1327,6 +1390,8 @@ export function renderCharacterSheet({
       nameInput.addEventListener("input", () => {
         if (readOnly) return;
         doc.spells[index].name = nameInput.value;
+        clampDocMemorizedSpells(doc);
+        syncSpellMemorizedUi();
         scheduleSave();
         void loadAbilitiesCatalog();
       });
@@ -1356,6 +1421,21 @@ export function renderCharacterSheet({
       spellList.append(row);
     });
   };
+  function syncSpellMemorizedUi() {
+    if (!spellList) return;
+    clampDocMemorizedSpells(doc);
+    const memLimit = memorizedSpellLimit(doc.level, doc.INT, doc.advanced_moves);
+    const memCount = namedMemorizedCount(doc.spells);
+    const boxes = spellList.querySelectorAll(".ft-spell-memorized");
+    boxes.forEach((box, index) => {
+      const spell = doc.spells[index];
+      if (!spell) return;
+      box.checked = Boolean(spell.memorized);
+      const named = Boolean(String(spell.name || "").trim());
+      box.disabled =
+        readOnly || (!box.checked && named && memCount >= memLimit);
+    });
+  }
   renderSpells();
 
   const addSpell = el("button", {
@@ -1365,7 +1445,10 @@ export function renderCharacterSheet({
     onClick: () => {
       if (readOnly) return;
       if (!Array.isArray(doc.spells)) doc.spells = [];
-      doc.spells.push({ name: "", memorized: true });
+      const atLimit =
+        namedMemorizedCount(doc.spells) >=
+        memorizedSpellLimit(doc.level, doc.INT, doc.advanced_moves);
+      doc.spells.push({ name: "", memorized: !atLimit });
       renderSpells();
       scheduleSave();
     },
