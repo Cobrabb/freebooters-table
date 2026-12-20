@@ -729,6 +729,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.ft-input-pair {
+  width: 4.75rem;
+  max-width: 4.75rem;
+}
+
 .ft-input-silver {
   width: 5.5rem;
   max-width: 5.5rem;
@@ -902,6 +907,10 @@ body {
   gap: 0.55rem 0.75rem;
 }
 
+.ft-vitals-grid {
+  flex-wrap: nowrap;
+}
+
 .ft-stash-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1002,42 +1011,6 @@ body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.55rem 0.65rem;
-}
-
-.ft-power-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.25rem;
-  align-items: end;
-  margin-bottom: 0.55rem;
-}
-
-.ft-power-current,
-.ft-power-max {
-  display: grid;
-  gap: 0.2rem;
-}
-
-.ft-class-resource {
-  margin-top: 0.55rem;
-}
-
-.ft-resource-reset {
-  align-self: end;
-}
-
-.ft-power-max-value {
-  display: inline-block;
-  min-width: 2.5rem;
-  padding: 0.35rem 0.45rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  font-size: 1rem;
-  color: var(--sheet-ink);
-  border: 1px solid var(--sheet-line);
-  border-radius: 0.3rem;
-  background: rgba(255, 255, 255, 0.45);
-  text-align: center;
 }
 
 .ft-spell-list {
