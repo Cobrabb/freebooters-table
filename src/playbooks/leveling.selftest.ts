@@ -10,6 +10,7 @@ import {
 import {
   applyLevelUp,
   canLevelUp,
+  abilityMarksAtCap,
   markAbility,
   setAbilityMarkCount,
   xpThreshold,
@@ -160,6 +161,43 @@ toggled = setAbilityMarkCount(toggled, "wisdom", 5);
 assert.equal(toggled.ability_marks.wisdom, 0);
 assert.equal(toggled.wisdom_max, 11);
 assert.equal(toggled.wisdom, 11);
+
+// Judge edit: store 0–5 without raising the score
+let judgeMarks = emptyDocument("JudgeMarks");
+judgeMarks = setAbilityMarkCount(judgeMarks, "charisma", 5, {
+  raiseOnFill: false,
+});
+assert.equal(judgeMarks.ability_marks.charisma, 5);
+assert.equal(judgeMarks.charisma_max, 10);
+assert.equal(judgeMarks.charisma, 10);
+judgeMarks = setAbilityMarkCount(judgeMarks, "charisma", 2, {
+  raiseOnFill: false,
+});
+assert.equal(judgeMarks.ability_marks.charisma, 2);
+assert.equal(judgeMarks.charisma, 10);
+
+// 18 is the cap: marks do not change and the score does not rise
+let capped = mergeDocument(emptyDocument("Capped"), {
+  intelligence: 18,
+  intelligence_max: 18,
+  ability_marks: {
+    strength: 0,
+    constitution: 0,
+    dexterity: 0,
+    intelligence: 3,
+    wisdom: 0,
+    charisma: 0,
+    luck: 0,
+  },
+});
+assert.equal(abilityMarksAtCap(capped, "intelligence"), true);
+capped = setAbilityMarkCount(capped, "intelligence", 5);
+assert.equal(capped.ability_marks.intelligence, 3);
+assert.equal(capped.intelligence, 18);
+assert.equal(capped.intelligence_max, 18);
+capped = markAbility(capped, "intelligence");
+assert.equal(capped.ability_marks.intelligence, 3);
+assert.equal(capped.intelligence, 18);
 
 // Lucky Dog heals 1d6 luck
 doc = mergeDocument(emptyDocument("Lucky"), {
