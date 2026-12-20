@@ -15,7 +15,14 @@ export type SessionRecord = {
   lastSeenAt: string;
   ip: string | null;
   role: SessionRole;
+  userAgent: string | null;
+  playerId: string | null;
 };
+
+const USER_AGENT_MAX = 512;
+/** Same cookie `auth/player.ts` uses; parsed here to avoid a circular import. */
+const PLAYER_COOKIE = "ft_player";
+const PLAYER_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
@@ -71,6 +78,27 @@ export function clientIp(req: IncomingMessage): string {
   return req.socket.remoteAddress ?? "unknown";
 }
 
+export function clientUserAgent(req: IncomingMessage): string | null {
+  const raw = req.headers["user-agent"];
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().slice(0, USER_AGENT_MAX);
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function clientPlayerId(req: IncomingMessage): string | null {
+  const cookies = parseCookies(req.headers.cookie);
+  const existing = cookies[PLAYER_COOKIE]?.trim();
+  if (existing && PLAYER_ID_RE.test(existing)) return existing;
+  return null;
+}
+
+function normalizeOptionalText(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 function normalizeRole(raw: unknown): SessionRole {
   return raw === "judge" ? "judge" : "player";
 }
@@ -80,6 +108,7 @@ export function createSession(
   env: AppEnv,
   ip: string,
   role: SessionRole = "player",
+  client: { userAgent?: string | null; playerId?: string | null } = {},
 ): { token: string; record: SessionRecord } {
   const token = randomBytes(32).toString("base64url");
   const id = hashToken(token);
@@ -88,11 +117,14 @@ export function createSession(
   const createdAt = now.toISOString();
   const expiresAt = expires.toISOString();
   const sessionRole = normalizeRole(role);
+  const userAgent =
+    normalizeOptionalText(client.userAgent)?.slice(0, USER_AGENT_MAX) ?? null;
+  const playerId = normalizeOptionalText(client.playerId);
 
   db.prepare(
-    `INSERT INTO sessions (id, created_at, expires_at, last_seen_at, ip, role)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-  ).run(id, createdAt, expiresAt, createdAt, ip, sessionRole);
+    `INSERT INTO sessions (id, created_at, expires_at, last_seen_at, ip, role, user_agent, player_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, createdAt, expiresAt, createdAt, ip, sessionRole, userAgent, playerId);
 
   return {
     token: signToken(token, env.sessionSecret),
@@ -103,6 +135,8 @@ export function createSession(
       lastSeenAt: createdAt,
       ip,
       role: sessionRole,
+      userAgent,
+      playerId,
     },
   };
 }
@@ -121,11 +155,16 @@ export function readSessionFromRequest(
   const row = db
     .prepare(
       `SELECT id, created_at AS createdAt, expires_at AS expiresAt,
-              last_seen_at AS lastSeenAt, ip, role
+              last_seen_at AS lastSeenAt, ip, role,
+              user_agent AS userAgent, player_id AS playerId
        FROM sessions WHERE id = ?`,
     )
     .get(id) as
-    | (Omit<SessionRecord, "role"> & { role?: string | null })
+    | (Omit<SessionRecord, "role" | "userAgent" | "playerId"> & {
+        role?: string | null;
+        userAgent?: string | null;
+        playerId?: string | null;
+      })
     | undefined;
   if (!row) return null;
   if (Date.parse(row.expiresAt) <= Date.now()) {
@@ -133,10 +172,13 @@ export function readSessionFromRequest(
     return null;
   }
   const lastSeenAt = new Date().toISOString();
-  db.prepare(`UPDATE sessions SET last_seen_at = ? WHERE id = ?`).run(
-    lastSeenAt,
-    id,
-  );
+  const userAgent = clientUserAgent(req) ?? normalizeOptionalText(row.userAgent);
+  const playerId = clientPlayerId(req) ?? normalizeOptionalText(row.playerId);
+  db.prepare(
+    `UPDATE sessions
+     SET last_seen_at = ?, user_agent = ?, player_id = ?
+     WHERE id = ?`,
+  ).run(lastSeenAt, userAgent, playerId, id);
   return {
     id: row.id,
     createdAt: row.createdAt,
@@ -144,6 +186,8 @@ export function readSessionFromRequest(
     lastSeenAt,
     ip: row.ip,
     role: normalizeRole(row.role),
+    userAgent,
+    playerId,
   };
 }
 
