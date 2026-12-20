@@ -81,26 +81,47 @@ export function getAbilityMarks(
   return Math.max(0, Math.min(ABILITY_MARK_CAPACITY, Math.floor(Number(marks) || 0)));
 }
 
+export type AbilityMarkCountOptions = {
+  /**
+   * When true (default), filling the 5th mark raises the ability and clears
+   * the track. Judge sheet edits pass false so the count is stored as-is.
+   */
+  raiseOnFill?: boolean;
+};
+
+/** Permanent or temporary ability already at the 18 cap — marks cannot advance. */
+export function abilityMarksAtCap(
+  doc: CharacterDocument,
+  key: AbilityScoreKey,
+): boolean {
+  const current = Math.floor(Number(doc[key]) || 0);
+  return getAbilityMax(doc, key) >= 18 || current >= 18;
+}
+
 /**
  * Set mark circles under an ability (0–5). Players may mark anytime
  * (level-up, move results, downtime, etc.). Filling the 5th mark clears
- * the track and raises permanent and temporary by 1.
+ * the track and raises permanent and temporary by 1, unless `raiseOnFill`
+ * is false (judge edit). At 18 the track is left unchanged.
  */
 export function setAbilityMarkCount(
   doc: CharacterDocument,
   key: AbilityScoreKey,
   count: number,
+  opts: AbilityMarkCountOptions = {},
 ): CharacterDocument {
   const next = structuredClone(doc);
   ensureAbilityMaxes(next);
   if (!next.ability_marks) next.ability_marks = emptyMarks();
   if (!ABILITY_SCORE_KEYS.includes(key)) return recomputeMods(next);
+  if (abilityMarksAtCap(next, key)) return recomputeMods(next);
 
+  const raiseOnFill = opts.raiseOnFill !== false;
   const target = Math.max(
     0,
     Math.min(ABILITY_MARK_CAPACITY, Math.floor(Number(count) || 0)),
   );
-  if (target >= ABILITY_MARK_CAPACITY) {
+  if (raiseOnFill && target >= ABILITY_MARK_CAPACITY) {
     const maxKey = scoreKeyMax(key);
     const oldMax = getAbilityMax(next, key);
     const newMax = Math.min(18, oldMax + 1);

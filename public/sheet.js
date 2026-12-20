@@ -294,6 +294,10 @@ export function renderCharacterSheet({
       ) {
         refreshDerived();
       }
+      if (typeof syncAbilityUi === "function") {
+        const scoreKey = key.endsWith("_max") ? key.slice(0, -4) : key;
+        if ([...MARKABLE, "luck"].includes(scoreKey)) syncAbilityUi(scoreKey);
+      }
       scheduleSave();
     });
     return input;
@@ -684,18 +688,31 @@ export function renderCharacterSheet({
     );
   }
 
-  function applyLocalMark(scoreKey) {
+  function abilityAtCap(scoreKey) {
+    const maxKey = `${scoreKey}_max`;
+    const perm = Math.floor(Number(doc[maxKey]) || 0);
+    const temp = Math.floor(Number(doc[scoreKey]) || 0);
+    return perm >= 18 || temp >= 18;
+  }
+
+  function marksLocked(scoreKey) {
+    return readOnly || abilityAtCap(scoreKey);
+  }
+
+  function applyLocalMarkCount(scoreKey, nextCount, { raiseOnFill }) {
     ensureLevelingFields(doc);
-    const current = getMarkCount(scoreKey);
-    const nextCount = current + 1;
-    if (nextCount >= ABILITY_MARK_CAPACITY) {
+    const target = Math.max(
+      0,
+      Math.min(ABILITY_MARK_CAPACITY, Math.floor(Number(nextCount) || 0)),
+    );
+    if (raiseOnFill && target >= ABILITY_MARK_CAPACITY) {
       const maxKey = `${scoreKey}_max`;
       const oldMax = Math.floor(Number(doc[maxKey]) || 0);
       doc[maxKey] = Math.min(18, oldMax + 1);
       doc.ability_marks[scoreKey] = 0;
       doc[scoreKey] = Math.min(18, Math.floor(Number(doc[scoreKey]) || 0) + 1);
     } else {
-      doc.ability_marks[scoreKey] = nextCount;
+      doc.ability_marks[scoreKey] = target;
     }
   }
 
@@ -704,21 +721,39 @@ export function renderCharacterSheet({
     if (!ui) return;
     const marks = getMarkCount(scoreKey);
     const maxKey = `${scoreKey}_max`;
+    const locked = marksLocked(scoreKey);
+    const judgeEdit = !!isJudge && !readOnly && !abilityAtCap(scoreKey);
     ui.row.setAttribute(
       "aria-label",
       `${ABILITY_LABELS[scoreKey] || scoreKey} marks ${marks}/${ABILITY_MARK_CAPACITY}`,
     );
     ui.boxes.forEach((box, idx) => {
       box.checked = idx < marks;
+      box.disabled = !judgeEdit;
+      box.classList.toggle("ft-mark-editable", judgeEdit);
+      box.classList.toggle("ft-mark-capped", abilityAtCap(scoreKey));
+      if (judgeEdit) {
+        box.removeAttribute("aria-hidden");
+        box.tabIndex = 0;
+      } else {
+        box.setAttribute("aria-hidden", "true");
+        box.tabIndex = -1;
+      }
     });
-    ui.perm.value = String(doc[maxKey] ?? "");
-    ui.temp.value = String(doc[scoreKey] ?? "");
+    if (document.activeElement !== ui.perm) {
+      ui.perm.value = String(doc[maxKey] ?? "");
+    }
+    if (document.activeElement !== ui.temp) {
+      ui.temp.value = String(doc[scoreKey] ?? "");
+    }
+    ui.markBtn.disabled = locked;
     refreshDerived();
   }
 
   function marksRow(scoreKey) {
     const marks = getMarkCount(scoreKey);
     const boxes = [];
+    const judgeEdit = !!isJudge && !readOnly && !abilityAtCap(scoreKey);
     const row = el("div", {
       className: "ft-marks",
       role: "group",
@@ -727,30 +762,50 @@ export function renderCharacterSheet({
     for (let i = 1; i <= ABILITY_MARK_CAPACITY; i++) {
       const box = el("input", {
         type: "checkbox",
-        className: "ft-mark",
-        disabled: "true",
-        "aria-hidden": "true",
-        tabindex: "-1",
+        className: judgeEdit ? "ft-mark ft-mark-editable" : "ft-mark",
+        disabled: judgeEdit ? undefined : "true",
+        "aria-hidden": judgeEdit ? undefined : "true",
+        tabindex: judgeEdit ? "0" : "-1",
+        "aria-label": judgeEdit
+          ? `${ABILITY_LABELS[scoreKey] || scoreKey} mark ${i}`
+          : undefined,
       });
       box.checked = i <= marks;
+      if (judgeEdit) {
+        const markIndex = i;
+        box.addEventListener("change", () => {
+          const nextCount = box.checked ? markIndex : markIndex - 1;
+          void persistAbilityMarkCount(scoreKey, nextCount);
+        });
+      }
       boxes.push(box);
       row.append(box);
     }
     return { row, boxes };
   }
 
-  async function persistAbilityMark(ability) {
-    if (readOnly || marksBusy) return;
+  function syncAllAbilityUi() {
+    for (const key of [...MARKABLE, "luck"]) syncAbilityUi(key);
+  }
+
+  async function persistAbilityMarkCount(ability, nextCount) {
+    if (readOnly || marksBusy || abilityAtCap(ability)) {
+      syncAbilityUi(ability);
+      return;
+    }
     marksBusy = true;
-    const ui = abilityUi[ability];
-    if (ui) ui.markBtn.disabled = true;
 
     const snapshot = {
       marks: getMarkCount(ability),
       perm: Number(doc[`${ability}_max`]),
       temp: Number(doc[ability]),
     };
-    applyLocalMark(ability);
+    const raiseOnFill = !isJudge;
+    const count = Math.max(
+      0,
+      Math.min(ABILITY_MARK_CAPACITY, Math.floor(Number(nextCount) || 0)),
+    );
+    applyLocalMarkCount(ability, count, { raiseOnFill });
     syncAbilityUi(ability);
 
     try {
@@ -762,7 +817,7 @@ export function renderCharacterSheet({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             ability,
-            count: Math.min(ABILITY_MARK_CAPACITY, snapshot.marks + 1),
+            count,
             expectedRevision: currentRevision(),
           }),
         },
@@ -797,8 +852,15 @@ export function renderCharacterSheet({
       }
     } finally {
       marksBusy = false;
-      if (ui && !readOnly) ui.markBtn.disabled = false;
+      syncAllAbilityUi();
     }
+  }
+
+  async function persistAbilityMark(ability) {
+    if (readOnly || marksBusy || abilityAtCap(ability)) return;
+    const current = getMarkCount(ability);
+    const nextCount = Math.min(ABILITY_MARK_CAPACITY, current + 1);
+    await persistAbilityMarkCount(ability, nextCount);
   }
 
   function abilityBlock(label, scoreKey, modKey) {
@@ -834,7 +896,7 @@ export function renderCharacterSheet({
       className: "ghost-btn ft-mark-btn",
       text: "Mark",
       "aria-label": `Mark ${label}`,
-      disabled: readOnly ? "true" : undefined,
+      disabled: marksLocked(scoreKey) ? "true" : undefined,
       onClick: () => {
         void persistAbilityMark(scoreKey);
       },
@@ -869,7 +931,7 @@ export function renderCharacterSheet({
     ]);
   }
 
-  // 3. Ability scores (STR…LUCK) + non-editable mark checkboxes
+  // 3. Ability scores (STR…LUCK) + mark checkboxes (judge-editable)
   const abilityScores = section("Ability Scores", "ft-section-abilities", [
     el("div", { className: "ft-abilities" }, [
       abilityBlock("STR", "strength", "STR"),
@@ -881,6 +943,7 @@ export function renderCharacterSheet({
       abilityBlock("LUCK", "luck", "LUC"),
     ]),
   ]);
+  syncAllAbilityUi();
 
   // 4. Unified Abilities: class defaults + heritage + gained advanced only
   const abilitiesList = el("div", { className: "ft-moves-list ft-abilities-list" });

@@ -10,6 +10,7 @@ import {
 import { resolvePlayerId } from "../auth/player.js";
 import {
   ABILITY_SCORE_KEYS,
+  abilityMarksAtCap,
   applyLevelUp,
   availableAdvancedMoves,
   canLevelUp,
@@ -253,7 +254,8 @@ export function createCharacterRouter(
   /**
    * Player (or judge) sets ability-score mark count anytime.
    * Body: { ability: "strength", count: 0..5 }. Filling 5 clears marks and
-   * raises permanent and temporary by 1.
+   * raises permanent and temporary by 1. Judge sessions store the count
+   * without raising the score. Marks are rejected at 18.
    */
   router.post("/:id/ability-marks", (req: AuthedRequest, res) => {
     const playerId = resolvePlayerId(req, res, env);
@@ -281,11 +283,16 @@ export function createCharacterRouter(
       res.status(400).json({ ok: false, error: "bad_count" });
       return;
     }
+    if (abilityMarksAtCap(character.document, ability as AbilityScoreKey)) {
+      res.status(400).json({ ok: false, error: "ability_at_max" });
+      return;
+    }
 
     const nextDoc = setAbilityMarkCount(
       character.document,
       ability as AbilityScoreKey,
       count,
+      { raiseOnFill: !asJudge },
     );
     const result = updateCharacter(
       db,
