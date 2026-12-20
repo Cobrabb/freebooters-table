@@ -160,6 +160,13 @@ if (doc.class === "Fighter") {
   assert.equal(doc.power, Math.max(1, doc.level + doc.INT));
   assert.ok(doc.gear.some((g) => /^Spellbook$/i.test(g.description)));
 }
+if (doc.class === "Cleric") {
+  assert.equal(doc.favor, Math.max(1, doc.level + doc.WIS));
+} else if (doc.class === "Thief") {
+  assert.equal(doc.cunning, Math.max(1, doc.level + doc.INT));
+} else if (doc.class === "Fighter") {
+  assert.equal(doc.mettle, doc.level + 1);
+}
 // Random items (incl. fine) must use table weights, not always 0.
 {
   const byName = new Map(

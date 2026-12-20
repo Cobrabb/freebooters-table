@@ -1,6 +1,8 @@
 import {
   abilityMod,
   applyCarryCapacity,
+  clampClassResourcesAfterMaxChange,
+  classResourceMaxes,
   MAX_EXPERTISE,
   MAX_FAVORED_WEAPONS,
 } from "../characters/document.js";
@@ -94,7 +96,9 @@ export function setAbilityMarkCount(
   const next = structuredClone(doc);
   ensureAbilityMaxes(next);
   if (!next.ability_marks) next.ability_marks = emptyMarks();
-  if (!ABILITY_SCORE_KEYS.includes(key)) return recomputeMods(next);
+  recomputeMods(next);
+  const prevMax = classResourceMaxes(next);
+  if (!ABILITY_SCORE_KEYS.includes(key)) return recomputeMods(next, prevMax);
 
   const target = Math.max(
     0,
@@ -111,7 +115,7 @@ export function setAbilityMarkCount(
   } else {
     next.ability_marks[key] = target;
   }
-  return recomputeMods(next);
+  return recomputeMods(next, prevMax);
 }
 
 /** Mark one circle under an ability; on the 5th mark, raise max by 1 and clear marks. */
@@ -152,7 +156,10 @@ export function ensureAbilityMaxes(doc: CharacterDocument): void {
   }
 }
 
-function recomputeMods(doc: CharacterDocument): CharacterDocument {
+function recomputeMods(
+  doc: CharacterDocument,
+  prevMax?: ReturnType<typeof classResourceMaxes>,
+): CharacterDocument {
   doc.STR = abilityMod(doc.strength);
   doc.CON = abilityMod(doc.constitution);
   doc.DEX = abilityMod(doc.dexterity);
@@ -161,6 +168,7 @@ function recomputeMods(doc: CharacterDocument): CharacterDocument {
   doc.CHA = abilityMod(doc.charisma);
   doc.LUC = abilityMod(doc.luck);
   applyCarryCapacity(doc);
+  if (prevMax) clampClassResourcesAfterMaxChange(doc, prevMax);
   return doc;
 }
 
@@ -345,6 +353,8 @@ export function applyLevelUp(
   if (!Array.isArray(next.advanced_moves)) next.advanced_moves = [];
   if (!Array.isArray(next.favored_weapons)) next.favored_weapons = [];
   if (!Array.isArray(next.expertise)) next.expertise = [];
+  recomputeMods(next);
+  const prevMax = classResourceMaxes(next);
 
   const xpSpent = xpThreshold(fromLevel);
   next.xp = Math.max(0, Math.floor(Number(next.xp) || 0) - xpSpent);
@@ -415,7 +425,7 @@ export function applyLevelUp(
     summary.moveId = choices.moveId;
   }
 
-  next = recomputeMods(next);
+  next = recomputeMods(next, prevMax);
   return { ok: true, result: { document: next, summary } };
 }
 

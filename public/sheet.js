@@ -50,8 +50,37 @@ function powerMax(level, intMod) {
   return Math.max(1, lv + mod);
 }
 
+/** Favor max = level + WIS (minimum 1). */
+function favorMax(level, wisMod) {
+  return powerMax(level, wisMod);
+}
+
+/** Cunning max = level + INT (minimum 1). */
+function cunningMax(level, intMod) {
+  return powerMax(level, intMod);
+}
+
+/** mettle max = level + 1, or level + 2 with Veteran. */
+function mettleMax(level, advancedMoves) {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  const veteran = Array.isArray(advancedMoves) && advancedMoves.includes("veteran");
+  return lv + (veteran ? 2 : 1);
+}
+
 function isMagicUserClass(className) {
   return /^magic/i.test(String(className || "").trim());
+}
+
+function isClericClass(className) {
+  return /^cler/i.test(String(className || "").trim());
+}
+
+function isThiefClass(className) {
+  return /^thief/i.test(String(className || "").trim());
+}
+
+function isFighterClass(className) {
+  return /^fight/i.test(String(className || "").trim());
 }
 
 /** Class Load. Capacity = this + STR. Matches src/characters/document.ts. */
@@ -108,6 +137,15 @@ function ensureLevelingFields(doc) {
   if (typeof doc.tenet !== "string") doc.tenet = "";
   if (!Array.isArray(doc.spells)) doc.spells = [];
   if (!Number.isFinite(Number(doc.power))) doc.power = 1;
+  if (!Number.isFinite(Number(doc.favor))) {
+    doc.favor = favorMax(doc.level, abilityMod(doc.wisdom));
+  }
+  if (!Number.isFinite(Number(doc.cunning))) {
+    doc.cunning = cunningMax(doc.level, abilityMod(doc.intelligence));
+  }
+  if (!Number.isFinite(Number(doc.mettle))) {
+    doc.mettle = mettleMax(doc.level, doc.advanced_moves);
+  }
   for (const key of [...MARKABLE, "luck"]) {
     const maxKey = `${key}_max`;
     if (
@@ -251,6 +289,8 @@ export function renderCharacterSheet({
     doc.CHA = abilityMod(doc.charisma);
     doc.LUC = abilityMod(doc.luck);
     applyCarry(doc);
+    clampFavorField();
+    refreshDerived();
     return doc;
   }
 
@@ -384,11 +424,13 @@ export function renderCharacterSheet({
       doc.spells = structuredClone(nextDoc.spells);
       if (!spellsFocused && typeof renderSpells === "function") renderSpells();
     }
-    if (nextDoc.power !== undefined && Number.isFinite(Number(nextDoc.power))) {
-      const powerEl = fieldInputs.get("power");
-      if (!(preserveFocus && powerEl && active === powerEl)) {
-        doc.power = Math.max(0, Math.floor(Number(nextDoc.power)));
-        if (powerEl) powerEl.value = String(doc.power);
+    for (const key of ["power", "favor", "cunning", "mettle"]) {
+      if (nextDoc[key] !== undefined && Number.isFinite(Number(nextDoc[key]))) {
+        const resourceEl = fieldInputs.get(key);
+        if (!(preserveFocus && resourceEl && active === resourceEl)) {
+          doc[key] = Math.max(0, Math.floor(Number(nextDoc[key])));
+          if (resourceEl) resourceEl.value = String(doc[key]);
+        }
       }
     }
 
@@ -425,6 +467,34 @@ export function renderCharacterSheet({
   let renderSpells = null;
   /** @type {HTMLElement | null} */
   let powerMaxDisplay = null;
+  /** @type {HTMLElement | null} */
+  let favorMaxDisplay = null;
+  /** @type {HTMLElement | null} */
+  let cunningMaxDisplay = null;
+  /** @type {HTMLElement | null} */
+  let mettleMaxDisplay = null;
+  let lastCunningMax = cunningMax(doc.level, abilityMod(doc.intelligence));
+  let lastMettleMax = mettleMax(doc.level, doc.advanced_moves);
+  let lastPowerMax = powerMax(doc.level, abilityMod(doc.intelligence));
+
+  function clampFavorField() {
+    const max = favorMax(doc.level, abilityMod(doc.wisdom));
+    let favor = Math.floor(Number(doc.favor) || 0);
+    if (!Number.isFinite(favor)) favor = 0;
+    doc.favor = Math.max(0, Math.min(favor, max));
+  }
+
+  function clampResourceIfMaxFell(key, nextMax, lastMax) {
+    if (nextMax < lastMax) {
+      const current = Math.max(0, Math.floor(Number(doc[key]) || 0));
+      if (current > nextMax) {
+        if (key === "power" && current > lastMax) return;
+        doc[key] = nextMax;
+        const input = fieldInputs.get(key);
+        if (input) input.value = String(doc[key]);
+      }
+    }
+  }
 
   function refreshDerived() {
     for (const [abil, modKey] of [
@@ -446,8 +516,32 @@ export function renderCharacterSheet({
       0,
     );
     doc.armor = armorFromGear(doc.gear);
+    const nextFavorMax = favorMax(doc.level, doc.WIS);
+    const nextCunningMax = cunningMax(doc.level, doc.INT);
+    const nextMettleMax = mettleMax(doc.level, doc.advanced_moves);
+    const nextPowerMax = powerMax(doc.level, doc.INT);
+    clampFavorField();
+    const favorEl = fieldInputs.get("favor");
+    if (favorEl && String(favorEl.value) !== String(doc.favor)) {
+      favorEl.value = String(doc.favor);
+    }
+    clampResourceIfMaxFell("cunning", nextCunningMax, lastCunningMax);
+    clampResourceIfMaxFell("mettle", nextMettleMax, lastMettleMax);
+    clampResourceIfMaxFell("power", nextPowerMax, lastPowerMax);
+    lastCunningMax = nextCunningMax;
+    lastMettleMax = nextMettleMax;
+    lastPowerMax = nextPowerMax;
     if (powerMaxDisplay) {
-      powerMaxDisplay.textContent = String(powerMax(doc.level, doc.INT));
+      powerMaxDisplay.textContent = String(nextPowerMax);
+    }
+    if (favorMaxDisplay) {
+      favorMaxDisplay.textContent = String(nextFavorMax);
+    }
+    if (cunningMaxDisplay) {
+      cunningMaxDisplay.textContent = String(nextCunningMax);
+    }
+    if (mettleMaxDisplay) {
+      mettleMaxDisplay.textContent = String(nextMettleMax);
     }
     loadModInput.value = String(doc.capacity_mod);
     capacityInput.value = String(doc.capacity);
@@ -658,6 +752,123 @@ export function renderCharacterSheet({
     scheduleSave();
   });
 
+  function restoreResource(key, maxValue) {
+    if (readOnly) return;
+    doc[key] = maxValue;
+    const input = fieldInputs.get(key);
+    if (input) input.value = String(maxValue);
+    scheduleSave();
+  }
+
+  favorMaxDisplay = el("span", {
+    className: "ft-power-max-value",
+    text: String(favorMax(doc.level, abilityMod(doc.wisdom))),
+  });
+  cunningMaxDisplay = el("span", {
+    className: "ft-power-max-value",
+    text: String(cunningMax(doc.level, abilityMod(doc.intelligence))),
+  });
+  mettleMaxDisplay = el("span", {
+    className: "ft-power-max-value",
+    text: String(mettleMax(doc.level, doc.advanced_moves)),
+  });
+  const favorInput = bindNumber(
+    "favor",
+    el("input", {
+      type: "number",
+      className: "ft-input ft-input-num",
+      min: "0",
+      "aria-label": "Current Favor",
+    }),
+  );
+  favorInput.addEventListener("input", () => {
+    if (readOnly) return;
+    clampFavorField();
+    if (String(favorInput.value) !== String(doc.favor)) {
+      favorInput.value = String(doc.favor);
+    }
+  });
+  const cunningInput = bindNumber(
+    "cunning",
+    el("input", {
+      type: "number",
+      className: "ft-input ft-input-num",
+      min: "0",
+      "aria-label": "Current Cunning",
+    }),
+  );
+  const mettleInput = bindNumber(
+    "mettle",
+    el("input", {
+      type: "number",
+      className: "ft-input ft-input-num",
+      min: "0",
+      "aria-label": "Current mettle",
+    }),
+  );
+  const prayBtn = el("button", {
+    type: "button",
+    className: "ghost-btn ft-resource-reset",
+    text: "Pray",
+    onClick: () => restoreResource("favor", favorMax(doc.level, abilityMod(doc.wisdom))),
+  });
+  const broodBtn = el("button", {
+    type: "button",
+    className: "ghost-btn ft-resource-reset",
+    text: "brood",
+    onClick: () =>
+      restoreResource("cunning", cunningMax(doc.level, abilityMod(doc.intelligence))),
+  });
+  const catchBreathBtn = el("button", {
+    type: "button",
+    className: "ghost-btn ft-resource-reset",
+    text: "catch breath",
+    onClick: () =>
+      restoreResource("mettle", mettleMax(doc.level, doc.advanced_moves)),
+  });
+  if (readOnly) {
+    prayBtn.disabled = true;
+    broodBtn.disabled = true;
+    catchBreathBtn.disabled = true;
+  }
+
+  const favorRow = el("div", { className: "ft-power-row ft-class-resource" }, [
+    el("div", { className: "ft-power-current" }, [
+      el("span", { className: "ft-label", text: "Favor" }),
+      favorInput,
+    ]),
+    el("div", { className: "ft-power-max" }, [
+      el("span", { className: "ft-label", text: "Max" }),
+      favorMaxDisplay,
+    ]),
+    prayBtn,
+  ]);
+  const cunningRow = el("div", { className: "ft-power-row ft-class-resource" }, [
+    el("div", { className: "ft-power-current" }, [
+      el("span", { className: "ft-label", text: "Cunning" }),
+      cunningInput,
+    ]),
+    el("div", { className: "ft-power-max" }, [
+      el("span", { className: "ft-label", text: "Max" }),
+      cunningMaxDisplay,
+    ]),
+    broodBtn,
+  ]);
+  const mettleRow = el("div", { className: "ft-power-row ft-class-resource" }, [
+    el("div", { className: "ft-power-current" }, [
+      el("span", { className: "ft-label", text: "mettle" }),
+      mettleInput,
+    ]),
+    el("div", { className: "ft-power-max" }, [
+      el("span", { className: "ft-label", text: "Max" }),
+      mettleMaxDisplay,
+    ]),
+    catchBreathBtn,
+  ]);
+  favorRow.hidden = !isClericClass(doc.class);
+  cunningRow.hidden = !isThiefClass(doc.class);
+  mettleRow.hidden = !isFighterClass(doc.class);
+
   // 2. Vitals (combat-facing) — armor is derived from gear tag statistics.
   armorInput.value = String(doc.armor ?? 0);
   const vitals = section("Vitals", "ft-section-vitals", [
@@ -666,6 +877,9 @@ export function renderCharacterSheet({
       field("HP max", hpMaxInput, "ft-field-stat"),
       field("Armor", armorInput, "ft-field-stat"),
     ]),
+    favorRow,
+    cunningRow,
+    mettleRow,
     el("div", { className: "ft-xp-actions" }, xpActions),
   ]);
 
@@ -784,6 +998,13 @@ export function renderCharacterSheet({
         doc.ability_marks[ability] = serverDoc.ability_marks?.[ability] ?? 0;
         doc[`${ability}_max`] = serverDoc[`${ability}_max`];
         doc[ability] = serverDoc[ability];
+        for (const key of ["favor", "cunning", "mettle", "power"]) {
+          if (Number.isFinite(Number(serverDoc[key]))) {
+            doc[key] = Math.max(0, Math.floor(Number(serverDoc[key])));
+            const resourceEl = fieldInputs.get(key);
+            if (resourceEl) resourceEl.value = String(doc[key]);
+          }
+        }
         syncAbilityUi(ability);
       }
       noteServerCharacter(data.character);
@@ -1093,6 +1314,15 @@ export function renderCharacterSheet({
   });
   if (readOnly) addSpell.disabled = true;
 
+  const castSpellBtn = el("button", {
+    type: "button",
+    className: "ghost-btn ft-resource-reset",
+    text: "Cast a Spell",
+    onClick: () =>
+      restoreResource("power", powerMax(doc.level, abilityMod(doc.intelligence))),
+  });
+  if (readOnly) castSpellBtn.disabled = true;
+
   const spellsSection = section("Spells", "ft-section-spells", [
     el("div", { className: "ft-power-row" }, [
       el("div", { className: "ft-power-current" }, [
@@ -1103,6 +1333,7 @@ export function renderCharacterSheet({
         el("span", { className: "ft-label", text: "Max" }),
         powerMaxDisplay,
       ]),
+      castSpellBtn,
     ]),
     spellList,
     addSpell,

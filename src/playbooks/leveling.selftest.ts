@@ -297,4 +297,91 @@ assert.equal(carrier.STR, 1);
 assert.equal(carrier.capacity_mod, 10);
 assert.equal(carrier.capacity, 11);
 
+// Level-up raises class-resource maxima and does not auto-raise current.
+let cleric = mergeDocument(emptyDocument("Favor"), {
+  class: "Cleric",
+  wisdom: 17,
+  wisdom_max: 17,
+  favor: 1,
+  xp: 11,
+});
+assert.equal(cleric.favor, 1);
+const clericEven = applyLevelUp(
+  cleric,
+  { kind: "even", abilities: ["strength", "constitution"] },
+  { rollDie: () => 4 },
+);
+assert.equal(clericEven.ok, true);
+if (!clericEven.ok) throw new Error("cleric even failed");
+assert.equal(clericEven.result.document.level, 2);
+assert.equal(clericEven.result.document.WIS, 2);
+assert.equal(clericEven.result.document.favor, 1);
+
+let thiefLevel = mergeDocument(emptyDocument("Cunning"), {
+  class: "Thief",
+  intelligence: 14,
+  intelligence_max: 14,
+  cunning: 1,
+  xp: 11,
+});
+const thiefEven = applyLevelUp(
+  thiefLevel,
+  { kind: "even", abilities: ["dexterity", "charisma"] },
+  { rollDie: () => 3 },
+);
+assert.equal(thiefEven.ok, true);
+if (!thiefEven.ok) throw new Error("thief even failed");
+assert.equal(thiefEven.result.document.level, 2);
+assert.equal(thiefEven.result.document.cunning, 1);
+
+let fighterLevel = mergeDocument(emptyDocument("Mettle"), {
+  class: "Fighter",
+  mettle: 1,
+  xp: 11,
+});
+const fighterEven = applyLevelUp(
+  fighterLevel,
+  { kind: "even", abilities: ["strength", "dexterity"] },
+  { rollDie: () => 3 },
+);
+assert.equal(fighterEven.ok, true);
+if (!fighterEven.ok) throw new Error("fighter even failed");
+assert.equal(fighterEven.result.document.level, 2);
+assert.equal(fighterEven.result.document.mettle, 1);
+
+let mageLevel = mergeDocument(emptyDocument("Power"), {
+  class: "Magic-User",
+  intelligence: 16,
+  intelligence_max: 16,
+  power: 1,
+  xp: 11,
+});
+const mageEven = applyLevelUp(
+  mageLevel,
+  { kind: "even", abilities: ["intelligence", "wisdom"] },
+  { rollDie: () => 3 },
+);
+assert.equal(mageEven.ok, true);
+if (!mageEven.ok) throw new Error("mage even failed");
+assert.equal(mageEven.result.document.level, 2);
+assert.equal(mageEven.result.document.power, 1);
+
+// Odd level-up taking Veteran raises mettle max only.
+let vet = mergeDocument(emptyDocument("Vet"), {
+  class: "Fighter",
+  level: 2,
+  xp: 20,
+  mettle: 2,
+});
+const vetOdd = applyLevelUp(
+  vet,
+  { kind: "odd", moveId: "veteran" },
+  { rollDie: () => 1 },
+);
+assert.equal(vetOdd.ok, true);
+if (!vetOdd.ok) throw new Error("veteran failed");
+assert.equal(vetOdd.result.document.level, 3);
+assert.ok(vetOdd.result.document.advanced_moves.includes("veteran"));
+assert.equal(vetOdd.result.document.mettle, 2);
+
 console.log("leveling.selftest: ok");
