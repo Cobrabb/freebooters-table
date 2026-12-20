@@ -174,6 +174,45 @@ export function mettleMax(
   return lv + (veteran ? 2 : 1);
 }
 
+/**
+ * Magic-User Study spellbook memorized count: level + 1, or level + INT
+ * with the Wizard advanced move. Playbook states no separate minimum;
+ * a memorized count cannot be negative.
+ */
+export function memorizedSpellLimit(
+  level: number,
+  intMod: number,
+  advancedMoves: readonly string[] | null | undefined,
+): number {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  const wizard =
+    Array.isArray(advancedMoves) && advancedMoves.includes("wizard");
+  if (!wizard) return lv + 1;
+  const mod = Math.floor(Number(intMod) || 0);
+  return Math.max(0, lv + mod);
+}
+
+/**
+ * Keep at most `limit` named memorized spells. Later extras in list order
+ * are unmarked. Unnamed draft rows do not occupy a memorized slot.
+ */
+export function clampMemorizedSpells(
+  spells: SpellEntry[],
+  limit: number,
+): SpellEntry[] {
+  const cap = Math.max(0, Math.floor(Number(limit) || 0));
+  let kept = 0;
+  return spells.map((spell) => {
+    if (!spell.memorized) return spell;
+    if (!String(spell.name || "").trim()) return spell;
+    if (kept < cap) {
+      kept += 1;
+      return spell;
+    }
+    return { ...spell, memorized: false };
+  });
+}
+
 export function classResourceMaxes(doc: {
   level: number;
   WIS: number;
@@ -750,6 +789,13 @@ export function mergeDocument(
   next.armor = armorFromGear(next.gear);
 
   applyClassResourceCurrents(next, base, patch);
+
+  if (isMagicUserClass(next.class)) {
+    next.spells = clampMemorizedSpells(
+      next.spells,
+      memorizedSpellLimit(next.level, next.INT, next.advanced_moves),
+    );
+  }
 
   return next;
 }
