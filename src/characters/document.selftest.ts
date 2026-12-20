@@ -187,6 +187,65 @@ assert.deepEqual(fromSpellGear.spells, [
 assert.ok(fromSpellGear.gear.some((g) => g.description === "Spellbook"));
 assert.ok(!fromSpellGear.gear.some((g) => /^Spell:/i.test(g.description)));
 
+// Add spell inserts a blank name; keep that draft row until it is named or removed.
+const withDraftSpell = mergeDocument(fromSpellGear, {
+  spells: [
+    { name: "Blight Ray", memorized: true },
+    { name: "Tendril of Quicksilver", memorized: true },
+    { name: "", memorized: true },
+    { name: "   ", memorized: false },
+  ],
+});
+assert.deepEqual(withDraftSpell.spells, [
+  { name: "Blight Ray", memorized: true },
+  { name: "Tendril of Quicksilver", memorized: true },
+  { name: "", memorized: true },
+  { name: "", memorized: false },
+]);
+
+const namedDraftSpell = mergeDocument(withDraftSpell, {
+  spells: [
+    { name: "Blight Ray", memorized: true },
+    { name: "Tendril of Quicksilver", memorized: true },
+    { name: "Mirror Image", memorized: true },
+    { name: "", memorized: false },
+  ],
+});
+assert.deepEqual(namedDraftSpell.spells, [
+  { name: "Blight Ray", memorized: true },
+  { name: "Tendril of Quicksilver", memorized: true },
+  { name: "Mirror Image", memorized: true },
+  { name: "", memorized: false },
+]);
+
+const removedDraftSpell = mergeDocument(namedDraftSpell, {
+  spells: [
+    { name: "Blight Ray", memorized: true },
+    { name: "Tendril of Quicksilver", memorized: true },
+    { name: "Mirror Image", memorized: true },
+  ],
+});
+assert.deepEqual(removedDraftSpell.spells, [
+  { name: "Blight Ray", memorized: true },
+  { name: "Tendril of Quicksilver", memorized: true },
+  { name: "Mirror Image", memorized: true },
+]);
+
+// Named duplicates still collapse; blank string entries are not draft rows.
+const dedupedSpells = mergeDocument(emptyDocument("Dedup"), {
+  class: "Magic-User",
+  spells: [
+    "Blight Ray",
+    { name: "blight ray", memorized: false },
+    "",
+    { name: "Charm", memorized: true },
+  ],
+});
+assert.deepEqual(dedupedSpells.spells, [
+  { name: "Blight Ray", memorized: true },
+  { name: "Charm", memorized: true },
+]);
+
 // Carry capacity = class load + current STR modifier (not a stored +2).
 assert.equal(classLoadBase("Cleric"), 8);
 assert.equal(classLoadBase("Fighter"), 10);
