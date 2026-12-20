@@ -13,6 +13,7 @@ import {
   cunningMax,
   favorMax,
   mettleMax,
+  memorizedSpellLimit,
   powerMax,
   stripPlayerLockedFields,
 } from "./document.js";
@@ -405,5 +406,76 @@ const atMaxPowerDown = mergeDocument(atMaxPower, {
   intelligence_max: 13,
 });
 assert.equal(atMaxPowerDown.power, 1); // was at max; clamp when max falls
+
+// Study spellbook: memorize level + 1; Wizard uses level + INT instead.
+assert.equal(memorizedSpellLimit(1, 2, []), 2);
+assert.equal(memorizedSpellLimit(1, -3, []), 2);
+assert.equal(memorizedSpellLimit(3, 1, ["wizard"]), 4);
+assert.equal(memorizedSpellLimit(3, 0, ["wizard"]), 3);
+assert.equal(memorizedSpellLimit(3, -3, ["wizard"]), 0);
+assert.equal(memorizedSpellLimit(4, 2, ["enchanter"]), 5);
+
+const overMemorized = mergeDocument(emptyDocument("Overspell"), {
+  class: "Magic-User",
+  level: 1,
+  intelligence: 16,
+  intelligence_max: 16,
+  spells: [
+    { name: "Blight Ray", memorized: true },
+    { name: "Tendril of Quicksilver", memorized: true },
+    { name: "Mirror Image", memorized: true },
+  ],
+});
+assert.equal(overMemorized.INT, 2);
+assert.deepEqual(overMemorized.spells, [
+  { name: "Blight Ray", memorized: true },
+  { name: "Tendril of Quicksilver", memorized: true },
+  { name: "Mirror Image", memorized: false },
+]);
+
+const wizardMemorized = mergeDocument(emptyDocument("Wizardly"), {
+  class: "Magic-User",
+  level: 3,
+  intelligence: 16,
+  intelligence_max: 16,
+  advanced_moves: ["wizard"],
+  spells: [
+    { name: "A", memorized: true },
+    { name: "B", memorized: true },
+    { name: "C", memorized: true },
+    { name: "D", memorized: true },
+    { name: "E", memorized: true },
+    { name: "F", memorized: true },
+  ],
+});
+assert.equal(wizardMemorized.INT, 2);
+assert.equal(
+  wizardMemorized.spells.filter((s) => s.memorized).length,
+  5,
+);
+assert.equal(wizardMemorized.spells[5]!.memorized, false);
+
+const wizardIntDrop = mergeDocument(wizardMemorized, {
+  intelligence: 8,
+  intelligence_max: 16,
+});
+assert.equal(wizardIntDrop.INT, -1);
+assert.equal(
+  wizardIntDrop.spells.filter((s) => s.memorized).length,
+  2,
+);
+
+const forgottenOk = mergeDocument(overMemorized, {
+  spells: [
+    { name: "Blight Ray", memorized: true },
+    { name: "Tendril of Quicksilver", memorized: false },
+    { name: "Mirror Image", memorized: false },
+  ],
+});
+assert.deepEqual(forgottenOk.spells, [
+  { name: "Blight Ray", memorized: true },
+  { name: "Tendril of Quicksilver", memorized: false },
+  { name: "Mirror Image", memorized: false },
+]);
 
 console.log("document.selftest: ok");
