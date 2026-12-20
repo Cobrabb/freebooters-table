@@ -102,6 +102,20 @@ export type CharacterDocument = {
    * level + INT (minimum 1); current may briefly exceed max (e.g. Thaumaturge).
    */
   power: number;
+  /**
+   * Cleric current Favor. Max is computed as level + WIS (minimum 1).
+   * Current cannot be held above max.
+   */
+  favor: number;
+  /**
+   * Thief current Cunning. Max is computed as level + INT (minimum 1).
+   */
+  cunning: number;
+  /**
+   * Fighter current mettle. Max is computed as level + 1, or level + 2
+   * with the Veteran advanced move.
+   */
+  mettle: number;
   STR: number;
   CON: number;
   DEX: number;
@@ -135,6 +149,129 @@ export function powerMax(level: number, intMod: number): number {
   const lv = Math.max(1, Math.floor(Number(level) || 1));
   const mod = Math.floor(Number(intMod) || 0);
   return Math.max(1, lv + mod);
+}
+
+/** Cleric Favor maximum: current level + WIS modifier (minimum 1). */
+export function favorMax(level: number, wisMod: number): number {
+  return powerMax(level, wisMod);
+}
+
+/** Thief Cunning maximum: current level + INT modifier (minimum 1). */
+export function cunningMax(level: number, intMod: number): number {
+  return powerMax(level, intMod);
+}
+
+/**
+ * Fighter mettle maximum: current level + 1, or current level + 2 with Veteran.
+ * Playbook states no separate minimum.
+ */
+export function mettleMax(
+  level: number,
+  advancedMoves: readonly string[] | null | undefined,
+): number {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  const veteran = Array.isArray(advancedMoves) && advancedMoves.includes("veteran");
+  return lv + (veteran ? 2 : 1);
+}
+
+export function classResourceMaxes(doc: {
+  level: number;
+  WIS: number;
+  INT: number;
+  advanced_moves?: readonly string[] | null;
+}): {
+  favor: number;
+  cunning: number;
+  mettle: number;
+  power: number;
+} {
+  return {
+    favor: favorMax(doc.level, doc.WIS),
+    cunning: cunningMax(doc.level, doc.INT),
+    mettle: mettleMax(doc.level, doc.advanced_moves),
+    power: powerMax(doc.level, doc.INT),
+  };
+}
+
+function readResourceCurrent(value: unknown, fallback: number): number {
+  return Math.max(0, Math.floor(asNumber(value, fallback)));
+}
+
+/**
+ * Apply stored/patched class-resource currents.
+ * Favor is always held at or below max.
+ * Cunning, mettle, and power keep current when max rises; if max falls
+ * below current, clamp — except power that already exceeded the previous max
+ * (shipped Thaumaturge exceed).
+ */
+export function applyClassResourceCurrents(
+  next: CharacterDocument,
+  base: CharacterDocument,
+  patch: Record<string, unknown>,
+): void {
+  const nextMax = classResourceMaxes(next);
+  const prevMax = classResourceMaxes(base);
+  const fullLoad =
+    Object.prototype.hasOwnProperty.call(patch, "class") &&
+    Object.prototype.hasOwnProperty.call(patch, "level");
+
+  const resolve = (
+    key: "favor" | "cunning" | "mettle" | "power",
+    max: number,
+  ): number => {
+    if (Object.prototype.hasOwnProperty.call(patch, key)) {
+      return readResourceCurrent(patch[key], max);
+    }
+    if (fullLoad) return max;
+    return readResourceCurrent(next[key], max);
+  };
+
+  next.favor = Math.min(resolve("favor", nextMax.favor), nextMax.favor);
+  next.cunning = resolve("cunning", nextMax.cunning);
+  next.mettle = resolve("mettle", nextMax.mettle);
+  next.power = resolve("power", nextMax.power);
+
+  if (nextMax.cunning < prevMax.cunning && next.cunning > nextMax.cunning) {
+    next.cunning = nextMax.cunning;
+  }
+  if (nextMax.mettle < prevMax.mettle && next.mettle > nextMax.mettle) {
+    next.mettle = nextMax.mettle;
+  }
+  if (
+    nextMax.power < prevMax.power &&
+    next.power > nextMax.power &&
+    next.power <= prevMax.power
+  ) {
+    next.power = nextMax.power;
+  }
+}
+
+/** Clamp currents after level / ability / Veteran changes. Does not raise current. */
+export function clampClassResourcesAfterMaxChange(
+  doc: CharacterDocument,
+  prevMax: { favor: number; cunning: number; mettle: number; power: number },
+): void {
+  const nextMax = classResourceMaxes(doc);
+  doc.favor = Math.min(
+    readResourceCurrent(doc.favor, nextMax.favor),
+    nextMax.favor,
+  );
+  doc.cunning = readResourceCurrent(doc.cunning, nextMax.cunning);
+  doc.mettle = readResourceCurrent(doc.mettle, nextMax.mettle);
+  doc.power = readResourceCurrent(doc.power, nextMax.power);
+  if (nextMax.cunning < prevMax.cunning && doc.cunning > nextMax.cunning) {
+    doc.cunning = nextMax.cunning;
+  }
+  if (nextMax.mettle < prevMax.mettle && doc.mettle > nextMax.mettle) {
+    doc.mettle = nextMax.mettle;
+  }
+  if (
+    nextMax.power < prevMax.power &&
+    doc.power > nextMax.power &&
+    doc.power <= prevMax.power
+  ) {
+    doc.power = nextMax.power;
+  }
 }
 
 /**
@@ -229,6 +366,9 @@ export function emptyDocument(name = "Unnamed Freebooter"): CharacterDocument {
     tenet: "",
     spells: [],
     power: 1,
+    favor: 1,
+    cunning: 1,
+    mettle: 2,
     STR: mod,
     CON: mod,
     DEX: mod,
@@ -238,6 +378,11 @@ export function emptyDocument(name = "Unnamed Freebooter"): CharacterDocument {
     LUC: mod,
   };
   applyCarryCapacity(doc);
+  const maxes = classResourceMaxes(doc);
+  doc.favor = maxes.favor;
+  doc.cunning = maxes.cunning;
+  doc.mettle = maxes.mettle;
+  doc.power = maxes.power;
   return doc;
 }
 
@@ -602,19 +747,7 @@ export function mergeDocument(
   // same way carried is derived from gear weights.
   next.armor = armorFromGear(next.gear);
 
-  const maxPower = powerMax(next.level, next.INT);
-  if (Object.prototype.hasOwnProperty.call(patch, "power")) {
-    next.power = Math.max(0, Math.floor(asNumber(patch.power, maxPower)));
-  } else {
-    // Legacy Magic-User sheets omit power; seed to max on full document load.
-    const storedOmitsPower =
-      isMagicUserClass(next.class) &&
-      Object.prototype.hasOwnProperty.call(patch, "class") &&
-      Object.prototype.hasOwnProperty.call(patch, "level");
-    next.power = storedOmitsPower
-      ? maxPower
-      : Math.max(0, Math.floor(asNumber(next.power, maxPower)));
-  }
+  applyClassResourceCurrents(next, base, patch);
 
   return next;
 }
