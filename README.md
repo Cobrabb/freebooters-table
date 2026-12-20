@@ -22,6 +22,7 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 - Guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls)
 - **Suggestions** tab: RetroTool-style note cards with +1 votes via `/api/suggestions` + `suggestions` / `suggestion_votes` tables, live WS updates
 - **Judge powers:** edit/archive/delete any sheet, note, or whiteboard, download SQLite backup, remove / mass-clear suggestions
+- **Judge mobile:** phone User-Agent + judge PIN opens a dice-only view; desktop User-Agent keeps the full table; player PIN does not open the judge mobile view
 - One-command local run via `npm` or Docker Compose
 
 Not yet: local multi-browser acceptance gate (prod host already live for game night).
@@ -170,7 +171,7 @@ src/
   shops/             # Marketplace shops (seed, buy, judge CRUD)
   app.ts
   index.ts
-public/              # PIN gate + table shell + sheets + notes + shops + whiteboards
+public/              # PIN gate + table shell + sheets + notes + shops + whiteboards + judge mobile dice
 src/dice/roll.ts     # Server-authoritative polyhedral rolls
 src/ws/tableRealtime.ts  # Presence + dice + sheet/note/shop/whiteboard events
 assets/template/     # Roll20 sheet for later sheet-adapt
