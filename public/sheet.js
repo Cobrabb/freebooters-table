@@ -1856,6 +1856,19 @@ export function renderCharacterSheet({
   });
   stashDisplay.disabled = true;
 
+  const addSilverAmount = el("input", {
+    type: "number",
+    className: "ft-input ft-input-num ft-input-silver ft-add-silver-amount",
+    value: "0",
+  });
+  const addSilverBtn = el("button", {
+    type: "button",
+    className: "ghost-btn ft-add-silver-btn",
+    text: "Add Silver:",
+  });
+  addSilverAmount.disabled = readOnly;
+  addSilverBtn.disabled = readOnly;
+
   const retireNote = el("p", {
     className: "ft-retire-note",
     text: "Congratulations, you can retire",
@@ -1900,6 +1913,26 @@ export function renderCharacterSheet({
 
   silverOnHandInput.addEventListener("input", () => {
     syncStashControls();
+  });
+
+  function addSilverFromField() {
+    if (readOnly) return;
+    const amount = Number(addSilverAmount.value);
+    const add = Number.isFinite(amount) ? amount : 0;
+    const current = Number(doc.silver_on_hand);
+    const next = Math.max(
+      0,
+      (Number.isFinite(current) ? current : 0) + add,
+    );
+    doc.silver_on_hand = next;
+    silverOnHandInput.value = String(next);
+    addSilverAmount.value = "0";
+    syncStashControls();
+    scheduleSave();
+  }
+
+  addSilverBtn.addEventListener("click", () => {
+    addSilverFromField();
   });
 
   async function bankStashOnce() {
@@ -2000,6 +2033,7 @@ export function renderCharacterSheet({
       field("Silver on hand", silverOnHandInput, "ft-field-stat"),
       field("Stash", stashDisplay, "ft-field-stat"),
     ]),
+    el("div", { className: "ft-add-silver-row" }, [addSilverBtn, addSilverAmount]),
     el("div", { className: "ft-stash-actions" }, [stashBtn, deadBtn]),
     retireNote,
   ]);
