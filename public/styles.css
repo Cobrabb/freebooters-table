@@ -1175,6 +1175,16 @@ body {
   pointer-events: none;
 }
 
+.ft-mark.ft-mark-editable {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.ft-mark.ft-mark-capped {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .ft-xp-current {
   display: flex;
   align-items: center;
