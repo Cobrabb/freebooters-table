@@ -480,10 +480,12 @@ function normalizeSpells(raw: unknown): SpellEntry[] {
     } else if (item && typeof item === "object") {
       const row = item as Record<string, unknown>;
       const name = asString(row.name).trim().slice(0, 80);
-      if (!name) continue;
-      const key = name.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
+      // Keep unnamed draft rows so Add spell can wait for a name or Remove.
+      if (name) {
+        const key = name.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
       out.push({ name, memorized: Boolean(row.memorized) });
     }
     if (out.length >= MAX_SPELLS) break;
