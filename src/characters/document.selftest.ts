@@ -215,10 +215,11 @@ const namedDraftSpell = mergeDocument(withDraftSpell, {
     { name: "", memorized: false },
   ],
 });
+// Level 1 Study count is 2; the named draft row stays, extra Mem is cleared.
 assert.deepEqual(namedDraftSpell.spells, [
   { name: "Blight Ray", memorized: true },
   { name: "Tendril of Quicksilver", memorized: true },
-  { name: "Mirror Image", memorized: true },
+  { name: "Mirror Image", memorized: false },
   { name: "", memorized: false },
 ]);
 
@@ -226,13 +227,13 @@ const removedDraftSpell = mergeDocument(namedDraftSpell, {
   spells: [
     { name: "Blight Ray", memorized: true },
     { name: "Tendril of Quicksilver", memorized: true },
-    { name: "Mirror Image", memorized: true },
+    { name: "Mirror Image", memorized: false },
   ],
 });
 assert.deepEqual(removedDraftSpell.spells, [
   { name: "Blight Ray", memorized: true },
   { name: "Tendril of Quicksilver", memorized: true },
-  { name: "Mirror Image", memorized: true },
+  { name: "Mirror Image", memorized: false },
 ]);
 
 // Named duplicates still collapse; blank string entries are not draft rows.
