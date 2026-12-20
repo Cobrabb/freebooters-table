@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { parseFormula, type RollResult } from "../dice/roll.js";
+import { parseFormula, rollDice, type RollResult } from "../dice/roll.js";
 import { generateDungeon, type DungeonRoller } from "./generate.js";
 import { ORIGINS, lookup, EXIT_COUNT, areaFromExploration } from "./tables.js";
 
@@ -65,6 +65,31 @@ for (const origin of ORIGINS) {
 {
   const { roll } = minRoller();
   assert.throws(() => generateDungeon({ origin: "caves", uniqueAreas: 0, roll }));
+}
+
+{
+  let shrineArea = "";
+  let unresolved: string[] = [];
+  for (let i = 0; i < 80 && !shrineArea; i += 1) {
+    const dungeon = generateDungeon({
+      origin: "prison",
+      uniqueAreas: 6,
+      roll: (formula) => {
+        const spec = parseFormula(formula);
+        assert.ok(spec, formula);
+        return rollDice(spec!);
+      },
+    });
+    const shrine = dungeon.rooms.find((room) => room.area.startsWith("Shrine of"));
+    if (shrine) {
+      shrineArea = shrine.area;
+      unresolved = dungeon.unresolved;
+    }
+  }
+  assert.ok(shrineArea, "prison unique areas include a shrine");
+  assert.equal(shrineArea.includes("ELEMENT/ASPECT"), false);
+  assert.match(shrineArea, /^Shrine of \[.+ \/ .+\]$/);
+  assert.equal(unresolved.includes("ELEMENT/ASPECT"), false);
 }
 
 console.log("dungeon generate.selftest: ok");

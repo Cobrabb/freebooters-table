@@ -89,7 +89,6 @@ const UNRESOLVED_MARKERS = [
   "GROUP",
   "DEMIGOD/SAINT",
   "MARTYR/SAINT",
-  "ELEMENT/ASPECT",
   "Roll up an NPC",
   "monster body part",
   "adjacent dungeon",
@@ -502,12 +501,17 @@ function expand(ctx: Ctx, text: string, mode: ExpandMode): string {
   out = out.replace(/\[OCCUPANT\]/g, ctx.occupant ?? "[OCCUPANT]");
 
   out = replaceToken(out, "ODDITY", () => rollOddity(ctx));
+  out = out.replace(/\bELEMENT\/ASPECT\b/g, () => {
+    const element = lookup(DETAILS_ELEMENT, rollDie(ctx, "1d12"));
+    const aspect = lookup(DETAILS_ASPECT, rollDie(ctx, "1d12"));
+    return `${element} / ${aspect}`;
+  });
   out = replaceToken(out, "ASPECT", () => lookup(DETAILS_ASPECT, rollDie(ctx,"1d12")));
   out = replaceToken(out, "ABILITY", () => rollAbility(ctx));
   out = replaceToken(out, "MAGIC TYPE", () =>
     lookup(mode === "danger" ? DANGER_MAGIC : DETAILS_MAGIC, rollDie(ctx,"1d12")),
   );
-  out = out.replace(/\bELEMENT\b(?!\/ASPECT)/g, () =>
+  out = replaceToken(out, "ELEMENT", () =>
     lookup(mode === "danger" ? DANGER_ELEMENT : DETAILS_ELEMENT, rollDie(ctx, "1d12")),
   );
   out = replaceToken(out, "RESOURCE", () => {
