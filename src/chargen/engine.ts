@@ -4,6 +4,7 @@ import {
   applyCarryCapacity,
   classLoadBase,
   emptyDocument,
+  classResourceMaxes,
   powerMax,
   type CharacterDocument,
 } from "../characters/document.js";
@@ -1436,6 +1437,13 @@ export function buildCharacterDocument(state: ChargenState): CharacterDocument {
       if (doc.spells.length >= 40) break;
     }
     doc.power = powerMax(doc.level, doc.INT);
+  }
+  const resourceMax = classResourceMaxes(doc);
+  doc.favor = resourceMax.favor;
+  doc.cunning = resourceMax.cunning;
+  doc.mettle = resourceMax.mettle;
+  if (classMove?.type !== "magic-user") {
+    doc.power = resourceMax.power;
   }
   if (state.inheritance) {
     const split = splitInheritance(

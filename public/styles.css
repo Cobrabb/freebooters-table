@@ -1018,6 +1018,14 @@ body {
   gap: 0.2rem;
 }
 
+.ft-class-resource {
+  margin-top: 0.55rem;
+}
+
+.ft-resource-reset {
+  align-self: end;
+}
+
 .ft-power-max-value {
   display: inline-block;
   min-width: 2.5rem;

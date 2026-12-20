@@ -10,6 +10,9 @@ import {
   mergeDocument,
   parseDiscipleGearDescription,
   parseSpellGearDescription,
+  cunningMax,
+  favorMax,
+  mettleMax,
   powerMax,
   stripPlayerLockedFields,
 } from "./document.js";
@@ -235,5 +238,113 @@ const burnedStr = mergeDocument(mage, { strength: 8, capacity: 99, capacity_mod:
 assert.equal(burnedStr.STR, -1);
 assert.equal(burnedStr.capacity_mod, 4);
 assert.equal(burnedStr.capacity, 3);
+
+// Class resource maxima.
+assert.equal(favorMax(1, 2), 3);
+assert.equal(favorMax(1, -2), 1);
+assert.equal(cunningMax(1, 1), 2);
+assert.equal(cunningMax(1, -2), 1);
+assert.equal(mettleMax(1, []), 2);
+assert.equal(mettleMax(1, ["veteran"]), 3);
+assert.equal(mettleMax(4, ["deflect_blows"]), 5);
+
+const freshCleric = mergeDocument(emptyDocument("Charles"), {
+  class: "Cleric",
+  level: 1,
+  wisdom: 17,
+  wisdom_max: 17,
+});
+assert.equal(freshCleric.WIS, 2);
+assert.equal(freshCleric.favor, 3);
+
+const spentFavor = mergeDocument(freshCleric, { favor: 1 });
+assert.equal(spentFavor.favor, 1);
+const favorRaisedWis = mergeDocument(spentFavor, { wisdom: 18, wisdom_max: 18 });
+assert.equal(favorRaisedWis.WIS, 3);
+assert.equal(favorRaisedWis.favor, 1); // max rose; current stays
+const favorHeld = mergeDocument(favorRaisedWis, { favor: 9 });
+assert.equal(favorHeld.favor, 4); // Favor cannot be held above max
+const favorWisFell = mergeDocument(favorHeld, { wisdom: 8, wisdom_max: 17 });
+assert.equal(favorWisFell.WIS, -1);
+assert.equal(favorWisFell.favor, 1); // max fell; Favor clamps (min 1)
+
+const thiefCunning = mergeDocument(emptyDocument("Delyth"), {
+  class: "Thief",
+  level: 1,
+  intelligence: 14,
+  intelligence_max: 14,
+});
+assert.equal(thiefCunning.INT, 1);
+assert.equal(thiefCunning.cunning, 2);
+const spentCunning = mergeDocument(thiefCunning, { cunning: 1 });
+assert.equal(spentCunning.cunning, 1);
+const cunningIntUp = mergeDocument(spentCunning, {
+  intelligence: 16,
+  intelligence_max: 16,
+});
+assert.equal(cunningIntUp.INT, 2);
+assert.equal(cunningIntUp.cunning, 1); // max rose; current stays
+const cunningIntDown = mergeDocument(
+  mergeDocument(cunningIntUp, { cunning: 3 }),
+  { intelligence: 8, intelligence_max: 14 },
+);
+assert.equal(cunningIntDown.INT, -1);
+assert.equal(cunningIntDown.cunning, 1); // max fell below current
+
+const fighterMettle = mergeDocument(emptyDocument("Nada"), {
+  class: "Fighter",
+  level: 1,
+});
+assert.equal(fighterMettle.mettle, 2);
+const veteranMettle = mergeDocument(fighterMettle, {
+  advanced_moves: ["veteran"],
+});
+assert.equal(mettleMax(veteranMettle.level, veteranMettle.advanced_moves), 3);
+assert.equal(veteranMettle.mettle, 2); // Veteran raises max, not current
+const spentMettle = mergeDocument(veteranMettle, { mettle: 1 });
+const mettleLevelDown = mergeDocument(spentMettle, { mettle: 3, level: 1 });
+assert.equal(mettleLevelDown.mettle, 3);
+const droppedLevel = mergeDocument(
+  mergeDocument(emptyDocument("Vet"), {
+    class: "Fighter",
+    level: 3,
+    advanced_moves: ["veteran"],
+    mettle: 5,
+  }),
+  { level: 1 },
+);
+assert.equal(droppedLevel.mettle, 3); // max fell from 5 to 3
+
+// Power may already exceed max (Thaumaturge); a max fall does not strip that exceed.
+const overPower = mergeDocument(emptyDocument("Overpower"), {
+  class: "Magic-User",
+  level: 2,
+  intelligence: 13,
+  intelligence_max: 13,
+  power: 6,
+});
+assert.equal(overPower.INT, 1);
+assert.equal(powerMax(overPower.level, overPower.INT), 3);
+assert.equal(overPower.power, 6);
+const overPowerIntDown = mergeDocument(overPower, {
+  intelligence: 8,
+  intelligence_max: 13,
+});
+assert.equal(overPowerIntDown.INT, -1);
+assert.equal(powerMax(overPowerIntDown.level, overPowerIntDown.INT), 1);
+assert.equal(overPowerIntDown.power, 6);
+
+const atMaxPower = mergeDocument(emptyDocument("AtMax"), {
+  class: "Magic-User",
+  level: 2,
+  intelligence: 13,
+  intelligence_max: 13,
+  power: 3,
+});
+const atMaxPowerDown = mergeDocument(atMaxPower, {
+  intelligence: 8,
+  intelligence_max: 13,
+});
+assert.equal(atMaxPowerDown.power, 1); // was at max; clamp when max falls
 
 console.log("document.selftest: ok");
