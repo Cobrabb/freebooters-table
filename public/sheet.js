@@ -83,6 +83,29 @@ function isFighterClass(className) {
   return /^fight/i.test(String(className || "").trim());
 }
 
+function formatCurrentMax(current, max) {
+  const cur = Math.max(0, Math.floor(Number(current) || 0));
+  const cap = Math.max(0, Math.floor(Number(max) || 0));
+  return `${cur}/${cap}`;
+}
+
+/** Current-only parse: `2` or `2/3`. Max in the field is ignored. */
+function parseCurrentOnly(raw) {
+  const s = String(raw ?? "").trim();
+  const pair = /^(\d+)\/\d+$/.exec(s);
+  if (pair) return Number(pair[1]);
+  const only = /^(\d+)$/.exec(s);
+  if (only) return Number(only[1]);
+  return null;
+}
+
+/** Judge HP must be two integers with a slash between them, e.g. 9/10. */
+function parseJudgeHpPair(raw) {
+  const m = /^(\d+)\/(\d+)$/.exec(String(raw ?? "").trim());
+  if (!m) return null;
+  return { hp: Number(m[1]), hp_max: Number(m[2]) };
+}
+
 /** Class Load. Capacity = this + STR. Matches src/characters/document.ts. */
 function classLoadBase(className) {
   const n = String(className || "").trim().toLowerCase();
@@ -367,12 +390,27 @@ export function renderCharacterSheet({
       "ability_marks",
     );
 
+    const combinedKeys = new Set([
+      "hp",
+      "hp_max",
+      "favor",
+      "cunning",
+      "mettle",
+      "power",
+    ]);
     for (const [key, input] of fieldInputs) {
+      if (combinedKeys.has(key)) continue;
       if (nextDoc[key] === undefined) continue;
       // Keep in-progress typing; next save may 409 and refresh cleanly.
       if (preserveFocus && active === input) continue;
       doc[key] = nextDoc[key];
       input.value = String(nextDoc[key] ?? "");
+    }
+    if (nextDoc.hp !== undefined && Number.isFinite(Number(nextDoc.hp))) {
+      doc.hp = Math.max(0, Math.floor(Number(nextDoc.hp)));
+    }
+    if (nextDoc.hp_max !== undefined && Number.isFinite(Number(nextDoc.hp_max))) {
+      doc.hp_max = Math.max(0, Math.floor(Number(nextDoc.hp_max)));
     }
 
     if (nextDoc.heritage !== undefined) {
@@ -433,7 +471,6 @@ export function renderCharacterSheet({
         const resourceEl = fieldInputs.get(key);
         if (!(preserveFocus && resourceEl && active === resourceEl)) {
           doc[key] = Math.max(0, Math.floor(Number(nextDoc[key])));
-          if (resourceEl) resourceEl.value = String(doc[key]);
         }
       }
     }
@@ -469,14 +506,6 @@ export function renderCharacterSheet({
   let spellList = null;
   /** @type {(() => void) | null} */
   let renderSpells = null;
-  /** @type {HTMLElement | null} */
-  let powerMaxDisplay = null;
-  /** @type {HTMLElement | null} */
-  let favorMaxDisplay = null;
-  /** @type {HTMLElement | null} */
-  let cunningMaxDisplay = null;
-  /** @type {HTMLElement | null} */
-  let mettleMaxDisplay = null;
   let lastCunningMax = cunningMax(doc.level, abilityMod(doc.intelligence));
   let lastMettleMax = mettleMax(doc.level, doc.advanced_moves);
   let lastPowerMax = powerMax(doc.level, abilityMod(doc.intelligence));
@@ -494,9 +523,28 @@ export function renderCharacterSheet({
       if (current > nextMax) {
         if (key === "power" && current > lastMax) return;
         doc[key] = nextMax;
-        const input = fieldInputs.get(key);
-        if (input) input.value = String(doc[key]);
       }
+    }
+  }
+
+  function currentResourceMax(key) {
+    if (key === "favor") return favorMax(doc.level, abilityMod(doc.wisdom));
+    if (key === "cunning") return cunningMax(doc.level, abilityMod(doc.intelligence));
+    if (key === "mettle") return mettleMax(doc.level, doc.advanced_moves);
+    if (key === "power") return powerMax(doc.level, abilityMod(doc.intelligence));
+    return 0;
+  }
+
+  function syncCombinedFields() {
+    const active = document.activeElement;
+    const hpEl = fieldInputs.get("hp");
+    if (hpEl && active !== hpEl) {
+      hpEl.value = formatCurrentMax(doc.hp, doc.hp_max);
+    }
+    for (const key of ["favor", "cunning", "mettle", "power"]) {
+      const input = fieldInputs.get(key);
+      if (!input || active === input) continue;
+      input.value = formatCurrentMax(doc[key], currentResourceMax(key));
     }
   }
 
@@ -525,28 +573,13 @@ export function renderCharacterSheet({
     const nextMettleMax = mettleMax(doc.level, doc.advanced_moves);
     const nextPowerMax = powerMax(doc.level, doc.INT);
     clampFavorField();
-    const favorEl = fieldInputs.get("favor");
-    if (favorEl && String(favorEl.value) !== String(doc.favor)) {
-      favorEl.value = String(doc.favor);
-    }
     clampResourceIfMaxFell("cunning", nextCunningMax, lastCunningMax);
     clampResourceIfMaxFell("mettle", nextMettleMax, lastMettleMax);
     clampResourceIfMaxFell("power", nextPowerMax, lastPowerMax);
     lastCunningMax = nextCunningMax;
     lastMettleMax = nextMettleMax;
     lastPowerMax = nextPowerMax;
-    if (powerMaxDisplay) {
-      powerMaxDisplay.textContent = String(nextPowerMax);
-    }
-    if (favorMaxDisplay) {
-      favorMaxDisplay.textContent = String(nextFavorMax);
-    }
-    if (cunningMaxDisplay) {
-      cunningMaxDisplay.textContent = String(nextCunningMax);
-    }
-    if (mettleMaxDisplay) {
-      mettleMaxDisplay.textContent = String(nextMettleMax);
-    }
+    syncCombinedFields();
     loadModInput.value = String(doc.capacity_mod);
     capacityInput.value = String(doc.capacity);
     carriedInput.value = String(doc.carried);
@@ -720,170 +753,140 @@ export function renderCharacterSheet({
   // Current XP left of Mark XP; no Level Up explainer text.
   const xpActions = [xpCurrent, markXpBtn, levelUpBtn];
 
-  const hpInput = el("input", { type: "number", className: "ft-input ft-input-num" });
-  const hpMaxInput = el("input", {
-    type: "number",
-    className: "ft-input ft-input-num",
-  });
-  bindNumber("hp", hpInput);
-  // Clamp current HP to max on edit (no auto-heal when max rises via judge/manual).
-  hpInput.addEventListener("input", () => {
-    if (readOnly) return;
-    clampHpFields();
-    if (String(hpInput.value) !== String(doc.hp)) {
-      hpInput.value = String(doc.hp);
-    }
-  });
-  hpMaxInput.value = String(doc.hp_max ?? "");
-  hpMaxInput.disabled = readOnly || playerFieldLock;
-  hpMaxInput.addEventListener("input", () => {
-    if (readOnly || playerFieldLock) return;
-    doc.hp_max = Number(hpMaxInput.value);
-    clampHpFields();
-    if (String(hpInput.value) !== String(doc.hp)) {
-      hpInput.value = String(doc.hp);
-    }
-    scheduleSave();
-  });
-  hpMaxInput.addEventListener("change", () => {
-    if (readOnly || playerFieldLock) return;
-    const nextMax = Math.max(0, Math.floor(Number(hpMaxInput.value)));
-    if (!Number.isFinite(nextMax)) return;
-    doc.hp_max = nextMax;
-    hpMaxInput.value = String(nextMax);
-    clampHpFields();
-    hpInput.value = String(doc.hp);
-    scheduleSave();
-  });
-
-  function restoreResource(key, maxValue) {
-    if (readOnly) return;
-    doc[key] = maxValue;
-    const input = fieldInputs.get(key);
-    if (input) input.value = String(maxValue);
-    scheduleSave();
+  function bindCurrentOnly(key, input, { clamp } = {}) {
+    fieldInputs.set(key, input);
+    input.value = formatCurrentMax(doc[key], currentResourceMax(key));
+    input.disabled = readOnly;
+    input.addEventListener("input", () => {
+      if (readOnly) return;
+      const current = parseCurrentOnly(input.value);
+      if (current == null) return;
+      doc[key] = current;
+      if (typeof clamp === "function") clamp();
+      scheduleSave();
+    });
+    input.addEventListener("blur", () => {
+      if (!readOnly) {
+        const current = parseCurrentOnly(input.value);
+        if (current != null) {
+          doc[key] = current;
+          if (typeof clamp === "function") clamp();
+          scheduleSave();
+        }
+      }
+      input.value = formatCurrentMax(doc[key], currentResourceMax(key));
+    });
+    return input;
   }
 
-  favorMaxDisplay = el("span", {
-    className: "ft-power-max-value",
-    text: String(favorMax(doc.level, abilityMod(doc.wisdom))),
+  const hpInput = el("input", {
+    type: "text",
+    inputmode: "numeric",
+    className: "ft-input ft-input-num ft-input-pair",
+    "aria-label": "HP",
   });
-  cunningMaxDisplay = el("span", {
-    className: "ft-power-max-value",
-    text: String(cunningMax(doc.level, abilityMod(doc.intelligence))),
-  });
-  mettleMaxDisplay = el("span", {
-    className: "ft-power-max-value",
-    text: String(mettleMax(doc.level, doc.advanced_moves)),
-  });
-  const favorInput = bindNumber(
+  fieldInputs.set("hp", hpInput);
+  fieldInputs.set("hp_max", hpInput);
+  hpInput.value = formatCurrentMax(doc.hp, doc.hp_max);
+  hpInput.disabled = readOnly;
+  if (isJudge) {
+    const commitJudgeHp = () => {
+      if (readOnly) {
+        hpInput.value = formatCurrentMax(doc.hp, doc.hp_max);
+        return;
+      }
+      const pair = parseJudgeHpPair(hpInput.value);
+      if (!pair) {
+        hpInput.value = formatCurrentMax(doc.hp, doc.hp_max);
+        return;
+      }
+      doc.hp_max = pair.hp_max;
+      doc.hp = pair.hp;
+      clampHpFields();
+      hpInput.value = formatCurrentMax(doc.hp, doc.hp_max);
+      scheduleSave();
+    };
+    hpInput.addEventListener("change", commitJudgeHp);
+    hpInput.addEventListener("blur", commitJudgeHp);
+  } else {
+    hpInput.addEventListener("input", () => {
+      if (readOnly) return;
+      const current = parseCurrentOnly(hpInput.value);
+      if (current == null) return;
+      doc.hp = current;
+      clampHpFields();
+      scheduleSave();
+    });
+    hpInput.addEventListener("blur", () => {
+      if (!readOnly) {
+        const current = parseCurrentOnly(hpInput.value);
+        if (current != null) {
+          doc.hp = current;
+          clampHpFields();
+          scheduleSave();
+        }
+      }
+      hpInput.value = formatCurrentMax(doc.hp, doc.hp_max);
+    });
+  }
+
+  const favorInput = bindCurrentOnly(
     "favor",
     el("input", {
-      type: "number",
-      className: "ft-input ft-input-num",
-      min: "0",
-      "aria-label": "Current Favor",
+      type: "text",
+      inputmode: "numeric",
+      className: "ft-input ft-input-num ft-input-pair",
+      "aria-label": "Favor",
     }),
+    { clamp: clampFavorField },
   );
-  favorInput.addEventListener("input", () => {
-    if (readOnly) return;
-    clampFavorField();
-    if (String(favorInput.value) !== String(doc.favor)) {
-      favorInput.value = String(doc.favor);
-    }
-  });
-  const cunningInput = bindNumber(
+  const cunningInput = bindCurrentOnly(
     "cunning",
     el("input", {
-      type: "number",
-      className: "ft-input ft-input-num",
-      min: "0",
-      "aria-label": "Current Cunning",
+      type: "text",
+      inputmode: "numeric",
+      className: "ft-input ft-input-num ft-input-pair",
+      "aria-label": "Cunning",
     }),
   );
-  const mettleInput = bindNumber(
+  const mettleInput = bindCurrentOnly(
     "mettle",
     el("input", {
-      type: "number",
-      className: "ft-input ft-input-num",
-      min: "0",
-      "aria-label": "Current mettle",
+      type: "text",
+      inputmode: "numeric",
+      className: "ft-input ft-input-num ft-input-pair",
+      "aria-label": "mettle",
     }),
   );
-  const prayBtn = el("button", {
-    type: "button",
-    className: "ghost-btn ft-resource-reset",
-    text: "Pray",
-    onClick: () => restoreResource("favor", favorMax(doc.level, abilityMod(doc.wisdom))),
-  });
-  const broodBtn = el("button", {
-    type: "button",
-    className: "ghost-btn ft-resource-reset",
-    text: "brood",
-    onClick: () =>
-      restoreResource("cunning", cunningMax(doc.level, abilityMod(doc.intelligence))),
-  });
-  const catchBreathBtn = el("button", {
-    type: "button",
-    className: "ghost-btn ft-resource-reset",
-    text: "catch breath",
-    onClick: () =>
-      restoreResource("mettle", mettleMax(doc.level, doc.advanced_moves)),
-  });
-  if (readOnly) {
-    prayBtn.disabled = true;
-    broodBtn.disabled = true;
-    catchBreathBtn.disabled = true;
-  }
+  const powerInput = bindCurrentOnly(
+    "power",
+    el("input", {
+      type: "text",
+      inputmode: "numeric",
+      className: "ft-input ft-input-num ft-input-pair",
+      "aria-label": "Power",
+    }),
+  );
 
-  const favorRow = el("div", { className: "ft-power-row ft-class-resource" }, [
-    el("div", { className: "ft-power-current" }, [
-      el("span", { className: "ft-label", text: "Favor" }),
-      favorInput,
-    ]),
-    el("div", { className: "ft-power-max" }, [
-      el("span", { className: "ft-label", text: "Max" }),
-      favorMaxDisplay,
-    ]),
-    prayBtn,
-  ]);
-  const cunningRow = el("div", { className: "ft-power-row ft-class-resource" }, [
-    el("div", { className: "ft-power-current" }, [
-      el("span", { className: "ft-label", text: "Cunning" }),
-      cunningInput,
-    ]),
-    el("div", { className: "ft-power-max" }, [
-      el("span", { className: "ft-label", text: "Max" }),
-      cunningMaxDisplay,
-    ]),
-    broodBtn,
-  ]);
-  const mettleRow = el("div", { className: "ft-power-row ft-class-resource" }, [
-    el("div", { className: "ft-power-current" }, [
-      el("span", { className: "ft-label", text: "mettle" }),
-      mettleInput,
-    ]),
-    el("div", { className: "ft-power-max" }, [
-      el("span", { className: "ft-label", text: "Max" }),
-      mettleMaxDisplay,
-    ]),
-    catchBreathBtn,
-  ]);
-  favorRow.hidden = !isClericClass(doc.class);
-  cunningRow.hidden = !isThiefClass(doc.class);
-  mettleRow.hidden = !isFighterClass(doc.class);
+  const classResourceField = isClericClass(doc.class)
+    ? field("Favor", favorInput, "ft-field-stat")
+    : isThiefClass(doc.class)
+      ? field("Cunning", cunningInput, "ft-field-stat")
+      : isFighterClass(doc.class)
+        ? field("mettle", mettleInput, "ft-field-stat")
+        : isMagicUserClass(doc.class)
+          ? field("Power", powerInput, "ft-field-stat")
+          : null;
 
   // 2. Vitals (combat-facing) — armor is derived from gear tag statistics.
   armorInput.value = String(doc.armor ?? 0);
+  const vitalsFields = [
+    field("HP", hpInput, "ft-field-stat"),
+    field("Armor", armorInput, "ft-field-stat"),
+  ];
+  if (classResourceField) vitalsFields.push(classResourceField);
   const vitals = section("Vitals", "ft-section-vitals", [
-    el("div", { className: "ft-vitals-grid" }, [
-      field("HP", hpInput, "ft-field-stat"),
-      field("HP max", hpMaxInput, "ft-field-stat"),
-      field("Armor", armorInput, "ft-field-stat"),
-    ]),
-    favorRow,
-    cunningRow,
-    mettleRow,
+    el("div", { className: "ft-vitals-grid" }, vitalsFields),
     el("div", { className: "ft-xp-actions" }, xpActions),
   ]);
 
@@ -1057,7 +1060,12 @@ export function renderCharacterSheet({
           if (Number.isFinite(Number(serverDoc[key]))) {
             doc[key] = Math.max(0, Math.floor(Number(serverDoc[key])));
             const resourceEl = fieldInputs.get(key);
-            if (resourceEl) resourceEl.value = String(doc[key]);
+            if (resourceEl && document.activeElement !== resourceEl) {
+              resourceEl.value = formatCurrentMax(
+                doc[key],
+                currentResourceMax(key),
+              );
+            }
           }
         }
         syncAbilityUi(ability);
@@ -1288,21 +1296,8 @@ export function renderCharacterSheet({
   ]);
   void loadAbilitiesCatalog();
 
-  // Magic-User Spells section (power current/max + spellbook). Hidden for other classes.
+  // Magic-User Spells section. Power lives on the vitals row.
   spellList = el("div", { className: "ft-spell-list" });
-  powerMaxDisplay = el("span", {
-    className: "ft-power-max-value",
-    text: String(powerMax(doc.level, doc.INT)),
-  });
-  const powerInput = bindNumber(
-    "power",
-    el("input", {
-      type: "number",
-      className: "ft-input ft-input-num",
-      min: "0",
-      "aria-label": "Current power",
-    }),
-  );
 
   renderSpells = function renderSpellsFn() {
     spellList.replaceChildren();
@@ -1377,27 +1372,7 @@ export function renderCharacterSheet({
   });
   if (readOnly) addSpell.disabled = true;
 
-  const castSpellBtn = el("button", {
-    type: "button",
-    className: "ghost-btn ft-resource-reset",
-    text: "Cast a Spell",
-    onClick: () =>
-      restoreResource("power", powerMax(doc.level, abilityMod(doc.intelligence))),
-  });
-  if (readOnly) castSpellBtn.disabled = true;
-
   const spellsSection = section("Spells", "ft-section-spells", [
-    el("div", { className: "ft-power-row" }, [
-      el("div", { className: "ft-power-current" }, [
-        el("span", { className: "ft-label", text: "Power" }),
-        powerInput,
-      ]),
-      el("div", { className: "ft-power-max" }, [
-        el("span", { className: "ft-label", text: "Max" }),
-        powerMaxDisplay,
-      ]),
-      castSpellBtn,
-    ]),
     spellList,
     addSpell,
   ]);
