@@ -143,6 +143,12 @@ function migrate(db: AppDatabase): void {
       `ALTER TABLE sessions ADD COLUMN role TEXT NOT NULL DEFAULT 'player'`,
     );
   }
+  if (!sessionColNames.has("user_agent")) {
+    db.exec(`ALTER TABLE sessions ADD COLUMN user_agent TEXT`);
+  }
+  if (!sessionColNames.has("player_id")) {
+    db.exec(`ALTER TABLE sessions ADD COLUMN player_id TEXT`);
+  }
 
   // Player notes (personal / packhorse sheets) — visibility + optional carry.
   db.exec(`
@@ -203,5 +209,5 @@ function migrate(db: AppDatabase): void {
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "12" });
+  upsertSchema.run({ key: "schema_version", value: "13" });
 }
