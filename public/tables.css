@@ -89,13 +89,23 @@
 }
 
 .tables-pane__field input[type="text"],
-.tables-pane__field input[type="number"] {
+.tables-pane__field input[type="number"],
+.tables-pane__field select {
   font: inherit;
   color: var(--ink, #0f1a17);
   background: rgba(255, 255, 255, 0.7);
   border: 1px solid var(--line, rgba(15, 26, 23, 0.16));
   border-radius: 0.35rem;
   padding: 0.45rem 0.55rem;
+}
+
+.tables-pane__field select {
+  min-width: 12rem;
+}
+
+.tables-pane__tools {
+  flex-shrink: 0;
+  align-self: flex-start;
 }
 
 .tables-pane__field input[type="text"] {
@@ -142,7 +152,8 @@
   flex-shrink: 0;
 }
 
-.tables-pane__roll {
+.tables-pane__roll,
+.tables-pane__generate {
   align-self: flex-start;
   flex-shrink: 0;
 }
@@ -163,13 +174,52 @@
   display: none !important;
 }
 
-.tables-pane__results {
+.tables-pane__results,
+.tables-pane__dungeon-results {
   flex: 1;
   min-height: 0;
   overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+.tables-pane__overview {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 0.7rem;
+  margin: 0;
+}
+
+.tables-pane__overview dt {
+  color: var(--moss, #1f3d32);
+  font-size: 0.82rem;
+}
+
+.tables-pane__overview dd {
+  margin: 0;
+}
+
+.tables-pane__room {
+  border-top: 1px solid var(--line, rgba(15, 26, 23, 0.16));
+  padding-top: 0.55rem;
+}
+
+.tables-pane__room h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.98rem;
+  color: var(--moss, #1f3d32);
+}
+
+.tables-pane__dungeon-error {
+  margin: 0;
+  flex-shrink: 0;
+  color: #8a2b2b;
+  font-size: 0.9rem;
+}
+
+.tables-pane__dungeon-error[hidden] {
+  display: none !important;
 }
 
 .tables-pane__batch {
