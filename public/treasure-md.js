@@ -45,8 +45,8 @@ export function formatTreasureMarkdown(batches) {
   return `${parts.join("\n").trimEnd()}\n`;
 }
 
-export function treasureMarkdownFilename(now = new Date()) {
-  const stamp = [
+function markdownStamp(now = new Date()) {
+  return [
     now.getFullYear(),
     String(now.getMonth() + 1).padStart(2, "0"),
     String(now.getDate()).padStart(2, "0"),
@@ -55,7 +55,78 @@ export function treasureMarkdownFilename(now = new Date()) {
     String(now.getMinutes()).padStart(2, "0"),
     String(now.getSeconds()).padStart(2, "0"),
   ].join("");
-  return `treasure-${stamp}.md`;
+}
+
+export function treasureMarkdownFilename(now = new Date()) {
+  return `treasure-${markdownStamp(now)}.md`;
+}
+
+export function dungeonMarkdownFilename(now = new Date()) {
+  return `dungeon-${markdownStamp(now)}.md`;
+}
+
+function uniqueAreasText(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return `${value ?? ""} unique areas`;
+  return n === 1 ? "1 unique area" : `${n} unique areas`;
+}
+
+function pushFact(lines, label, value) {
+  if (value == null || value === "") return;
+  lines.push(`- ${label}: ${value}`);
+}
+
+export function formatDungeonMarkdown(result) {
+  const dungeon = result?.dungeon || result || {};
+  const name = String(dungeon.name || "").trim() || "Dungeon";
+  const origin = String(dungeon.originLabel || result?.origin || "").trim();
+  const unique = dungeon.uniqueAreas ?? result?.uniqueAreas;
+  const parts = [`# ${name}`, ""];
+  if (origin) parts.push(`${origin}, ${uniqueAreasText(unique)}`);
+  else parts.push(uniqueAreasText(unique));
+  parts.push("");
+
+  const facts = [];
+  pushFact(facts, "Situation", dungeon.situation);
+  pushFact(facts, "Entrance", dungeon.entrance);
+  pushFact(facts, "Cause of ruin", dungeon.causeOfRuin);
+  pushFact(
+    facts,
+    "Themes",
+    Array.isArray(dungeon.themes) ? dungeon.themes.filter(Boolean).join("; ") : "",
+  );
+  for (const row of Array.isArray(dungeon.overview) ? dungeon.overview : []) {
+    pushFact(facts, row?.label, row?.value);
+  }
+  if (facts.length) {
+    parts.push("## Facts", "", ...facts, "");
+  }
+
+  const rooms = Array.isArray(dungeon.rooms) ? dungeon.rooms : [];
+  for (const room of rooms) {
+    const kind = String(room?.kind || "").trim();
+    const area = String(room?.area || "").trim();
+    const heading = [room?.index, kind].filter((bit) => bit != null && bit !== "").join(". ");
+    parts.push(`## ${heading}${area ? ` — ${area}` : ""}`, "");
+    const roomLines = [];
+    if (Array.isArray(room?.dangers) && room.dangers.length) {
+      roomLines.push(`- Dangers: ${room.dangers.join("; ")}`);
+    }
+    if (Array.isArray(room?.discoveries) && room.discoveries.length) {
+      roomLines.push(`- Discoveries: ${room.discoveries.join("; ")}`);
+    }
+    pushFact(roomLines, "Dressing", room?.dressing);
+    const exits = Array.isArray(room?.exits) ? room.exits : [];
+    roomLines.push(`- Exits: ${exits.length}`);
+    if (exits.length) {
+      roomLines.push(
+        `- Exit connections: ${exits.map((exit, i) => `${i + 1}. ${exit?.connection ?? ""}`).join("; ")}`,
+      );
+    }
+    parts.push(...roomLines, "");
+  }
+
+  return `${parts.join("\n").trimEnd()}\n`;
 }
 
 function openHandleDb() {

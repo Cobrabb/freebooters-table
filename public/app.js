@@ -1041,6 +1041,7 @@ function startRealtime() {
     },
     onRoll(roll, meta) {
       table.handleRoll(roll, meta);
+      if (isJudge) tablesPane?.addDiceRoll?.(roll);
     },
     onCharacter(msg) {
       if (msg.type === "character.created") {

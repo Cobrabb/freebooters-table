@@ -1,11 +1,15 @@
 import { connectTableSocket } from "./realtime.js";
 import {
   downloadTreasureMarkdown,
+  dungeonMarkdownFilename,
+  formatDungeonMarkdown,
   formatTreasureMarkdown,
 } from "./treasure-md.js";
 import {
   ORIGINS,
   collapsedResultSummary,
+  groupedRollParts,
+  renderDiceParts,
   renderDungeonDetail,
   renderTreasureLines,
 } from "./judge-results.js";
@@ -37,9 +41,7 @@ const gateStatus = document.getElementById("gate-status");
 const pinForm = document.getElementById("pin-form");
 const pinInput = document.getElementById("pin");
 const logoutBtn = document.getElementById("logout");
-const diceLayer = document.getElementById("dice-layer");
 const diceTray = document.getElementById("dice-tray");
-const rollFeed = document.getElementById("roll-feed");
 const toolSelect = document.getElementById("judge-tool");
 const toolDice = document.getElementById("tool-dice");
 const toolTreasure = document.getElementById("tool-treasure");
@@ -70,7 +72,7 @@ let treasureColumn = "inherent";
 let treasureBusy = false;
 let resultSeq = 0;
 let activeResultId = null;
-/** @type {Array<{ id: string, type: "treasure" | "dungeon", damage?: string, amount?: number, wealthy?: boolean, column?: string, lines?: object[], origin?: string, uniqueAreas?: number, dungeon?: object }>} */
+/** @type {Array<{ id: string, type: "treasure" | "dungeon" | "dice", damage?: string, amount?: number, wealthy?: boolean, column?: string, lines?: object[], origin?: string, uniqueAreas?: number, dungeon?: object, roll?: object }>} */
 let results = [];
 
 function isMobileUserAgent(userAgent) {
@@ -147,8 +149,43 @@ function resultById(id) {
 
 function renderResults() {
   if (!recentResults) return;
+  const openIds = new Set(
+    [...recentResults.querySelectorAll("details[open]")].map((el) => el.dataset.resultId),
+  );
   recentResults.replaceChildren();
   for (const result of results) {
+    if (result.type === "dice" && groupedRollParts(result.roll)) {
+      const details = document.createElement("details");
+      details.className = "mobile-result mobile-result--group";
+      details.dataset.resultId = result.id;
+      if (openIds.has(result.id)) details.open = true;
+      const summary = document.createElement("summary");
+      summary.className = "mobile-result__carrot";
+      const carrot = document.createElement("span");
+      carrot.className = "carrot";
+      carrot.setAttribute("aria-hidden", "true");
+      const label = document.createElement("span");
+      label.className = "mobile-result__summary";
+      label.textContent = collapsedResultSummary(result);
+      summary.append(carrot, label);
+      details.append(summary);
+      details.append(renderDiceParts(result.roll, "mobile-dice-parts"));
+      recentResults.append(details);
+      continue;
+    }
+
+    if (result.type === "dice") {
+      const row = document.createElement("div");
+      row.className = "mobile-result mobile-result--dice";
+      row.dataset.resultId = result.id;
+      const summary = document.createElement("span");
+      summary.className = "mobile-result__summary";
+      summary.textContent = collapsedResultSummary(result);
+      row.append(summary);
+      recentResults.append(row);
+      continue;
+    }
+
     const button = document.createElement("button");
     button.type = "button";
     button.className = "mobile-result";
@@ -171,9 +208,18 @@ function addResult(result) {
   renderResults();
 }
 
+function addDiceRoll(roll) {
+  if (!roll) return;
+  if (roll.id && results.some((item) => item.type === "dice" && item.roll?.id === roll.id)) {
+    return;
+  }
+  addResult({ type: "dice", roll });
+}
+
 function openResult(id) {
   const result = resultById(id);
   if (!result || !resultOverlay || !resultDetail) return;
+  if (result.type === "dice") return;
   activeResultId = result.id;
   resultDetail.replaceChildren();
   if (result.type === "treasure") {
@@ -193,7 +239,7 @@ function openResult(id) {
         room: "dungeon-room",
       }),
     );
-    if (resultMdBtn) resultMdBtn.hidden = true;
+    if (resultMdBtn) resultMdBtn.hidden = false;
   }
   setResultError("");
   resultOverlay.hidden = false;
@@ -260,99 +306,6 @@ function showGate(message = "", kind = "") {
     gateStatus.classList.toggle("ok", kind === "ok");
     gateStatus.classList.toggle("err", kind === "err");
   }
-}
-
-function facesForRoll(roll) {
-  if (Array.isArray(roll.faces) && roll.faces.length > 0) {
-    return roll.faces;
-  }
-  const sidesGuess = Number(
-    String(roll.formula || "").match(/d(\d+)/i)?.[1] || 6,
-  );
-  return (roll.results || []).map((value) => ({
-    sides: sidesGuess,
-    value,
-  }));
-}
-
-function formatMod(modifier) {
-  if (!modifier) return "";
-  return modifier > 0 ? ` + ${modifier}` : ` − ${Math.abs(modifier)}`;
-}
-
-function groupedParts(roll) {
-  return Array.isArray(roll.parts) && roll.parts.length > 1 ? roll.parts : null;
-}
-
-function formatRollPart(part) {
-  const mod = Number(part.modifier) || 0;
-  return `${part.formula} [${(part.results || []).join(", ")}]${formatMod(mod)} = ${part.total}`;
-}
-
-function landDice(roll) {
-  if (!diceLayer) return;
-  const cluster = document.createElement("div");
-  cluster.className = "dice-cluster";
-  cluster.style.left = `${10 + Math.random() * 45}%`;
-  cluster.style.top = `${16 + Math.random() * 40}%`;
-
-  const label = document.createElement("div");
-  label.className = "dice-cluster-label";
-  label.textContent = `${roll.roller} · ${roll.formula}`;
-  cluster.append(label);
-
-  for (const face of facesForRoll(roll)) {
-    const die = document.createElement("span");
-    die.className = `die ${dieShapeClass(face.sides)}`;
-    die.dataset.sides = String(face.sides);
-    die.textContent = String(face.value);
-    cluster.append(die);
-  }
-
-  const total = document.createElement("div");
-  total.className = "dice-total";
-  const mod = Number(roll.modifier) || 0;
-  total.textContent = `${formatMod(mod)} = ${roll.total}`.trim();
-  cluster.append(total);
-
-  diceLayer.append(cluster);
-  window.setTimeout(() => {
-    cluster.classList.add("fade");
-    window.setTimeout(() => cluster.remove(), 700);
-  }, 8000);
-}
-
-function prependFeed(roll) {
-  if (!rollFeed) return;
-  const li = document.createElement("li");
-  const when = new Date(roll.timestamp || Date.now()).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-  const parts = groupedParts(roll);
-  if (parts) {
-    li.innerHTML = `<details class="roll-group"><summary class="roll-carrot"><span class="carrot" aria-hidden="true"></span> <strong></strong> <span class="when"></span></summary><span class="results"></span></details>`;
-    li.querySelector("strong").textContent = roll.roller;
-    li.querySelector(".results").textContent = parts.map(formatRollPart).join(" · ");
-  } else {
-    li.innerHTML = `<strong></strong> <span class="formula"></span> <span class="results"></span> <span class="when"></span>`;
-    li.querySelector("strong").textContent = roll.roller;
-    li.querySelector(".formula").textContent = roll.formula;
-    const mod = Number(roll.modifier) || 0;
-    li.querySelector(".results").textContent =
-      `[${(roll.results || []).join(", ")}]${formatMod(mod)} = ${roll.total}`;
-  }
-  li.querySelector(".when").textContent = when;
-  rollFeed.prepend(li);
-  while (rollFeed.children.length > 20) {
-    rollFeed.lastElementChild?.remove();
-  }
-}
-
-function handleRoll(roll, { historic = false } = {}) {
-  prependFeed(roll);
-  if (!historic) landDice(roll);
 }
 
 function requestRoll(formula) {
@@ -469,11 +422,20 @@ async function rollTreasure() {
   }
 }
 
-async function downloadActiveTreasure() {
+async function downloadActiveResult() {
   const result = resultById(activeResultId);
-  if (!result || result.type !== "treasure") return;
+  if (!result) return;
   try {
-    await downloadTreasureMarkdown(formatTreasureMarkdown([result]));
+    if (result.type === "treasure") {
+      await downloadTreasureMarkdown(formatTreasureMarkdown([result]));
+    } else if (result.type === "dungeon") {
+      await downloadTreasureMarkdown(
+        formatDungeonMarkdown(result),
+        dungeonMarkdownFilename(),
+      );
+    } else {
+      return;
+    }
     setResultError("");
   } catch (err) {
     setResultError(err instanceof Error ? err.message : "Download failed");
@@ -484,8 +446,8 @@ function startRealtime() {
   socketClient?.close();
   socketClient = connectTableSocket({
     displayName: () => JUDGE_NAME,
-    onRoll(roll, meta) {
-      handleRoll(roll, meta);
+    onRoll(roll) {
+      addDiceRoll(roll);
     },
   });
 }
@@ -530,7 +492,7 @@ toolSelect?.addEventListener("change", () => {
   setActiveTool(toolSelect instanceof HTMLSelectElement ? toolSelect.value : "dice");
 });
 resultMdBtn?.addEventListener("click", () => {
-  downloadActiveTreasure().catch((err) => {
+  downloadActiveResult().catch((err) => {
     setResultError(err instanceof Error ? err.message : "Download failed");
   });
 });
