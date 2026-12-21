@@ -2,6 +2,11 @@
  * Judge submenu for rolling on book tables. Results stay in this pane.
  */
 
+import {
+  downloadTreasureMarkdown,
+  formatTreasureMarkdown,
+} from "./treasure-md.js";
+
 const ERRORS = {
   bad_damage: "Damage roll not accepted",
   bad_amount: "Amount must be an integer",
@@ -31,6 +36,8 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   let column = "inherent";
   let tool = "treasure";
   let busy = false;
+  /** @type {{ damage: string, amount: number, wealthy: boolean, column: string, lines: object[] }[]} */
+  let batches = [];
 
   const pane = document.createElement("aside");
   pane.className = "tables-pane";
@@ -65,7 +72,10 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
             <button type="button" data-column="owned" aria-pressed="false">Owned</button>
           </div>
         </div>
-        <button type="button" class="die-btn die-btn-wide tables-pane__roll">Roll treasure</button>
+        <div class="tables-pane__actions">
+          <button type="button" class="die-btn die-btn-wide tables-pane__roll">Roll treasure</button>
+          <button type="button" class="ghost-btn tables-pane__md" disabled>Download to md</button>
+        </div>
         <p class="tables-pane__error" hidden role="alert"></p>
         <div class="tables-pane__results" aria-live="polite"></div>
       </div>
@@ -94,6 +104,7 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   const amountInput = pane.querySelector(".tables-pane__amount");
   const wealthyInput = pane.querySelector(".tables-pane__wealthy");
   const rollBtn = pane.querySelector(".tables-pane__roll");
+  const mdBtn = pane.querySelector(".tables-pane__md");
   const errorEl = pane.querySelector(".tables-pane__error");
   const resultsEl = pane.querySelector(".tables-pane__results");
   const toggleButtons = [...pane.querySelectorAll(".tables-pane__toggle[aria-label='Inherent or owned'] button")];
@@ -133,11 +144,17 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
     if (dungeonTool) dungeonTool.hidden = tool !== "dungeon";
   }
 
+  function syncDownload() {
+    if (mdBtn) mdBtn.disabled = batches.length === 0;
+  }
+
   function clearResults() {
+    batches = [];
     resultsEl?.replaceChildren();
     dungeonResultsEl?.replaceChildren();
     setError(errorEl, "");
     setError(dungeonErrorEl, "");
+    syncDownload();
   }
 
   function clearAndClose() {
@@ -258,6 +275,7 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
       return;
     }
     const amount = Number(amountRaw);
+    const wealthy = !!wealthyInput?.checked;
     setError(errorEl, "");
     busy = true;
     if (rollBtn) rollBtn.disabled = true;
@@ -269,7 +287,7 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
         body: JSON.stringify({
           damage,
           amount,
-          wealthy: !!wealthyInput?.checked,
+          wealthy,
           column,
           displayName: getDisplayName?.() || "Judge",
         }),
@@ -283,7 +301,10 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
       }
       setError(errorEl, "");
       onStatus?.("", "");
-      appendLines(Array.isArray(data.lines) ? data.lines : []);
+      const lines = Array.isArray(data.lines) ? data.lines : [];
+      batches.push({ damage, amount, wealthy, column, lines });
+      appendLines(lines);
+      syncDownload();
     } catch (err) {
       const message = err instanceof Error ? err.message : "Treasure roll failed";
       setError(errorEl, message);
@@ -291,6 +312,17 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
     } finally {
       busy = false;
       if (rollBtn) rollBtn.disabled = false;
+    }
+  }
+
+  async function downloadMarkdown() {
+    if (!batches.length) return;
+    try {
+      await downloadTreasureMarkdown(formatTreasureMarkdown(batches));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Download failed";
+      setError(errorEl, message);
+      onStatus?.(message, "err");
     }
   }
 
@@ -355,6 +387,13 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   rollBtn?.addEventListener("click", () => {
     rollTreasure().catch((err) => {
       const message = err instanceof Error ? err.message : "Treasure roll failed";
+      setError(errorEl, message);
+      onStatus?.(message, "err");
+    });
+  });
+  mdBtn?.addEventListener("click", () => {
+    downloadMarkdown().catch((err) => {
+      const message = err instanceof Error ? err.message : "Download failed";
       setError(errorEl, message);
       onStatus?.(message, "err");
     });

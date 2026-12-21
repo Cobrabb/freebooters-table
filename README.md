@@ -22,7 +22,7 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 - Guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls)
 - **Suggestions** tab: RetroTool-style note cards with +1 votes via `/api/suggestions` + `suggestions` / `suggestion_votes` tables, live WS updates
 - **Judge powers:** edit/archive/delete any sheet, note, or whiteboard, download SQLite backup, remove / mass-clear suggestions
-- **Judge mobile:** phone User-Agent + judge PIN opens a dice-only view; desktop User-Agent keeps the full table; player PIN does not open the judge mobile view
+- **Judge mobile:** phone User-Agent + judge PIN opens dice rolling and treasure generation; desktop User-Agent keeps the full table; player PIN does not open the judge mobile view. Treasure results can be downloaded as Markdown on desktop and mobile.
 - One-command local run via `npm` or Docker Compose
 
 Not yet: local multi-browser acceptance gate (prod host already live for game night).
