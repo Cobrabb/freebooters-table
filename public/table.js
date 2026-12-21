@@ -1964,12 +1964,13 @@ export function createTableShell({
       second: "2-digit",
     });
     const parts = groupedParts(roll);
-    li.innerHTML = `<strong></strong> <span class="formula"></span> <span class="results"></span> <span class="when"></span>`;
-    li.querySelector("strong").textContent = roll.roller;
     if (parts) {
-      li.querySelector(".formula").remove();
+      li.innerHTML = `<details class="roll-group"><summary class="roll-carrot"><span class="carrot" aria-hidden="true"></span> <strong></strong> <span class="when"></span></summary><span class="results"></span></details>`;
+      li.querySelector("strong").textContent = roll.roller;
       li.querySelector(".results").textContent = parts.map(formatRollPart).join(" · ");
     } else {
+      li.innerHTML = `<strong></strong> <span class="formula"></span> <span class="results"></span> <span class="when"></span>`;
+      li.querySelector("strong").textContent = roll.roller;
       li.querySelector(".formula").textContent = roll.formula;
       const mod = Number(roll.modifier) || 0;
       li.querySelector(".results").textContent =

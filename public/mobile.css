@@ -383,6 +383,44 @@ body {
   color: var(--muted);
 }
 
+.roll-feed li:has(.roll-group) {
+  display: block;
+}
+
+.roll-feed .roll-carrot {
+  list-style: none;
+  display: flex;
+  gap: 0.35rem;
+  align-items: baseline;
+  cursor: pointer;
+  user-select: none;
+}
+
+.roll-feed .roll-carrot::-webkit-details-marker {
+  display: none;
+}
+
+.roll-feed .roll-carrot .carrot {
+  display: inline-block;
+  width: 0.7rem;
+  flex: 0 0 auto;
+  transition: transform 120ms ease;
+}
+
+.roll-feed .roll-carrot .carrot::before {
+  content: "▸";
+}
+
+.roll-feed .roll-group[open] > .roll-carrot .carrot {
+  transform: rotate(90deg);
+}
+
+.roll-feed .roll-group .results {
+  display: block;
+  margin: 0.2rem 0 0 1.05rem;
+  overflow-wrap: anywhere;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
