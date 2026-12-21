@@ -21,8 +21,8 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 - **Whiteboards** under the same carrot: private / public / open, signature_pad strokes, archive + judge restore/delete (`/api/whiteboards`)
 - Guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls)
 - **Suggestions** tab: RetroTool-style note cards with +1 votes via `/api/suggestions` + `suggestions` / `suggestion_votes` tables, live WS updates
-- **Judge powers:** edit/archive/delete any sheet, note, or whiteboard, download SQLite backup, remove / mass-clear suggestions
-- **Judge mobile:** phone User-Agent + judge PIN opens dice rolling and treasure generation; desktop User-Agent keeps the full table; player PIN does not open the judge mobile view. Treasure results can be downloaded as Markdown on desktop and mobile.
+- **Judge powers:** edit/archive/delete any sheet, note, or whiteboard, Judge Tools (treasure and dungeon), remove / mass-clear suggestions
+- **Judge mobile:** phone User-Agent + judge PIN opens Dice Roller, Treasure Generator, and Dungeon Generator; desktop User-Agent keeps the full table; player PIN does not open the judge mobile view. Treasure results can be downloaded as Markdown on desktop and mobile.
 - One-command local run via `npm` or Docker Compose
 
 Not yet: local multi-browser acceptance gate (prod host already live for game night).
@@ -46,7 +46,7 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Enter player PIN `665544` (
 3. In browser A: **Create character**, edit silver/gear on the sheet (auto-saves)
 4. In browser B: characters nest under player disclosure menus (connected first) — **Peep** opens on *B’s* table only; owners can **Archive** / restore
 5. Dice still land on both tables when either player rolls — try tray shortcuts or a custom formula like `3d6+1`
-6. Side panel sections (**At the Table**, **Recent Rolls**, **Characters**, **Judge Tools**) collapse behind carrot menus; overflow scrolls inside the panel
+6. Side panel sections (**At the Table**, **Recent Rolls**, **Characters**, **Shops**) collapse behind carrot menus; overflow scrolls inside the panel. Judge sessions also show **Judge Tools** in the top bar.
 
 ## Verify PIN session locally
 
@@ -65,7 +65,7 @@ curl -s -c /tmp/ft-cookies -H 'Content-Type: application/json' \
 curl -s -b /tmp/ft-cookies http://127.0.0.1:3000/api/ping
 # → {"ok":true,"pong":true,"sessionId":"…","role":"player","isJudge":false}
 
-# Judge session (powers: any-sheet edit/archive/delete, backup, suggestion moderation)
+# Judge session (powers: any-sheet edit/archive/delete, Judge Tools, suggestion moderation)
 curl -s -c /tmp/ft-judge -H 'Content-Type: application/json' \
   -d '{"pin":"787878"}' http://127.0.0.1:3000/auth/pin
 curl -s -b /tmp/ft-judge http://127.0.0.1:3000/api/ping

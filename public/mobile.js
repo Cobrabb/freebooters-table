@@ -3,6 +3,12 @@ import {
   downloadTreasureMarkdown,
   formatTreasureMarkdown,
 } from "./treasure-md.js";
+import {
+  ORIGINS,
+  collapsedResultSummary,
+  renderDungeonDetail,
+  renderTreasureLines,
+} from "./judge-results.js";
 
 const TREASURE_ERRORS = {
   bad_damage: "Damage roll not accepted",
@@ -18,18 +24,6 @@ const MOBILE_UA =
   /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i;
 const POLYHEDRAL = [4, 6, 8, 10, 12, 20, 100];
 const JUDGE_NAME = "Judge";
-const ORIGINS = [
-  ["caves", "caves/caverns"],
-  ["ruined", "ruined settlement"],
-  ["prison", "prison"],
-  ["mine", "mine"],
-  ["crypt", "crypt/tomb"],
-  ["lair", "lair/den/hideout"],
-  ["stronghold", "stronghold/fortress"],
-  ["temple", "temple/sanctuary"],
-  ["archive", "archive/laboratory"],
-  ["unknown", "origin unknown"],
-];
 const DUNGEON_ERRORS = {
   bad_origin: "Choose an origin",
   bad_unique_areas: "Unique areas must be an integer",
@@ -46,29 +40,38 @@ const logoutBtn = document.getElementById("logout");
 const diceLayer = document.getElementById("dice-layer");
 const diceTray = document.getElementById("dice-tray");
 const rollFeed = document.getElementById("roll-feed");
+const toolSelect = document.getElementById("judge-tool");
+const toolDice = document.getElementById("tool-dice");
+const toolTreasure = document.getElementById("tool-treasure");
+const toolDungeon = document.getElementById("tool-dungeon");
 const dungeonOrigin = document.getElementById("dungeon-origin");
 const dungeonUnique = document.getElementById("dungeon-unique");
 const dungeonGenerate = document.getElementById("dungeon-generate");
 const dungeonError = document.getElementById("dungeon-error");
-const dungeonResults = document.getElementById("dungeon-results");
 const treasureDamage = document.getElementById("treasure-damage");
 const treasureAmount = document.getElementById("treasure-amount");
 const treasureWealthy = document.getElementById("treasure-wealthy");
 const treasureRollBtn = document.getElementById("treasure-roll");
-const treasureMdBtn = document.getElementById("treasure-md");
 const treasureError = document.getElementById("treasure-error");
-const treasureResults = document.getElementById("treasure-results");
 const treasureToggleButtons = [
   ...document.querySelectorAll(".mobile-treasure__toggle button"),
 ];
+const recentResults = document.getElementById("recent-results");
+const resultOverlay = document.getElementById("result-overlay");
+const resultMdBtn = document.getElementById("result-md");
+const resultCloseBtn = document.getElementById("result-close");
+const resultDetail = document.getElementById("result-detail");
+const resultError = document.getElementById("result-error");
 
 /** @type {ReturnType<typeof connectTableSocket> | null} */
 let socketClient = null;
 let dungeonBusy = false;
 let treasureColumn = "inherent";
 let treasureBusy = false;
-/** @type {{ damage: string, amount: number, wealthy: boolean, column: string, lines: object[] }[]} */
-let treasureBatches = [];
+let resultSeq = 0;
+let activeResultId = null;
+/** @type {Array<{ id: string, type: "treasure" | "dungeon", damage?: string, amount?: number, wealthy?: boolean, column?: string, lines?: object[], origin?: string, uniqueAreas?: number, dungeon?: object }>} */
+let results = [];
 
 function isMobileUserAgent(userAgent) {
   return MOBILE_UA.test(String(userAgent || ""));
@@ -96,75 +99,104 @@ function fillDungeonOrigins() {
   }
 }
 
-function resetDungeonTool() {
+function setResultError(message) {
+  if (!resultError) return;
+  resultError.textContent = message || "";
+  resultError.hidden = !message;
+}
+
+function closeResultOverlay() {
+  activeResultId = null;
+  if (resultOverlay) resultOverlay.hidden = true;
+  resultDetail?.replaceChildren();
+  if (resultMdBtn) resultMdBtn.hidden = true;
+  setResultError("");
+}
+
+function resetTools() {
   dungeonBusy = false;
+  treasureBusy = false;
   if (dungeonGenerate instanceof HTMLButtonElement) dungeonGenerate.disabled = false;
+  if (treasureRollBtn) treasureRollBtn.disabled = false;
   if (dungeonOrigin instanceof HTMLSelectElement) dungeonOrigin.value = "caves";
   if (dungeonUnique instanceof HTMLInputElement) dungeonUnique.value = "1";
+  if (treasureDamage instanceof HTMLInputElement) treasureDamage.value = "";
+  if (treasureAmount instanceof HTMLInputElement) treasureAmount.value = "1";
+  if (treasureWealthy instanceof HTMLInputElement) treasureWealthy.checked = false;
+  setTreasureColumn("inherent");
   setDungeonError("");
-  dungeonResults?.replaceChildren();
+  setTreasureError("");
+  results = [];
+  recentResults?.replaceChildren();
+  closeResultOverlay();
+  if (toolSelect instanceof HTMLSelectElement) toolSelect.value = "dice";
+  setActiveTool("dice");
 }
 
-function addDungeonFact(list, label, value) {
-  if (value == null || value === "") return;
-  const dt = document.createElement("dt");
-  dt.textContent = label;
-  const dd = document.createElement("dd");
-  dd.textContent = String(value);
-  list.append(dt, dd);
+function setActiveTool(next) {
+  const tool = next === "treasure" || next === "dungeon" ? next : "dice";
+  if (toolSelect instanceof HTMLSelectElement) toolSelect.value = tool;
+  if (toolDice) toolDice.hidden = tool !== "dice";
+  if (toolTreasure) toolTreasure.hidden = tool !== "treasure";
+  if (toolDungeon) toolDungeon.hidden = tool !== "dungeon";
 }
 
-function renderDungeon(dungeon) {
-  dungeonResults?.replaceChildren();
-  if (!dungeonResults || !dungeon) return;
+function resultById(id) {
+  return results.find((item) => item.id === id) ?? null;
+}
 
-  const overview = document.createElement("dl");
-  overview.className = "dungeon-overview";
-  addDungeonFact(overview, "Name", dungeon.name);
-  addDungeonFact(overview, "Origin", dungeon.originLabel);
-  addDungeonFact(overview, "Unique areas", dungeon.uniqueAreas);
-  addDungeonFact(overview, "Situation", dungeon.situation);
-  addDungeonFact(overview, "Entrance", dungeon.entrance);
-  addDungeonFact(overview, "Cause of ruin", dungeon.causeOfRuin);
-  addDungeonFact(
-    overview,
-    "Themes",
-    Array.isArray(dungeon.themes) ? dungeon.themes.join("; ") : "",
-  );
-  for (const row of Array.isArray(dungeon.overview) ? dungeon.overview : []) {
-    addDungeonFact(overview, row.label, row.value);
+function renderResults() {
+  if (!recentResults) return;
+  recentResults.replaceChildren();
+  for (const result of results) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "mobile-result";
+    button.dataset.resultId = result.id;
+    const carrot = document.createElement("span");
+    carrot.className = "carrot";
+    carrot.setAttribute("aria-hidden", "true");
+    const summary = document.createElement("span");
+    summary.className = "mobile-result__summary";
+    summary.textContent = collapsedResultSummary(result);
+    button.append(carrot, summary);
+    button.addEventListener("click", () => openResult(result.id));
+    recentResults.append(button);
   }
-  dungeonResults.append(overview);
+}
 
-  const rooms = Array.isArray(dungeon.rooms) ? dungeon.rooms : [];
-  for (const room of rooms) {
-    const card = document.createElement("article");
-    card.className = "dungeon-room";
-    const title = document.createElement("h3");
-    title.textContent = `${room.index}. ${room.kind} — ${room.area ?? ""}`;
-    card.append(title);
+function addResult(result) {
+  resultSeq += 1;
+  results.unshift({ id: `result-${resultSeq}`, ...result });
+  renderResults();
+}
 
-    const facts = document.createElement("dl");
-    facts.className = "dungeon-overview";
-    addDungeonFact(facts, "Exits", Array.isArray(room.exits) ? room.exits.length : 0);
-    if (Array.isArray(room.dangers) && room.dangers.length) {
-      addDungeonFact(facts, "Dangers", room.dangers.join("; "));
-    }
-    if (Array.isArray(room.discoveries) && room.discoveries.length) {
-      addDungeonFact(facts, "Discoveries", room.discoveries.join("; "));
-    }
-    addDungeonFact(facts, "Dressing", room.dressing);
-    if (Array.isArray(room.exits) && room.exits.length) {
-      addDungeonFact(
-        facts,
-        "Exit connections",
-        room.exits.map((exit, i) => `${i + 1}. ${exit.connection ?? ""}`).join("; "),
-      );
-    }
-    card.append(facts);
-    dungeonResults.append(card);
+function openResult(id) {
+  const result = resultById(id);
+  if (!result || !resultOverlay || !resultDetail) return;
+  activeResultId = result.id;
+  resultDetail.replaceChildren();
+  if (result.type === "treasure") {
+    resultDetail.append(
+      renderTreasureLines(result.lines, {
+        batch: "mobile-treasure__batch",
+        item: "mobile-treasure__item",
+        value: "mobile-treasure__value",
+      }),
+    );
+    if (resultMdBtn) resultMdBtn.hidden = false;
+  } else {
+    resultDetail.append(
+      renderDungeonDetail(result.dungeon, {
+        wrap: "dungeon-results",
+        overview: "dungeon-overview",
+        room: "dungeon-room",
+      }),
+    );
+    if (resultMdBtn) resultMdBtn.hidden = true;
   }
-  overview.scrollIntoView({ block: "nearest" });
+  setResultError("");
+  resultOverlay.hidden = false;
 }
 
 async function generateDungeon() {
@@ -203,7 +235,12 @@ async function generateDungeon() {
       return;
     }
     setDungeonError("");
-    renderDungeon(data.dungeon);
+    addResult({
+      type: "dungeon",
+      origin,
+      uniqueAreas,
+      dungeon: data.dungeon,
+    });
   } catch (err) {
     setDungeonError(err instanceof Error ? err.message : "Dungeon generation failed");
   } finally {
@@ -215,7 +252,7 @@ async function generateDungeon() {
 function showGate(message = "", kind = "") {
   socketClient?.close();
   socketClient = null;
-  resetDungeonTool();
+  resetTools();
   if (gate) gate.hidden = false;
   if (judgeMobile) judgeMobile.hidden = true;
   if (gateStatus) {
@@ -375,31 +412,6 @@ function setTreasureColumn(next) {
   }
 }
 
-function syncTreasureDownload() {
-  if (treasureMdBtn) treasureMdBtn.disabled = treasureBatches.length === 0;
-}
-
-function appendTreasureLines(lines) {
-  if (!treasureResults) return;
-  const list = document.createElement("ul");
-  list.className = "mobile-treasure__batch";
-  for (const line of lines) {
-    const li = document.createElement("li");
-    const item = document.createElement("span");
-    item.className = "mobile-treasure__item";
-    const spells = Array.isArray(line.spells) ? line.spells.filter(Boolean) : [];
-    const spellText = spells.length ? ` (${spells.join("; ")})` : "";
-    item.textContent = `${line.item ?? ""}${spellText}`;
-    const value = document.createElement("span");
-    value.className = "mobile-treasure__value";
-    const amount = Number(line.value);
-    value.textContent = `${Number.isFinite(amount) ? amount : 0} sp`;
-    li.append(item, value);
-    list.append(li);
-  }
-  treasureResults.append(list);
-}
-
 async function rollTreasure() {
   if (treasureBusy) return;
   const damage =
@@ -441,15 +453,14 @@ async function rollTreasure() {
       return;
     }
     const lines = Array.isArray(data.lines) ? data.lines : [];
-    treasureBatches.push({
+    addResult({
+      type: "treasure",
       damage,
       amount,
       wealthy,
       column: treasureColumn,
       lines,
     });
-    appendTreasureLines(lines);
-    syncTreasureDownload();
   } catch (err) {
     setTreasureError(err instanceof Error ? err.message : "Treasure roll failed");
   } finally {
@@ -458,12 +469,14 @@ async function rollTreasure() {
   }
 }
 
-async function downloadTreasure() {
-  if (!treasureBatches.length) return;
+async function downloadActiveTreasure() {
+  const result = resultById(activeResultId);
+  if (!result || result.type !== "treasure") return;
   try {
-    await downloadTreasureMarkdown(formatTreasureMarkdown(treasureBatches));
+    await downloadTreasureMarkdown(formatTreasureMarkdown([result]));
+    setResultError("");
   } catch (err) {
-    setTreasureError(err instanceof Error ? err.message : "Download failed");
+    setResultError(err instanceof Error ? err.message : "Download failed");
   }
 }
 
@@ -482,6 +495,7 @@ function showJudgeDice() {
   if (judgeMobile) judgeMobile.hidden = false;
   fillDungeonOrigins();
   buildDiceTray();
+  setActiveTool(toolSelect instanceof HTMLSelectElement ? toolSelect.value : "dice");
   startRealtime();
 }
 
@@ -512,10 +526,19 @@ treasureRollBtn?.addEventListener("click", () => {
     setTreasureError(err instanceof Error ? err.message : "Treasure roll failed");
   });
 });
-treasureMdBtn?.addEventListener("click", () => {
-  downloadTreasure().catch((err) => {
-    setTreasureError(err instanceof Error ? err.message : "Download failed");
+toolSelect?.addEventListener("change", () => {
+  setActiveTool(toolSelect instanceof HTMLSelectElement ? toolSelect.value : "dice");
+});
+resultMdBtn?.addEventListener("click", () => {
+  downloadActiveTreasure().catch((err) => {
+    setResultError(err instanceof Error ? err.message : "Download failed");
   });
+});
+resultCloseBtn?.addEventListener("click", () => {
+  closeResultOverlay();
+});
+resultOverlay?.addEventListener("click", (event) => {
+  if (event.target === resultOverlay) closeResultOverlay();
 });
 
 async function boot() {
