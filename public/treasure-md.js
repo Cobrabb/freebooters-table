@@ -65,6 +65,34 @@ export function dungeonMarkdownFilename(now = new Date()) {
   return `dungeon-${markdownStamp(now)}.md`;
 }
 
+export function creatureMarkdownFilename(now = new Date()) {
+  return `monster-${markdownStamp(now)}.md`;
+}
+
+export function formatCreatureMarkdown(result) {
+  const creature = result?.creature || result || {};
+  const name = String(creature.name || "").trim() || "Monster";
+  const notation = String(creature.notation || "").trim();
+  const parts = [`# ${name}`, ""];
+  if (notation) parts.push(notation, "");
+  const facts = [];
+  pushFact(facts, "Type", creature.kind || creature.category);
+  pushFact(facts, "HP", creature.hp);
+  pushFact(facts, "Armor", creature.armor);
+  pushFact(facts, "Damage", creature.damage);
+  pushFact(facts, "Appearing", creature.appearing);
+  pushFact(facts, "Booty", creature.booty);
+  pushFact(facts, "Wants", creature.wants);
+  if (facts.length) parts.push("## Facts", "", ...facts, "");
+  const moves = Array.isArray(creature.moves) ? creature.moves.filter(Boolean) : [];
+  if (moves.length) {
+    parts.push("## Moves", "");
+    for (const move of moves) parts.push(`- ${move}`);
+    parts.push("");
+  }
+  return `${parts.join("\n").trimEnd()}\n`;
+}
+
 function uniqueAreasText(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return `${value ?? ""} unique areas`;

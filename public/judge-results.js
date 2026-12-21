@@ -68,6 +68,24 @@ export function dungeonCollapsedSummary(result) {
   return `Dungeon Generator · ${dungeonFormSummary(result)} · ${dungeonResultSummary(result?.dungeon)}`;
 }
 
+export function creatureFormSummary(result) {
+  const bits = [];
+  const name = String(result?.nameChoice || "").trim();
+  if (name) bits.push(name);
+  bits.push(result?.category && result.category !== "roll" ? result.category : "rolled type");
+  bits.push(result?.size && result.size !== "roll" ? result.size : "rolled size");
+  if (result?.wild) bits.push("wild");
+  return bits.join(", ");
+}
+
+export function creatureResultSummary(creature) {
+  return String(creature?.name || "").trim() || "monster";
+}
+
+export function creatureCollapsedSummary(result) {
+  return `Monster Generator · ${creatureFormSummary(result)} · ${creatureResultSummary(result?.creature)}`;
+}
+
 function formatMod(modifier) {
   if (!modifier) return "";
   return modifier > 0 ? ` + ${modifier}` : ` − ${Math.abs(modifier)}`;
@@ -102,6 +120,7 @@ export function diceCollapsedSummary(roll) {
 export function collapsedResultSummary(result) {
   if (result?.type === "dice") return diceCollapsedSummary(result);
   if (result?.type === "dungeon") return dungeonCollapsedSummary(result);
+  if (result?.type === "creature") return creatureCollapsedSummary(result);
   return treasureCollapsedSummary(result);
 }
 
@@ -210,5 +229,34 @@ export function renderDungeonDetail(dungeon, classNames = {}) {
     card.append(facts);
     wrap.append(card);
   }
+  return wrap;
+}
+
+export function renderCreatureDetail(creature, classNames = {}) {
+  const wrap = document.createElement("div");
+  wrap.className = classNames.wrap || "tables-pane__dungeon-detail";
+  if (!creature) return wrap;
+
+  const notation = document.createElement("p");
+  notation.className = classNames.notation || "tables-pane__notation";
+  notation.textContent = String(creature.notation || "");
+  wrap.append(notation);
+
+  const overview = document.createElement("dl");
+  overview.className = classNames.overview || "tables-pane__overview";
+  addFact(overview, "Name", creature.name);
+  addFact(overview, "Type", creature.kind);
+  addFact(overview, "HP", creature.hp);
+  addFact(overview, "Armor", creature.armor);
+  addFact(overview, "Damage", creature.damage);
+  addFact(overview, "Appearing", creature.appearing);
+  addFact(overview, "Booty", creature.booty);
+  addFact(overview, "Wants", creature.wants);
+  addFact(
+    overview,
+    "Moves",
+    Array.isArray(creature.moves) ? creature.moves.join("; ") : "",
+  );
+  wrap.append(overview);
   return wrap;
 }

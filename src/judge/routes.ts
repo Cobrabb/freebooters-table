@@ -24,6 +24,13 @@ import {
 } from "../treasure/booty.js";
 import { generateDungeon } from "../dungeon/generate.js";
 import { MAX_UNIQUE_AREAS, ORIGINS, type OriginId } from "../dungeon/tables.js";
+import { generateCreature } from "../creature/generate.js";
+import {
+  CATEGORIES,
+  SIZES,
+  type CreatureCategory,
+  type CreatureSize,
+} from "../creature/tables.js";
 
 export type JudgeEventSink = {
   /** Live presence rename for a connected ft_player id. */
@@ -319,6 +326,87 @@ export function createJudgeRouter(
       });
       publishTableRolls(events, displayName, playerId, published);
       res.json({ ok: true, dungeon });
+    } catch {
+      publishTableRolls(events, displayName, playerId, published);
+      res.status(400).json({ ok: false, error: "roll_failed" });
+    }
+  });
+
+  /**
+   * Generate a creature. Dice are broadcast on the public roll path.
+   * The creature listing is returned only to this judge request.
+   * Body: { name?, category?, size?, wild?, safety?, displayName? }
+   */
+  router.post("/creature", (req: AuthedRequest, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const categoryRaw = typeof body.category === "string" ? body.category : "roll";
+    const category =
+      categoryRaw === "roll" || CATEGORIES.includes(categoryRaw as CreatureCategory)
+        ? (categoryRaw as CreatureCategory | "roll")
+        : null;
+    if (!category) {
+      res.status(400).json({ ok: false, error: "bad_category" });
+      return;
+    }
+    const sizeRaw = typeof body.size === "string" ? body.size : "roll";
+    const size =
+      sizeRaw === "roll" || SIZES.includes(sizeRaw as CreatureSize)
+        ? (sizeRaw as CreatureSize | "roll")
+        : null;
+    if (!size) {
+      res.status(400).json({ ok: false, error: "bad_size" });
+      return;
+    }
+    if (body.wild !== undefined && typeof body.wild !== "boolean") {
+      res.status(400).json({ ok: false, error: "bad_wild" });
+      return;
+    }
+    const wild = body.wild === true;
+    let safety = 0;
+    if (body.safety !== undefined) {
+      if (
+        typeof body.safety !== "number" ||
+        !Number.isInteger(body.safety) ||
+        body.safety < -1 ||
+        body.safety > 2
+      ) {
+        res.status(400).json({ ok: false, error: "bad_safety" });
+        return;
+      }
+      safety = body.safety;
+    }
+    const name = typeof body.name === "string" ? body.name.trim().slice(0, 48) : "";
+
+    const playerId = resolvePlayerId(req, res, env);
+    const displayName =
+      typeof body.displayName === "string" && body.displayName.trim()
+        ? body.displayName.trim().slice(0, 32)
+        : "Judge";
+
+    const published: PublicRollPart[] = [];
+    try {
+      const creature = generateCreature({
+        name,
+        category,
+        size,
+        wild,
+        safety,
+        roll(formula) {
+          const spec = parseFormula(formula);
+          if (!spec) throw new Error(`bad_formula:${formula}`);
+          const rolled = rollDice(spec);
+          published.push({
+            formula: rolled.formula,
+            results: rolled.results,
+            faces: rolled.faces,
+            modifier: rolled.modifier,
+            total: rolled.total,
+          });
+          return rolled;
+        },
+      });
+      publishTableRolls(events, displayName, playerId, published);
+      res.json({ ok: true, creature });
     } catch {
       publishTableRolls(events, displayName, playerId, published);
       res.status(400).json({ ok: false, error: "roll_failed" });

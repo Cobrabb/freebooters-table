@@ -1,13 +1,16 @@
 import { connectTableSocket } from "./realtime.js";
 import {
+  creatureMarkdownFilename,
   downloadTreasureMarkdown,
   dungeonMarkdownFilename,
+  formatCreatureMarkdown,
   formatDungeonMarkdown,
   formatTreasureMarkdown,
 } from "./treasure-md.js";
 import {
   ORIGINS,
   collapsedResultSummary,
+  renderCreatureDetail,
   renderDiceDetail,
   renderDungeonDetail,
   renderTreasureLines,
@@ -34,6 +37,18 @@ const DUNGEON_ERRORS = {
   roll_failed: "Roll failed",
 };
 
+const CREATURE_ERRORS = {
+  bad_category: "Choose a type",
+  bad_size: "Choose a size",
+  bad_wild: "Wild must be yes or no",
+  bad_safety: "Safety must be from -1 to 2",
+  judge_required: "Judge only",
+  roll_failed: "Roll failed",
+};
+
+const CREATURE_CATEGORIES = ["roll", "monster", "beast", "humanoid", "human"];
+const CREATURE_SIZES = ["roll", "tiny", "small", "medium", "large", "huge"];
+
 const gate = document.getElementById("gate");
 const judgeMobile = document.getElementById("judge-mobile");
 const gateStatus = document.getElementById("gate-status");
@@ -45,6 +60,13 @@ const toolSelect = document.getElementById("judge-tool");
 const toolDice = document.getElementById("tool-dice");
 const toolTreasure = document.getElementById("tool-treasure");
 const toolDungeon = document.getElementById("tool-dungeon");
+const toolCreature = document.getElementById("tool-creature");
+const creatureName = document.getElementById("creature-name");
+const creatureCategory = document.getElementById("creature-category");
+const creatureSize = document.getElementById("creature-size");
+const creatureWild = document.getElementById("creature-wild");
+const creatureGenerate = document.getElementById("creature-generate");
+const creatureError = document.getElementById("creature-error");
 const dungeonOrigin = document.getElementById("dungeon-origin");
 const dungeonUnique = document.getElementById("dungeon-unique");
 const dungeonGenerate = document.getElementById("dungeon-generate");
@@ -69,9 +91,10 @@ let socketClient = null;
 let dungeonBusy = false;
 let treasureColumn = "inherent";
 let treasureBusy = false;
+let creatureBusy = false;
 let resultSeq = 0;
 let activeResultId = null;
-/** @type {Array<{ id: string, type: "treasure" | "dungeon" | "dice", damage?: string, amount?: number, wealthy?: boolean, column?: string, lines?: object[], origin?: string, uniqueAreas?: number, dungeon?: object, roll?: object }>} */
+/** @type {Array<{ id: string, type: "treasure" | "dungeon" | "creature" | "dice", damage?: string, amount?: number, wealthy?: boolean, column?: string, lines?: object[], origin?: string, uniqueAreas?: number, dungeon?: object, nameChoice?: string, category?: string, size?: string, wild?: boolean, creature?: object, roll?: object }>} */
 let results = [];
 
 function isMobileUserAgent(userAgent) {
@@ -87,6 +110,12 @@ function setDungeonError(message) {
   if (!dungeonError) return;
   dungeonError.textContent = message || "";
   dungeonError.hidden = !message;
+}
+
+function setCreatureError(message) {
+  if (!creatureError) return;
+  creatureError.textContent = message || "";
+  creatureError.hidden = !message;
 }
 
 function fillDungeonOrigins() {
@@ -118,16 +147,23 @@ function closeResultOverlay() {
 function resetTools() {
   dungeonBusy = false;
   treasureBusy = false;
+  creatureBusy = false;
   if (dungeonGenerate instanceof HTMLButtonElement) dungeonGenerate.disabled = false;
   if (treasureRollBtn) treasureRollBtn.disabled = false;
+  if (creatureGenerate instanceof HTMLButtonElement) creatureGenerate.disabled = false;
   if (dungeonOrigin instanceof HTMLSelectElement) dungeonOrigin.value = "caves";
   if (dungeonUnique instanceof HTMLInputElement) dungeonUnique.value = "1";
   if (treasureDamage instanceof HTMLInputElement) treasureDamage.value = "";
   if (treasureAmount instanceof HTMLInputElement) treasureAmount.value = "1";
   if (treasureWealthy instanceof HTMLInputElement) treasureWealthy.checked = false;
+  if (creatureName instanceof HTMLInputElement) creatureName.value = "";
+  if (creatureCategory instanceof HTMLSelectElement) creatureCategory.value = "roll";
+  if (creatureSize instanceof HTMLSelectElement) creatureSize.value = "roll";
+  if (creatureWild instanceof HTMLInputElement) creatureWild.checked = false;
   setTreasureColumn("inherent");
   setDungeonError("");
   setTreasureError("");
+  setCreatureError("");
   results = [];
   recentResults?.replaceChildren();
   closeResultOverlay();
@@ -136,11 +172,13 @@ function resetTools() {
 }
 
 function setActiveTool(next) {
-  const tool = next === "treasure" || next === "dungeon" ? next : "dice";
+  const tool =
+    next === "treasure" || next === "dungeon" || next === "creature" ? next : "dice";
   if (toolSelect instanceof HTMLSelectElement) toolSelect.value = tool;
   if (toolDice) toolDice.hidden = tool !== "dice";
   if (toolTreasure) toolTreasure.hidden = tool !== "treasure";
   if (toolDungeon) toolDungeon.hidden = tool !== "dungeon";
+  if (toolCreature) toolCreature.hidden = tool !== "creature";
 }
 
 function resultById(id) {
@@ -198,6 +236,15 @@ function openResult(id) {
       }),
     );
     if (resultMdBtn) resultMdBtn.hidden = false;
+  } else if (result.type === "creature") {
+    resultDetail.append(
+      renderCreatureDetail(result.creature, {
+        wrap: "dungeon-results",
+        overview: "dungeon-overview",
+        notation: "creature-notation",
+      }),
+    );
+    if (resultMdBtn) resultMdBtn.hidden = false;
   } else {
     resultDetail.append(
       renderDungeonDetail(result.dungeon, {
@@ -211,6 +258,62 @@ function openResult(id) {
   setResultError("");
   resultOverlay.hidden = false;
   resultDetail.scrollTop = 0;
+}
+
+async function generateCreature() {
+  if (creatureBusy) return;
+  const name = creatureName instanceof HTMLInputElement ? creatureName.value.trim() : "";
+  const category =
+    creatureCategory instanceof HTMLSelectElement ? creatureCategory.value : "roll";
+  const size = creatureSize instanceof HTMLSelectElement ? creatureSize.value : "roll";
+  const wild = creatureWild instanceof HTMLInputElement ? creatureWild.checked : false;
+  if (!CREATURE_CATEGORIES.includes(category)) {
+    setCreatureError(CREATURE_ERRORS.bad_category);
+    return;
+  }
+  if (!CREATURE_SIZES.includes(size)) {
+    setCreatureError(CREATURE_ERRORS.bad_size);
+    return;
+  }
+  setCreatureError("");
+  creatureBusy = true;
+  if (creatureGenerate instanceof HTMLButtonElement) creatureGenerate.disabled = true;
+  try {
+    const res = await fetch("/api/judge/creature", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        category,
+        size,
+        wild,
+        safety: 0,
+        displayName: JUDGE_NAME,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setCreatureError(
+        CREATURE_ERRORS[data.error] || `Monster generation failed (${res.status})`,
+      );
+      return;
+    }
+    setCreatureError("");
+    addResult({
+      type: "creature",
+      nameChoice: name,
+      category,
+      size,
+      wild,
+      creature: data.creature,
+    });
+  } catch (err) {
+    setCreatureError(err instanceof Error ? err.message : "Monster generation failed");
+  } finally {
+    creatureBusy = false;
+    if (creatureGenerate instanceof HTMLButtonElement) creatureGenerate.disabled = false;
+  }
 }
 
 async function generateDungeon() {
@@ -401,6 +504,11 @@ async function downloadActiveResult() {
         formatDungeonMarkdown(result),
         dungeonMarkdownFilename(),
       );
+    } else if (result.type === "creature") {
+      await downloadTreasureMarkdown(
+        formatCreatureMarkdown(result),
+        creatureMarkdownFilename(),
+      );
     } else {
       return;
     }
@@ -516,6 +624,12 @@ pinForm?.addEventListener("submit", async (event) => {
 dungeonGenerate?.addEventListener("click", () => {
   generateDungeon().catch((err) => {
     setDungeonError(err instanceof Error ? err.message : "Dungeon generation failed");
+  });
+});
+
+creatureGenerate?.addEventListener("click", () => {
+  generateCreature().catch((err) => {
+    setCreatureError(err instanceof Error ? err.message : "Monster generation failed");
   });
 });
 
