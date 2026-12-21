@@ -43,6 +43,7 @@
           <option value="dice">Dice Roller</option>
           <option value="treasure">Treasure Generator</option>
           <option value="dungeon">Dungeon Generator</option>
+          <option value="creature">Monster Generator</option>
         </select>
       </div>
 
@@ -100,6 +101,44 @@
             Generate dungeon
           </button>
           <p id="dungeon-error" class="dungeon-error" hidden role="alert"></p>
+        </section>
+
+        <section id="tool-creature" class="mobile-tool creature-tool" data-tool="creature" hidden>
+          <div class="creature-controls">
+            <label class="creature-field">
+              Name
+              <input id="creature-name" type="text" maxlength="48" autocomplete="off" spellcheck="false" />
+            </label>
+            <label class="creature-field">
+              Type
+              <select id="creature-category">
+                <option value="roll">Roll type</option>
+                <option value="monster">monster</option>
+                <option value="beast">beast</option>
+                <option value="humanoid">humanoid</option>
+                <option value="human">human</option>
+              </select>
+            </label>
+            <label class="creature-field">
+              Size
+              <select id="creature-size">
+                <option value="roll">Roll size</option>
+                <option value="tiny">tiny</option>
+                <option value="small">small</option>
+                <option value="medium">medium</option>
+                <option value="large">large</option>
+                <option value="huge">huge</option>
+              </select>
+            </label>
+            <label class="creature-check">
+              <input id="creature-wild" type="checkbox" />
+              wild encounter
+            </label>
+          </div>
+          <button type="button" id="creature-generate" class="die-btn die-btn-wide">
+            Generate monster
+          </button>
+          <p id="creature-error" class="dungeon-error" hidden role="alert"></p>
         </section>
       </div>
 

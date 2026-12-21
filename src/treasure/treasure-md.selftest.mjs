@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {
+  creatureMarkdownFilename,
   dungeonMarkdownFilename,
+  formatCreatureMarkdown,
   formatDungeonMarkdown,
   formatTreasureMarkdown,
   treasureLineText,
@@ -42,6 +44,7 @@ assert.equal(
 
 assert.match(treasureMarkdownFilename(new Date("2026-12-20T19:05:07")), /^treasure-20261220-190507\.md$/);
 assert.match(dungeonMarkdownFilename(new Date("2026-12-20T19:05:07")), /^dungeon-20261220-190507\.md$/);
+assert.match(creatureMarkdownFilename(new Date("2026-12-20T19:05:07")), /^monster-20261220-190507\.md$/);
 
 const dungeonMd = formatDungeonMarkdown({
   origin: "caves",
@@ -109,6 +112,45 @@ caves/caverns, 1 unique area
 - Dressing: sound/odor
 - Exits: 2
 - Exit connections: 1. tunnel; 2. crack/fissure/chasm
+`,
+);
+
+const creatureMd = formatCreatureMarkdown({
+  creature: {
+    name: "Milkspider",
+    notation:
+      "Milkspider (neutral, tiny, horde, stealthy): a pale arachnid. HP 1; Armor 0; Damage bite 1 (touch); Booty none; Wants to lay in provisions; Moves ▸ Wait and watch in silence",
+    kind: "spider",
+    hp: 1,
+    armor: 0,
+    damage: "bite 1 (touch)",
+    appearing: "8 per wave",
+    booty: "none",
+    wants: "to lay in provisions",
+    moves: ["Wait and watch in silence", "Entrap them in sticky webs"],
+  },
+});
+
+assert.equal(
+  creatureMd,
+  `# Milkspider
+
+Milkspider (neutral, tiny, horde, stealthy): a pale arachnid. HP 1; Armor 0; Damage bite 1 (touch); Booty none; Wants to lay in provisions; Moves ▸ Wait and watch in silence
+
+## Facts
+
+- Type: spider
+- HP: 1
+- Armor: 0
+- Damage: bite 1 (touch)
+- Appearing: 8 per wave
+- Booty: none
+- Wants: to lay in provisions
+
+## Moves
+
+- Wait and watch in silence
+- Entrap them in sticky webs
 `,
 );
 

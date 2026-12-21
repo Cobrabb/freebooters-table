@@ -21,8 +21,8 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 - **Whiteboards** under the same carrot: private / public / open, signature_pad strokes, archive + judge restore/delete (`/api/whiteboards`)
 - Guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls)
 - **Suggestions** tab: RetroTool-style note cards with +1 votes via `/api/suggestions` + `suggestions` / `suggestion_votes` tables, live WS updates
-- **Judge powers:** edit/archive/delete any sheet, note, or whiteboard, Judge Tools (treasure and dungeon), remove / mass-clear suggestions
-- **Judge mobile:** phone User-Agent + judge PIN opens Dice Roller, Treasure Generator, and Dungeon Generator; desktop User-Agent keeps the full table; player PIN does not open the judge mobile view. Treasure and dungeon results can be downloaded as Markdown on desktop and mobile. Dice rolls appear in the same judge results feed.
+- **Judge powers:** edit/archive/delete any sheet, note, or whiteboard, Judge Tools (treasure, dungeon, and monster), remove / mass-clear suggestions
+- **Judge mobile:** phone User-Agent + judge PIN opens Dice Roller, Treasure Generator, Dungeon Generator, and Monster Generator; desktop User-Agent keeps the full table; player PIN does not open the judge mobile view. Treasure, dungeon, and monster results can be downloaded as Markdown on desktop and mobile. Dice rolls appear in the same judge results feed.
 - One-command local run via `npm` or Docker Compose
 
 Not yet: local multi-browser acceptance gate (prod host already live for game night).

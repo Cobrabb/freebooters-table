@@ -68,9 +68,9 @@
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
-  flex: 0 0 17.5rem;
-  height: 17.5rem;
-  min-height: 17.5rem;
+  flex: 0 0 27rem;
+  height: 27rem;
+  min-height: 27rem;
   overflow: auto;
 }
 
@@ -198,14 +198,21 @@
 }
 
 .tables-pane__roll,
-.tables-pane__generate {
+.tables-pane__generate,
+.tables-pane__creature-generate {
   align-self: flex-start;
   flex-shrink: 0;
   padding: 0.32rem 0.6rem;
 }
 
+.tables-pane__notation {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .tables-pane__error,
-.tables-pane__dungeon-error {
+.tables-pane__dungeon-error,
+.tables-pane__creature-error {
   margin: 0;
   flex-shrink: 0;
   color: #8a2b2b;
@@ -213,7 +220,8 @@
 }
 
 .tables-pane__error[hidden],
-.tables-pane__dungeon-error[hidden] {
+.tables-pane__dungeon-error[hidden],
+.tables-pane__creature-error[hidden] {
   display: none !important;
 }
 

@@ -1,10 +1,12 @@
 /**
- * Judge tools pane: treasure and dungeon generators, with combined results.
+ * Judge tools pane: treasure, dungeon, and monster generators, with combined results.
  */
 
 import {
+  creatureMarkdownFilename,
   downloadTreasureMarkdown,
   dungeonMarkdownFilename,
+  formatCreatureMarkdown,
   formatDungeonMarkdown,
   formatTreasureMarkdown,
 } from "./treasure-md.js";
@@ -12,6 +14,7 @@ import {
   ORIGINS,
   collapsedResultSummary,
   groupedRollParts,
+  renderCreatureDetail,
   renderDiceParts,
   renderDungeonDetail,
   renderTreasureLines,
@@ -25,15 +28,35 @@ const ERRORS = {
   bad_wealthy: "Wealthy must be yes or no",
   bad_origin: "Choose an origin",
   bad_unique_areas: "Unique areas must be an integer",
+  bad_category: "Choose a type",
+  bad_size: "Choose a size",
+  bad_wild: "Wild must be yes or no",
+  bad_safety: "Safety must be from -1 to 2",
   judge_required: "Judge only",
   roll_failed: "Roll failed",
 };
+
+const CREATURE_CATEGORIES = [
+  ["roll", "Roll type"],
+  ["monster", "monster"],
+  ["beast", "beast"],
+  ["humanoid", "humanoid"],
+  ["human", "human"],
+];
+const CREATURE_SIZES = [
+  ["roll", "Roll size"],
+  ["tiny", "tiny"],
+  ["small", "small"],
+  ["medium", "medium"],
+  ["large", "large"],
+  ["huge", "huge"],
+];
 
 export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus }) {
   let column = "inherent";
   let busy = false;
   let resultSeq = 0;
-  /** @type {Array<{ id: string, type: "treasure" | "dungeon" | "dice", damage?: string, amount?: number, wealthy?: boolean, column?: string, lines?: object[], origin?: string, uniqueAreas?: number, dungeon?: object, roll?: object }>} */
+  /** @type {Array<{ id: string, type: "treasure" | "dungeon" | "creature" | "dice", damage?: string, amount?: number, wealthy?: boolean, column?: string, lines?: object[], origin?: string, uniqueAreas?: number, dungeon?: object, nameChoice?: string, category?: string, size?: string, wild?: boolean, creature?: object, roll?: object }>} */
   let results = [];
 
   const pane = document.createElement("aside");
@@ -97,6 +120,38 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
             <p class="tables-pane__dungeon-error" hidden role="alert"></p>
           </div>
         </details>
+        <details class="tables-pane__carrot" open>
+          <summary class="tables-pane__carrot-summary">
+            <span class="carrot" aria-hidden="true"></span>
+            <span>Monster Generator</span>
+          </summary>
+          <div class="tables-pane__tool tables-pane__creature">
+            <div class="tables-pane__controls">
+              <label class="tables-pane__field">
+                Name
+                <input type="text" class="tables-pane__creature-name" maxlength="48" autocomplete="off" spellcheck="false" />
+              </label>
+              <label class="tables-pane__field">
+                Type
+                <select class="tables-pane__creature-category">
+                  ${CREATURE_CATEGORIES.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}
+                </select>
+              </label>
+              <label class="tables-pane__field">
+                Size
+                <select class="tables-pane__creature-size">
+                  ${CREATURE_SIZES.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}
+                </select>
+              </label>
+              <label class="tables-pane__field tables-pane__check">
+                <input type="checkbox" class="tables-pane__creature-wild" />
+                wild encounter
+              </label>
+            </div>
+            <button type="button" class="die-btn die-btn-wide tables-pane__creature-generate">Generate monster</button>
+            <p class="tables-pane__creature-error" hidden role="alert"></p>
+          </div>
+        </details>
       </div>
       <div class="tables-pane__results" aria-live="polite"></div>
     </div>
@@ -114,6 +169,12 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   const uniqueInput = pane.querySelector(".tables-pane__unique");
   const generateBtn = pane.querySelector(".tables-pane__generate");
   const dungeonErrorEl = pane.querySelector(".tables-pane__dungeon-error");
+  const creatureNameInput = pane.querySelector(".tables-pane__creature-name");
+  const creatureCategoryInput = pane.querySelector(".tables-pane__creature-category");
+  const creatureSizeInput = pane.querySelector(".tables-pane__creature-size");
+  const creatureWildInput = pane.querySelector(".tables-pane__creature-wild");
+  const creatureBtn = pane.querySelector(".tables-pane__creature-generate");
+  const creatureErrorEl = pane.querySelector(".tables-pane__creature-error");
 
   function setOpen(open) {
     pane.hidden = !open;
@@ -193,6 +254,11 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
           downloadButton("Download .md", () => downloadDungeonResult(result)),
         );
         body.append(renderDungeonDetail(result.dungeon));
+      } else if (result.type === "creature") {
+        body.append(
+          downloadButton("Download .md", () => downloadCreatureResult(result)),
+        );
+        body.append(renderCreatureDetail(result.creature));
       } else {
         body.append(renderDiceParts(result.roll));
       }
@@ -206,17 +272,23 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
     resultsEl?.replaceChildren();
     setError(errorEl, "");
     setError(dungeonErrorEl, "");
+    setError(creatureErrorEl, "");
   }
 
   function clearAndClose() {
     busy = false;
     if (rollBtn) rollBtn.disabled = false;
     if (generateBtn) generateBtn.disabled = false;
+    if (creatureBtn) creatureBtn.disabled = false;
     if (damageInput) damageInput.value = "";
     if (amountInput) amountInput.value = "1";
     if (wealthyInput) wealthyInput.checked = false;
     if (originInput) originInput.value = "caves";
     if (uniqueInput) uniqueInput.value = "1";
+    if (creatureNameInput) creatureNameInput.value = "";
+    if (creatureCategoryInput) creatureCategoryInput.value = "roll";
+    if (creatureSizeInput) creatureSizeInput.value = "roll";
+    if (creatureWildInput) creatureWildInput.checked = false;
     setColumn("inherent");
     clearResults();
     setOpen(false);
@@ -311,6 +383,74 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
     );
   }
 
+  async function downloadCreatureResult(result) {
+    if (!result || result.type !== "creature") return;
+    await downloadTreasureMarkdown(
+      formatCreatureMarkdown(result),
+      creatureMarkdownFilename(),
+    );
+  }
+
+  async function generateCreature() {
+    if (busy || !getIsJudge?.()) return;
+    const name = creatureNameInput?.value.trim() ?? "";
+    const category = creatureCategoryInput?.value ?? "roll";
+    const size = creatureSizeInput?.value ?? "roll";
+    const wild = !!creatureWildInput?.checked;
+    if (!CREATURE_CATEGORIES.some(([id]) => id === category)) {
+      setError(creatureErrorEl, ERRORS.bad_category);
+      onStatus?.(ERRORS.bad_category, "err");
+      return;
+    }
+    if (!CREATURE_SIZES.some(([id]) => id === size)) {
+      setError(creatureErrorEl, ERRORS.bad_size);
+      onStatus?.(ERRORS.bad_size, "err");
+      return;
+    }
+    setError(creatureErrorEl, "");
+    busy = true;
+    if (creatureBtn) creatureBtn.disabled = true;
+    try {
+      const res = await fetch("/api/judge/creature", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          category,
+          size,
+          wild,
+          safety: 0,
+          displayName: getDisplayName?.() || "Judge",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const message = ERRORS[data.error] || `Monster generation failed (${res.status})`;
+        setError(creatureErrorEl, message);
+        onStatus?.(message, "err");
+        return;
+      }
+      setError(creatureErrorEl, "");
+      onStatus?.("", "");
+      addResult({
+        type: "creature",
+        nameChoice: name,
+        category,
+        size,
+        wild,
+        creature: data.creature,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Monster generation failed";
+      setError(creatureErrorEl, message);
+      onStatus?.(message, "err");
+    } finally {
+      busy = false;
+      if (creatureBtn) creatureBtn.disabled = false;
+    }
+  }
+
   async function generateDungeon() {
     if (busy || !getIsJudge?.()) return;
     const origin = originInput?.value ?? "";
@@ -382,6 +522,13 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
     generateDungeon().catch((err) => {
       const message = err instanceof Error ? err.message : "Dungeon generation failed";
       setError(dungeonErrorEl, message);
+      onStatus?.(message, "err");
+    });
+  });
+  creatureBtn?.addEventListener("click", () => {
+    generateCreature().catch((err) => {
+      const message = err instanceof Error ? err.message : "Monster generation failed";
+      setError(creatureErrorEl, message);
       onStatus?.(message, "err");
     });
   });
