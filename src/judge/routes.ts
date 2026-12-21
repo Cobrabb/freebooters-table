@@ -21,6 +21,8 @@ import {
   rollTreasure,
   type TreasureColumn,
 } from "../treasure/booty.js";
+import { generateDungeon } from "../dungeon/generate.js";
+import { MAX_UNIQUE_AREAS, ORIGINS, type OriginId } from "../dungeon/tables.js";
 
 export type JudgeEventSink = {
   /** Live presence rename for a connected ft_player id. */
@@ -257,6 +259,63 @@ export function createJudgeRouter(
         },
       });
       res.json({ ok: true, lines: outcome.lines });
+    } catch {
+      res.status(400).json({ ok: false, error: "roll_failed" });
+    }
+  });
+
+  /**
+   * Generate a dungeon. Dice are broadcast on the public roll path.
+   * The dungeon listing is returned only to this judge request.
+   * Body: { origin, uniqueAreas, displayName? }
+   */
+  router.post("/dungeon", (req: AuthedRequest, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const origin = typeof body.origin === "string" ? body.origin : "";
+    if (!ORIGINS.some((entry) => entry.id === origin)) {
+      res.status(400).json({ ok: false, error: "bad_origin" });
+      return;
+    }
+    if (
+      typeof body.uniqueAreas !== "number" ||
+      !Number.isInteger(body.uniqueAreas) ||
+      !Number.isSafeInteger(body.uniqueAreas)
+    ) {
+      res.status(400).json({ ok: false, error: "bad_unique_areas" });
+      return;
+    }
+    if (body.uniqueAreas < 1 || body.uniqueAreas > MAX_UNIQUE_AREAS) {
+      res.status(400).json({ ok: false, error: "bad_unique_areas" });
+      return;
+    }
+
+    const playerId = resolvePlayerId(req, res, env);
+    const displayName =
+      typeof body.displayName === "string" && body.displayName.trim()
+        ? body.displayName.trim().slice(0, 32)
+        : "Judge";
+
+    try {
+      const dungeon = generateDungeon({
+        origin: origin as OriginId,
+        uniqueAreas: body.uniqueAreas,
+        roll(formula) {
+          const spec = parseFormula(formula);
+          if (!spec) throw new Error(`bad_formula:${formula}`);
+          const rolled = rollDice(spec);
+          events.broadcastRoll?.({
+            roller: displayName,
+            rollerId: playerId,
+            formula: rolled.formula,
+            results: rolled.results,
+            faces: rolled.faces,
+            modifier: rolled.modifier,
+            total: rolled.total,
+          });
+          return rolled;
+        },
+      });
+      res.json({ ok: true, dungeon });
     } catch {
       res.status(400).json({ ok: false, error: "roll_failed" });
     }
