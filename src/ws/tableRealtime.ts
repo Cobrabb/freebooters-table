@@ -17,6 +17,14 @@ export type PresencePerson = {
   playerId: string | null;
 };
 
+export type RollPart = {
+  formula: string;
+  results: number[];
+  faces: { sides: number; value: number }[];
+  modifier: number;
+  total: number;
+};
+
 export type RollEvent = {
   id: string;
   roller: string;
@@ -27,6 +35,8 @@ export type RollEvent = {
   modifier: number;
   total: number;
   context?: string;
+  /** Present when one table action published several formulas together. */
+  parts?: RollPart[];
   timestamp: string;
 };
 
