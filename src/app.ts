@@ -41,6 +41,8 @@ import {
 } from "./whiteboards/routes.js";
 import { createPlaybookRouter } from "./playbooks/routes.js";
 import { resolvePlayerId } from "./auth/player.js";
+import { clientUserAgent } from "./auth/session.js";
+import { isMobileUserAgent } from "./mobile/detect.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -123,6 +125,39 @@ export function createApp(
   app.use("/api", api);
 
   const publicDir = path.resolve(__dirname, "../public");
+
+  function requestIsMobile(req: express.Request): boolean {
+    return isMobileUserAgent(clientUserAgent(req));
+  }
+
+  app.get(["/", "/index.html", "/mobile.html"], (req, res, next) => {
+    res.setHeader("Vary", "User-Agent");
+    res.setHeader("Cache-Control", "no-store");
+    const mobile = requestIsMobile(req);
+    const pathName = req.path;
+
+    if (pathName === "/mobile.html") {
+      if (!mobile) {
+        res.redirect(302, "/");
+        return;
+      }
+      res.sendFile(path.join(publicDir, "mobile.html"));
+      return;
+    }
+
+    if (pathName === "/index.html") {
+      res.sendFile(path.join(publicDir, "index.html"));
+      return;
+    }
+
+    if (mobile) {
+      res.sendFile(path.join(publicDir, "mobile.html"));
+      return;
+    }
+
+    next();
+  });
+
   app.use(express.static(publicDir));
 
   app.get("/", (_req, res) => {
