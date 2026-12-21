@@ -325,6 +325,13 @@ function requestRoll(formula) {
 function buildDiceTray() {
   if (!diceTray) return;
   diceTray.replaceChildren();
+  const twoD6 = document.createElement("button");
+  twoD6.type = "button";
+  twoD6.className = "die-btn die-btn-wide die-btn-shape die-d6";
+  twoD6.textContent = "2d6";
+  twoD6.title = "Roll 2d6";
+  twoD6.addEventListener("click", () => requestRoll("2d6"));
+  diceTray.append(twoD6);
   for (const sides of POLYHEDRAL) {
     const btn = document.createElement("button");
     btn.type = "button";
