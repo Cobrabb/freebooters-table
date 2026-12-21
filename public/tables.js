@@ -4,11 +4,15 @@
 
 import {
   downloadTreasureMarkdown,
+  dungeonMarkdownFilename,
+  formatDungeonMarkdown,
   formatTreasureMarkdown,
 } from "./treasure-md.js";
 import {
   ORIGINS,
   collapsedResultSummary,
+  groupedRollParts,
+  renderDiceParts,
   renderDungeonDetail,
   renderTreasureLines,
 } from "./judge-results.js";
@@ -29,7 +33,7 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   let column = "inherent";
   let busy = false;
   let resultSeq = 0;
-  /** @type {Array<{ id: string, type: "treasure" | "dungeon", damage?: string, amount?: number, wealthy?: boolean, column?: string, lines?: object[], origin?: string, uniqueAreas?: number, dungeon?: object }>} */
+  /** @type {Array<{ id: string, type: "treasure" | "dungeon" | "dice", damage?: string, amount?: number, wealthy?: boolean, column?: string, lines?: object[], origin?: string, uniqueAreas?: number, dungeon?: object, roll?: object }>} */
   let results = [];
 
   const pane = document.createElement("aside");
@@ -78,7 +82,7 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
           </summary>
           <div class="tables-pane__tool tables-pane__dungeon">
             <div class="tables-pane__controls">
-              <label class="tables-pane__field">
+              <label class="tables-pane__field tables-pane__field-grow">
                 Origin
                 <select class="tables-pane__origin">
                   ${ORIGINS.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}
@@ -129,13 +133,42 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
     }
   }
 
+  function downloadButton(label, onClick) {
+    const download = document.createElement("button");
+    download.type = "button";
+    download.className = "ghost-btn tables-pane__md";
+    download.textContent = label;
+    download.addEventListener("click", (event) => {
+      event.preventDefault();
+      onClick().catch((err) => {
+        const message = err instanceof Error ? err.message : "Download failed";
+        setError(errorEl, message);
+        onStatus?.(message, "err");
+      });
+    });
+    return download;
+  }
+
   function renderResults() {
     if (!resultsEl) return;
+    const openIds = new Set(
+      [...resultsEl.querySelectorAll("details[open]")].map((el) => el.dataset.resultId),
+    );
     resultsEl.replaceChildren();
     for (const result of results) {
+      if (result.type === "dice" && !groupedRollParts(result.roll)) {
+        const row = document.createElement("div");
+        row.className = "tables-pane__result tables-pane__dice-row";
+        row.dataset.resultId = result.id;
+        row.textContent = collapsedResultSummary(result);
+        resultsEl.append(row);
+        continue;
+      }
+
       const details = document.createElement("details");
       details.className = "tables-pane__carrot tables-pane__result";
       details.dataset.resultId = result.id;
+      if (openIds.has(result.id)) details.open = true;
 
       const summary = document.createElement("summary");
       summary.className = "tables-pane__carrot-summary";
@@ -151,22 +184,17 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
       const body = document.createElement("div");
       body.className = "tables-pane__result-body";
       if (result.type === "treasure") {
-        const download = document.createElement("button");
-        download.type = "button";
-        download.className = "ghost-btn tables-pane__md";
-        download.textContent = "Download .md";
-        download.addEventListener("click", (event) => {
-          event.preventDefault();
-          downloadTreasureResult(result).catch((err) => {
-            const message = err instanceof Error ? err.message : "Download failed";
-            setError(errorEl, message);
-            onStatus?.(message, "err");
-          });
-        });
-        body.append(download);
+        body.append(
+          downloadButton("Download .md", () => downloadTreasureResult(result)),
+        );
         body.append(renderTreasureLines(result.lines));
-      } else {
+      } else if (result.type === "dungeon") {
+        body.append(
+          downloadButton("Download .md", () => downloadDungeonResult(result)),
+        );
         body.append(renderDungeonDetail(result.dungeon));
+      } else {
+        body.append(renderDiceParts(result.roll));
       }
       details.append(body);
       resultsEl.append(details);
@@ -207,6 +235,14 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
     resultSeq += 1;
     results.unshift({ id: `result-${resultSeq}`, ...result });
     renderResults();
+  }
+
+  function addDiceRoll(roll) {
+    if (!getIsJudge?.() || !roll) return;
+    if (roll.id && results.some((item) => item.type === "dice" && item.roll?.id === roll.id)) {
+      return;
+    }
+    addResult({ type: "dice", roll });
   }
 
   async function rollTreasure() {
@@ -265,6 +301,14 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   async function downloadTreasureResult(result) {
     if (!result || result.type !== "treasure") return;
     await downloadTreasureMarkdown(formatTreasureMarkdown([result]));
+  }
+
+  async function downloadDungeonResult(result) {
+    if (!result || result.type !== "dungeon") return;
+    await downloadTreasureMarkdown(
+      formatDungeonMarkdown(result),
+      dungeonMarkdownFilename(),
+    );
   }
 
   async function generateDungeon() {
@@ -342,5 +386,5 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
     });
   });
 
-  return { open, isOpen, clearAndClose };
+  return { open, isOpen, clearAndClose, addDiceRoll };
 }

@@ -68,9 +68,54 @@ export function dungeonCollapsedSummary(result) {
   return `Dungeon Generator · ${dungeonFormSummary(result)} · ${dungeonResultSummary(result?.dungeon)}`;
 }
 
+function formatMod(modifier) {
+  if (!modifier) return "";
+  return modifier > 0 ? ` + ${modifier}` : ` − ${Math.abs(modifier)}`;
+}
+
+export function groupedRollParts(roll) {
+  return Array.isArray(roll?.parts) && roll.parts.length > 1 ? roll.parts : null;
+}
+
+export function formatRollPart(part) {
+  const mod = Number(part?.modifier) || 0;
+  return `${part?.formula ?? ""} [${(part?.results || []).join(", ")}]${formatMod(mod)} = ${part?.total ?? ""}`;
+}
+
+export function diceResultSummary(roll) {
+  const source = roll?.roll && roll.type === "dice" ? roll.roll : roll;
+  const roller = String(source?.roller || "Judge");
+  const formula = String(source?.formula || "");
+  const results = Array.isArray(source?.results) ? source.results.join(", ") : "";
+  const mod = Number(source?.modifier) || 0;
+  return `${roller} · ${formula} [${results}]${formatMod(mod)} = ${source?.total ?? ""}`;
+}
+
+export function diceCollapsedSummary(roll) {
+  const source = roll?.roll && roll.type === "dice" ? roll.roll : roll;
+  const parts = groupedRollParts(source);
+  if (!parts) return `Dice Roller · ${diceResultSummary(source)}`;
+  const roller = String(source?.roller || "Judge");
+  return `Dice Roller · ${roller} · ${parts.length} rolls`;
+}
+
 export function collapsedResultSummary(result) {
+  if (result?.type === "dice") return diceCollapsedSummary(result);
   if (result?.type === "dungeon") return dungeonCollapsedSummary(result);
   return treasureCollapsedSummary(result);
+}
+
+export function renderDiceParts(roll, className = "tables-pane__dice-parts") {
+  const source = roll?.roll && roll.type === "dice" ? roll.roll : roll;
+  const parts = groupedRollParts(source);
+  const list = document.createElement("ul");
+  list.className = className;
+  for (const part of parts || []) {
+    const li = document.createElement("li");
+    li.textContent = formatRollPart(part);
+    list.append(li);
+  }
+  return list;
 }
 
 export function addFact(list, label, value) {
