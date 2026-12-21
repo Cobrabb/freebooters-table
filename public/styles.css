@@ -1872,6 +1872,10 @@ body {
   color: var(--ink);
 }
 
+.roll-feed .results {
+  overflow-wrap: anywhere;
+}
+
 .roll-feed .when {
   display: block;
   font-size: 0.72rem;
