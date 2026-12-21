@@ -1,4 +1,18 @@
 import { connectTableSocket } from "./realtime.js";
+import {
+  downloadTreasureMarkdown,
+  formatTreasureMarkdown,
+} from "./treasure-md.js";
+
+const TREASURE_ERRORS = {
+  bad_damage: "Damage roll not accepted",
+  bad_amount: "Amount must be an integer",
+  amount_too_large: "Amount is too large",
+  bad_column: "Choose inherent or owned",
+  bad_wealthy: "Wealthy must be yes or no",
+  judge_required: "Judge only",
+  roll_failed: "Treasure roll failed",
+};
 
 const MOBILE_UA =
   /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i;
@@ -37,10 +51,24 @@ const dungeonUnique = document.getElementById("dungeon-unique");
 const dungeonGenerate = document.getElementById("dungeon-generate");
 const dungeonError = document.getElementById("dungeon-error");
 const dungeonResults = document.getElementById("dungeon-results");
+const treasureDamage = document.getElementById("treasure-damage");
+const treasureAmount = document.getElementById("treasure-amount");
+const treasureWealthy = document.getElementById("treasure-wealthy");
+const treasureRollBtn = document.getElementById("treasure-roll");
+const treasureMdBtn = document.getElementById("treasure-md");
+const treasureError = document.getElementById("treasure-error");
+const treasureResults = document.getElementById("treasure-results");
+const treasureToggleButtons = [
+  ...document.querySelectorAll(".mobile-treasure__toggle button"),
+];
 
 /** @type {ReturnType<typeof connectTableSocket> | null} */
 let socketClient = null;
 let dungeonBusy = false;
+let treasureColumn = "inherent";
+let treasureBusy = false;
+/** @type {{ damage: string, amount: number, wealthy: boolean, column: string, lines: object[] }[]} */
+let treasureBatches = [];
 
 function isMobileUserAgent(userAgent) {
   return MOBILE_UA.test(String(userAgent || ""));
@@ -215,6 +243,15 @@ function formatMod(modifier) {
   return modifier > 0 ? ` + ${modifier}` : ` − ${Math.abs(modifier)}`;
 }
 
+function groupedParts(roll) {
+  return Array.isArray(roll.parts) && roll.parts.length > 1 ? roll.parts : null;
+}
+
+function formatRollPart(part) {
+  const mod = Number(part.modifier) || 0;
+  return `${part.formula} [${(part.results || []).join(", ")}]${formatMod(mod)} = ${part.total}`;
+}
+
 function landDice(roll) {
   if (!diceLayer) return;
   const cluster = document.createElement("div");
@@ -256,12 +293,19 @@ function prependFeed(roll) {
     minute: "2-digit",
     second: "2-digit",
   });
-  li.innerHTML = `<strong></strong> <span class="formula"></span> <span class="results"></span> <span class="when"></span>`;
-  li.querySelector("strong").textContent = roll.roller;
-  li.querySelector(".formula").textContent = roll.formula;
-  const mod = Number(roll.modifier) || 0;
-  li.querySelector(".results").textContent =
-    `[${(roll.results || []).join(", ")}]${formatMod(mod)} = ${roll.total}`;
+  const parts = groupedParts(roll);
+  if (parts) {
+    li.innerHTML = `<details class="roll-group"><summary class="roll-carrot"><span class="carrot" aria-hidden="true"></span> <strong></strong> <span class="when"></span></summary><span class="results"></span></details>`;
+    li.querySelector("strong").textContent = roll.roller;
+    li.querySelector(".results").textContent = parts.map(formatRollPart).join(" · ");
+  } else {
+    li.innerHTML = `<strong></strong> <span class="formula"></span> <span class="results"></span> <span class="when"></span>`;
+    li.querySelector("strong").textContent = roll.roller;
+    li.querySelector(".formula").textContent = roll.formula;
+    const mod = Number(roll.modifier) || 0;
+    li.querySelector(".results").textContent =
+      `[${(roll.results || []).join(", ")}]${formatMod(mod)} = ${roll.total}`;
+  }
   li.querySelector(".when").textContent = when;
   rollFeed.prepend(li);
   while (rollFeed.children.length > 20) {
@@ -308,6 +352,114 @@ function buildDiceTray() {
   diceTray.append(form);
 }
 
+function setTreasureError(message) {
+  if (!treasureError) return;
+  treasureError.textContent = message || "";
+  treasureError.hidden = !message;
+}
+
+function setTreasureColumn(next) {
+  treasureColumn = next === "owned" ? "owned" : "inherent";
+  for (const button of treasureToggleButtons) {
+    button.setAttribute(
+      "aria-pressed",
+      button.dataset.column === treasureColumn ? "true" : "false",
+    );
+  }
+}
+
+function syncTreasureDownload() {
+  if (treasureMdBtn) treasureMdBtn.disabled = treasureBatches.length === 0;
+}
+
+function appendTreasureLines(lines) {
+  if (!treasureResults) return;
+  const list = document.createElement("ul");
+  list.className = "mobile-treasure__batch";
+  for (const line of lines) {
+    const li = document.createElement("li");
+    const item = document.createElement("span");
+    item.className = "mobile-treasure__item";
+    const spells = Array.isArray(line.spells) ? line.spells.filter(Boolean) : [];
+    const spellText = spells.length ? ` (${spells.join("; ")})` : "";
+    item.textContent = `${line.item ?? ""}${spellText}`;
+    const value = document.createElement("span");
+    value.className = "mobile-treasure__value";
+    const amount = Number(line.value);
+    value.textContent = `${Number.isFinite(amount) ? amount : 0} sp`;
+    li.append(item, value);
+    list.append(li);
+  }
+  treasureResults.append(list);
+}
+
+async function rollTreasure() {
+  if (treasureBusy) return;
+  const damage =
+    treasureDamage instanceof HTMLInputElement ? treasureDamage.value.trim() : "";
+  const amountRaw =
+    treasureAmount instanceof HTMLInputElement ? treasureAmount.value.trim() : "";
+  if (!damage) {
+    setTreasureError(TREASURE_ERRORS.bad_damage);
+    return;
+  }
+  if (!/^-?\d+$/.test(amountRaw)) {
+    setTreasureError(TREASURE_ERRORS.bad_amount);
+    return;
+  }
+  const amount = Number(amountRaw);
+  const wealthy =
+    treasureWealthy instanceof HTMLInputElement ? treasureWealthy.checked : false;
+  setTreasureError("");
+  treasureBusy = true;
+  if (treasureRollBtn) treasureRollBtn.disabled = true;
+  try {
+    const res = await fetch("/api/judge/treasure", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        damage,
+        amount,
+        wealthy,
+        column: treasureColumn,
+        displayName: JUDGE_NAME,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setTreasureError(
+        TREASURE_ERRORS[data.error] || `Treasure roll failed (${res.status})`,
+      );
+      return;
+    }
+    const lines = Array.isArray(data.lines) ? data.lines : [];
+    treasureBatches.push({
+      damage,
+      amount,
+      wealthy,
+      column: treasureColumn,
+      lines,
+    });
+    appendTreasureLines(lines);
+    syncTreasureDownload();
+  } catch (err) {
+    setTreasureError(err instanceof Error ? err.message : "Treasure roll failed");
+  } finally {
+    treasureBusy = false;
+    if (treasureRollBtn) treasureRollBtn.disabled = false;
+  }
+}
+
+async function downloadTreasure() {
+  if (!treasureBatches.length) return;
+  try {
+    await downloadTreasureMarkdown(formatTreasureMarkdown(treasureBatches));
+  } catch (err) {
+    setTreasureError(err instanceof Error ? err.message : "Download failed");
+  }
+}
+
 function startRealtime() {
   socketClient?.close();
   socketClient = connectTableSocket({
@@ -344,6 +496,20 @@ async function routeSession(session) {
   }
   showJudgeDice();
 }
+
+for (const button of treasureToggleButtons) {
+  button.addEventListener("click", () => setTreasureColumn(button.dataset.column));
+}
+treasureRollBtn?.addEventListener("click", () => {
+  rollTreasure().catch((err) => {
+    setTreasureError(err instanceof Error ? err.message : "Treasure roll failed");
+  });
+});
+treasureMdBtn?.addEventListener("click", () => {
+  downloadTreasure().catch((err) => {
+    setTreasureError(err instanceof Error ? err.message : "Download failed");
+  });
+});
 
 async function boot() {
   if (!isMobileUserAgent(navigator.userAgent)) {

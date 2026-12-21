@@ -47,6 +47,35 @@
         <div id="dice-tray" class="dice-tray"></div>
       </div>
 
+      <ol id="roll-feed" class="roll-feed" aria-live="polite"></ol>
+
+      <section class="mobile-treasure" aria-label="Treasure">
+        <div class="mobile-treasure__controls">
+          <label class="mobile-treasure__field">
+            Damage Roll
+            <input id="treasure-damage" type="text" maxlength="64" autocomplete="off" spellcheck="false" />
+          </label>
+          <label class="mobile-treasure__field">
+            Amount
+            <input id="treasure-amount" type="number" step="1" value="1" />
+          </label>
+          <label class="mobile-treasure__check">
+            <input id="treasure-wealthy" type="checkbox" />
+            creature is wealthy
+          </label>
+          <div class="mobile-treasure__toggle" role="group" aria-label="Inherent or owned">
+            <button type="button" data-column="inherent" aria-pressed="true">Inherent</button>
+            <button type="button" data-column="owned" aria-pressed="false">Owned</button>
+          </div>
+        </div>
+        <div class="mobile-treasure__actions">
+          <button type="button" id="treasure-roll" class="die-btn die-btn-wide">Roll treasure</button>
+          <button type="button" id="treasure-md" class="ghost-btn" disabled>Download to md</button>
+        </div>
+        <p id="treasure-error" class="status err" hidden role="alert"></p>
+        <div id="treasure-results" class="mobile-treasure__results" aria-live="polite"></div>
+      </section>
+
       <section id="dungeon-tool" class="dungeon-tool" aria-labelledby="dungeon-title">
         <h2 id="dungeon-title" class="dungeon-title">Dungeon</h2>
         <div class="dungeon-controls">
@@ -72,8 +101,6 @@
         <p id="dungeon-error" class="dungeon-error" hidden role="alert"></p>
         <div id="dungeon-results" class="dungeon-results" aria-live="polite"></div>
       </section>
-
-      <ol id="roll-feed" class="roll-feed" aria-live="polite"></ol>
     </section>
 
     <script type="module" src="/mobile.js"></script>
