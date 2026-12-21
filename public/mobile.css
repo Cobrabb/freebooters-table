@@ -128,7 +128,6 @@ body {
 .judge-mobile {
   display: flex;
   flex-direction: column;
-  height: 100dvh;
   min-height: 100dvh;
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
 }
@@ -139,6 +138,7 @@ body {
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.75rem 1rem;
+  flex-shrink: 0;
 }
 
 .mobile-title {
@@ -149,8 +149,8 @@ body {
 }
 
 .mobile-surface-wrap {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 0 0 auto;
+  height: 12rem;
   display: flex;
   padding: 0 1rem;
 }
@@ -159,7 +159,8 @@ body {
   position: relative;
   flex: 1 1 auto;
   width: 100%;
-  min-height: 0;
+  height: 12rem;
+  min-height: 12rem;
   border: 1px solid rgba(15, 26, 23, 0.22);
   border-radius: 0.5rem;
   background:
@@ -276,6 +277,7 @@ body {
 }
 
 .dice-tray-wrap {
+  flex-shrink: 0;
   padding: 0.85rem 1rem 0.5rem;
 }
 
@@ -361,10 +363,90 @@ body {
   background: rgba(255, 255, 255, 0.55);
 }
 
+.dungeon-tool {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 0.65rem;
+  padding: 0.35rem 1rem 0.75rem;
+}
+
+.dungeon-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--moss);
+}
+
+.dungeon-controls {
+  display: grid;
+  grid-template-columns: 1fr 7.5rem;
+  gap: 0.55rem;
+}
+
+.dungeon-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+  color: var(--moss);
+}
+
+.dungeon-field select,
+.dungeon-field input {
+  min-height: 2.75rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  background: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  color: var(--ink);
+}
+
+.dungeon-error {
+  margin: 0;
+  color: #8a2f2f;
+  font-size: 0.9rem;
+}
+
+.dungeon-results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.dungeon-overview {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 0.7rem;
+  margin: 0;
+}
+
+.dungeon-overview dt {
+  color: var(--moss);
+  font-size: 0.82rem;
+}
+
+.dungeon-overview dd {
+  margin: 0;
+}
+
+.dungeon-room {
+  border-top: 1px solid var(--line);
+  padding-top: 0.55rem;
+}
+
+.dungeon-room h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.98rem;
+  color: var(--moss);
+}
+
 .roll-feed {
   list-style: none;
   margin: 0;
   padding: 0.25rem 1rem 1rem;
+  flex-shrink: 0;
   max-height: 9rem;
   overflow: auto;
 }

@@ -47,6 +47,32 @@
         <div id="dice-tray" class="dice-tray"></div>
       </div>
 
+      <section id="dungeon-tool" class="dungeon-tool" aria-labelledby="dungeon-title">
+        <h2 id="dungeon-title" class="dungeon-title">Dungeon</h2>
+        <div class="dungeon-controls">
+          <label class="dungeon-field">
+            Origin
+            <select id="dungeon-origin"></select>
+          </label>
+          <label class="dungeon-field">
+            Unique areas
+            <input
+              id="dungeon-unique"
+              type="number"
+              step="1"
+              min="1"
+              max="24"
+              value="1"
+            />
+          </label>
+        </div>
+        <button type="button" id="dungeon-generate" class="die-btn die-btn-wide">
+          Generate dungeon
+        </button>
+        <p id="dungeon-error" class="dungeon-error" hidden role="alert"></p>
+        <div id="dungeon-results" class="dungeon-results" aria-live="polite"></div>
+      </section>
+
       <ol id="roll-feed" class="roll-feed" aria-live="polite"></ol>
     </section>
 
