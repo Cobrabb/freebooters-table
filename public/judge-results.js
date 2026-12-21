@@ -118,6 +118,18 @@ export function renderDiceParts(roll, className = "tables-pane__dice-parts") {
   return list;
 }
 
+/** Grouped rolls list each part. A single roll shows roller, formula, faces, and total. */
+export function renderDiceDetail(roll, className = "tables-pane__dice-parts") {
+  const source = roll?.roll && roll.type === "dice" ? roll.roll : roll;
+  if (groupedRollParts(source)) return renderDiceParts(source, className);
+  const list = document.createElement("ul");
+  list.className = className;
+  const li = document.createElement("li");
+  li.textContent = diceResultSummary(source);
+  list.append(li);
+  return list;
+}
+
 export function addFact(list, label, value) {
   if (value == null || value === "") return;
   const dt = document.createElement("dt");

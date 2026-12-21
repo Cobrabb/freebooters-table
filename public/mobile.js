@@ -8,8 +8,7 @@ import {
 import {
   ORIGINS,
   collapsedResultSummary,
-  groupedRollParts,
-  renderDiceParts,
+  renderDiceDetail,
   renderDungeonDetail,
   renderTreasureLines,
 } from "./judge-results.js";
@@ -111,6 +110,7 @@ function closeResultOverlay() {
   activeResultId = null;
   if (resultOverlay) resultOverlay.hidden = true;
   resultDetail?.replaceChildren();
+  if (resultDetail) resultDetail.scrollTop = 0;
   if (resultMdBtn) resultMdBtn.hidden = true;
   setResultError("");
 }
@@ -149,43 +149,8 @@ function resultById(id) {
 
 function renderResults() {
   if (!recentResults) return;
-  const openIds = new Set(
-    [...recentResults.querySelectorAll("details[open]")].map((el) => el.dataset.resultId),
-  );
   recentResults.replaceChildren();
   for (const result of results) {
-    if (result.type === "dice" && groupedRollParts(result.roll)) {
-      const details = document.createElement("details");
-      details.className = "mobile-result mobile-result--group";
-      details.dataset.resultId = result.id;
-      if (openIds.has(result.id)) details.open = true;
-      const summary = document.createElement("summary");
-      summary.className = "mobile-result__carrot";
-      const carrot = document.createElement("span");
-      carrot.className = "carrot";
-      carrot.setAttribute("aria-hidden", "true");
-      const label = document.createElement("span");
-      label.className = "mobile-result__summary";
-      label.textContent = collapsedResultSummary(result);
-      summary.append(carrot, label);
-      details.append(summary);
-      details.append(renderDiceParts(result.roll, "mobile-dice-parts"));
-      recentResults.append(details);
-      continue;
-    }
-
-    if (result.type === "dice") {
-      const row = document.createElement("div");
-      row.className = "mobile-result mobile-result--dice";
-      row.dataset.resultId = result.id;
-      const summary = document.createElement("span");
-      summary.className = "mobile-result__summary";
-      summary.textContent = collapsedResultSummary(result);
-      row.append(summary);
-      recentResults.append(row);
-      continue;
-    }
-
     const button = document.createElement("button");
     button.type = "button";
     button.className = "mobile-result";
@@ -219,10 +184,12 @@ function addDiceRoll(roll) {
 function openResult(id) {
   const result = resultById(id);
   if (!result || !resultOverlay || !resultDetail) return;
-  if (result.type === "dice") return;
   activeResultId = result.id;
   resultDetail.replaceChildren();
-  if (result.type === "treasure") {
+  if (result.type === "dice") {
+    resultDetail.append(renderDiceDetail(result.roll, "mobile-dice-parts"));
+    if (resultMdBtn) resultMdBtn.hidden = true;
+  } else if (result.type === "treasure") {
     resultDetail.append(
       renderTreasureLines(result.lines, {
         batch: "mobile-treasure__batch",
@@ -243,6 +210,7 @@ function openResult(id) {
   }
   setResultError("");
   resultOverlay.hidden = false;
+  resultDetail.scrollTop = 0;
 }
 
 async function generateDungeon() {
