@@ -1907,6 +1907,15 @@ export function createTableShell({
     return modifier > 0 ? ` + ${modifier}` : ` − ${Math.abs(modifier)}`;
   }
 
+  function groupedParts(roll) {
+    return Array.isArray(roll.parts) && roll.parts.length > 1 ? roll.parts : null;
+  }
+
+  function formatRollPart(part) {
+    const mod = Number(part.modifier) || 0;
+    return `${part.formula} [${(part.results || []).join(", ")}]${formatMod(mod)} = ${part.total}`;
+  }
+
   function landDice(roll) {
     if (!diceLayer) return;
     const cluster = document.createElement("div");
@@ -1914,9 +1923,12 @@ export function createTableShell({
     cluster.style.left = `${12 + Math.random() * 55}%`;
     cluster.style.top = `${18 + Math.random() * 45}%`;
 
+    const parts = groupedParts(roll);
     const label = document.createElement("div");
     label.className = "dice-cluster-label";
-    label.textContent = `${roll.roller} · ${roll.formula}`;
+    label.textContent = parts
+      ? roll.roller
+      : `${roll.roller} · ${roll.formula}`;
     cluster.append(label);
 
     for (const face of facesForRoll(roll)) {
@@ -1928,11 +1940,13 @@ export function createTableShell({
       cluster.append(die);
     }
 
-    const total = document.createElement("div");
-    total.className = "dice-total";
-    const mod = Number(roll.modifier) || 0;
-    total.textContent = `${formatMod(mod)} = ${roll.total}`.trim();
-    cluster.append(total);
+    if (!parts) {
+      const total = document.createElement("div");
+      total.className = "dice-total";
+      const mod = Number(roll.modifier) || 0;
+      total.textContent = `${formatMod(mod)} = ${roll.total}`.trim();
+      cluster.append(total);
+    }
 
     diceLayer.append(cluster);
     window.setTimeout(() => {
@@ -1949,12 +1963,19 @@ export function createTableShell({
       minute: "2-digit",
       second: "2-digit",
     });
-    li.innerHTML = `<strong></strong> <span class="formula"></span> <span class="results"></span> <span class="when"></span>`;
-    li.querySelector("strong").textContent = roll.roller;
-    li.querySelector(".formula").textContent = roll.formula;
-    const mod = Number(roll.modifier) || 0;
-    li.querySelector(".results").textContent =
-      `[${(roll.results || []).join(", ")}]${formatMod(mod)} = ${roll.total}`;
+    const parts = groupedParts(roll);
+    if (parts) {
+      li.innerHTML = `<details class="roll-group"><summary class="roll-carrot"><span class="carrot" aria-hidden="true"></span> <strong></strong> <span class="when"></span></summary><span class="results"></span></details>`;
+      li.querySelector("strong").textContent = roll.roller;
+      li.querySelector(".results").textContent = parts.map(formatRollPart).join(" · ");
+    } else {
+      li.innerHTML = `<strong></strong> <span class="formula"></span> <span class="results"></span> <span class="when"></span>`;
+      li.querySelector("strong").textContent = roll.roller;
+      li.querySelector(".formula").textContent = roll.formula;
+      const mod = Number(roll.modifier) || 0;
+      li.querySelector(".results").textContent =
+        `[${(roll.results || []).join(", ")}]${formatMod(mod)} = ${roll.total}`;
+    }
     li.querySelector(".when").textContent = when;
     rollFeed.prepend(li);
     while (rollFeed.children.length > 20) {

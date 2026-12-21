@@ -15,6 +15,7 @@ import {
 } from "../characters/store.js";
 import { touchNoteOwnerName } from "../notes/store.js";
 import { touchWhiteboardOwnerName } from "../whiteboards/store.js";
+import { combinePublicRolls, type PublicRollPart } from "../dice/feed.js";
 import { parseFormula, rollDice } from "../dice/roll.js";
 import {
   MAX_TREASURE_AMOUNT,
@@ -37,6 +38,7 @@ export type JudgeEventSink = {
     faces?: { sides: number; value: number }[];
     modifier?: number;
     total: number;
+    parts?: PublicRollPart[];
   }) => void;
 };
 
@@ -236,6 +238,7 @@ export function createJudgeRouter(
         ? body.displayName.trim().slice(0, 32)
         : "Judge";
 
+    const published: PublicRollPart[] = [];
     try {
       const outcome = rollTreasure({
         damage,
@@ -246,9 +249,7 @@ export function createJudgeRouter(
           const spec = parseFormula(formula);
           if (!spec) throw new Error(`bad_formula:${formula}`);
           const rolled = rollDice(spec);
-          events.broadcastRoll?.({
-            roller: displayName,
-            rollerId: playerId,
+          published.push({
             formula: rolled.formula,
             results: rolled.results,
             faces: rolled.faces,
@@ -258,8 +259,10 @@ export function createJudgeRouter(
           return rolled;
         },
       });
+      publishTableRolls(events, displayName, playerId, published);
       res.json({ ok: true, lines: outcome.lines });
     } catch {
+      publishTableRolls(events, displayName, playerId, published);
       res.status(400).json({ ok: false, error: "roll_failed" });
     }
   });
@@ -295,6 +298,7 @@ export function createJudgeRouter(
         ? body.displayName.trim().slice(0, 32)
         : "Judge";
 
+    const published: PublicRollPart[] = [];
     try {
       const dungeon = generateDungeon({
         origin: origin as OriginId,
@@ -303,9 +307,7 @@ export function createJudgeRouter(
           const spec = parseFormula(formula);
           if (!spec) throw new Error(`bad_formula:${formula}`);
           const rolled = rollDice(spec);
-          events.broadcastRoll?.({
-            roller: displayName,
-            rollerId: playerId,
+          published.push({
             formula: rolled.formula,
             results: rolled.results,
             faces: rolled.faces,
@@ -315,8 +317,10 @@ export function createJudgeRouter(
           return rolled;
         },
       });
+      publishTableRolls(events, displayName, playerId, published);
       res.json({ ok: true, dungeon });
     } catch {
+      publishTableRolls(events, displayName, playerId, published);
       res.status(400).json({ ok: false, error: "roll_failed" });
     }
   });
@@ -356,4 +360,24 @@ export function createJudgeRouter(
   });
 
   return router;
+}
+
+function publishTableRolls(
+  events: JudgeEventSink,
+  roller: string,
+  rollerId: string,
+  parts: PublicRollPart[],
+): void {
+  const combined = combinePublicRolls(parts);
+  if (!combined) return;
+  events.broadcastRoll?.({
+    roller,
+    rollerId,
+    formula: combined.formula,
+    results: combined.results,
+    faces: combined.faces,
+    modifier: combined.modifier,
+    total: combined.total,
+    parts: combined.parts,
+  });
 }
