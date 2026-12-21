@@ -1,11 +1,17 @@
 /**
- * Judge submenu for rolling on book tables. Results stay in this pane.
+ * Judge tools pane: treasure and dungeon generators, with combined results.
  */
 
 import {
   downloadTreasureMarkdown,
   formatTreasureMarkdown,
 } from "./treasure-md.js";
+import {
+  ORIGINS,
+  collapsedResultSummary,
+  renderDungeonDetail,
+  renderTreasureLines,
+} from "./judge-results.js";
 
 const ERRORS = {
   bad_damage: "Damage roll not accepted",
@@ -19,83 +25,76 @@ const ERRORS = {
   roll_failed: "Roll failed",
 };
 
-const ORIGINS = [
-  ["caves", "caves/caverns"],
-  ["ruined", "ruined settlement"],
-  ["prison", "prison"],
-  ["mine", "mine"],
-  ["crypt", "crypt/tomb"],
-  ["lair", "lair/den/hideout"],
-  ["stronghold", "stronghold/fortress"],
-  ["temple", "temple/sanctuary"],
-  ["archive", "archive/laboratory"],
-  ["unknown", "origin unknown"],
-];
-
 export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus }) {
   let column = "inherent";
-  let tool = "treasure";
   let busy = false;
-  /** @type {{ damage: string, amount: number, wealthy: boolean, column: string, lines: object[] }[]} */
-  let batches = [];
+  let resultSeq = 0;
+  /** @type {Array<{ id: string, type: "treasure" | "dungeon", damage?: string, amount?: number, wealthy?: boolean, column?: string, lines?: object[], origin?: string, uniqueAreas?: number, dungeon?: object }>} */
+  let results = [];
 
   const pane = document.createElement("aside");
   pane.className = "tables-pane";
   pane.hidden = true;
-  pane.setAttribute("aria-label", "Roll Against Table");
+  pane.setAttribute("aria-label", "Judge Tools");
   pane.innerHTML = `
     <div class="tables-pane__shell" role="region" aria-labelledby="tables-title">
       <header class="tables-pane__header">
-        <h2 id="tables-title">Roll Against Table</h2>
+        <h2 id="tables-title">Judge Tools</h2>
         <button type="button" class="ghost-btn tables-pane__close">Close</button>
       </header>
-      <div class="tables-pane__toggle tables-pane__tools" role="group" aria-label="Table tool">
-        <button type="button" data-tool="treasure" aria-pressed="true">Treasure</button>
-        <button type="button" data-tool="dungeon" aria-pressed="false">Dungeon</button>
-      </div>
-      <div class="tables-pane__tool tables-pane__treasure">
-        <div class="tables-pane__controls">
-          <label class="tables-pane__field">
-            Damage Roll
-            <input type="text" class="tables-pane__damage" maxlength="64" autocomplete="off" spellcheck="false" />
-          </label>
-          <label class="tables-pane__field">
-            Amount
-            <input type="number" class="tables-pane__amount" step="1" value="1" />
-          </label>
-          <label class="tables-pane__field tables-pane__check">
-            <input type="checkbox" class="tables-pane__wealthy" />
-            creature is wealthy
-          </label>
-          <div class="tables-pane__toggle" role="group" aria-label="Inherent or owned">
-            <button type="button" data-column="inherent" aria-pressed="true">Inherent</button>
-            <button type="button" data-column="owned" aria-pressed="false">Owned</button>
+      <div class="tables-pane__tools">
+        <details class="tables-pane__carrot" open>
+          <summary class="tables-pane__carrot-summary">
+            <span class="carrot" aria-hidden="true"></span>
+            <span>Treasure Generator</span>
+          </summary>
+          <div class="tables-pane__tool tables-pane__treasure">
+            <div class="tables-pane__controls">
+              <label class="tables-pane__field">
+                Damage Roll
+                <input type="text" class="tables-pane__damage" maxlength="64" autocomplete="off" spellcheck="false" />
+              </label>
+              <label class="tables-pane__field">
+                Amount
+                <input type="number" class="tables-pane__amount" step="1" value="1" />
+              </label>
+              <label class="tables-pane__field tables-pane__check">
+                <input type="checkbox" class="tables-pane__wealthy" />
+                creature is wealthy
+              </label>
+              <div class="tables-pane__toggle" role="group" aria-label="Inherent or owned">
+                <button type="button" data-column="inherent" aria-pressed="true">Inherent</button>
+                <button type="button" data-column="owned" aria-pressed="false">Owned</button>
+              </div>
+            </div>
+            <button type="button" class="die-btn die-btn-wide tables-pane__roll">Roll treasure</button>
+            <p class="tables-pane__error" hidden role="alert"></p>
           </div>
-        </div>
-        <div class="tables-pane__actions">
-          <button type="button" class="die-btn die-btn-wide tables-pane__roll">Roll treasure</button>
-          <button type="button" class="ghost-btn tables-pane__md" disabled>Download to md</button>
-        </div>
-        <p class="tables-pane__error" hidden role="alert"></p>
-        <div class="tables-pane__results" aria-live="polite"></div>
+        </details>
+        <details class="tables-pane__carrot" open>
+          <summary class="tables-pane__carrot-summary">
+            <span class="carrot" aria-hidden="true"></span>
+            <span>Dungeon Generator</span>
+          </summary>
+          <div class="tables-pane__tool tables-pane__dungeon">
+            <div class="tables-pane__controls">
+              <label class="tables-pane__field">
+                Origin
+                <select class="tables-pane__origin">
+                  ${ORIGINS.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}
+                </select>
+              </label>
+              <label class="tables-pane__field">
+                Unique areas
+                <input type="number" class="tables-pane__unique" step="1" min="1" max="24" value="1" />
+              </label>
+            </div>
+            <button type="button" class="die-btn die-btn-wide tables-pane__generate">Generate dungeon</button>
+            <p class="tables-pane__dungeon-error" hidden role="alert"></p>
+          </div>
+        </details>
       </div>
-      <div class="tables-pane__tool tables-pane__dungeon" hidden>
-        <div class="tables-pane__controls">
-          <label class="tables-pane__field">
-            Origin
-            <select class="tables-pane__origin">
-              ${ORIGINS.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}
-            </select>
-          </label>
-          <label class="tables-pane__field">
-            Unique areas
-            <input type="number" class="tables-pane__unique" step="1" min="1" max="24" value="1" />
-          </label>
-        </div>
-        <button type="button" class="die-btn die-btn-wide tables-pane__generate">Generate dungeon</button>
-        <p class="tables-pane__dungeon-error" hidden role="alert"></p>
-        <div class="tables-pane__dungeon-results" aria-live="polite"></div>
-      </div>
+      <div class="tables-pane__results" aria-live="polite"></div>
     </div>
   `;
   root.append(pane);
@@ -104,18 +103,13 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   const amountInput = pane.querySelector(".tables-pane__amount");
   const wealthyInput = pane.querySelector(".tables-pane__wealthy");
   const rollBtn = pane.querySelector(".tables-pane__roll");
-  const mdBtn = pane.querySelector(".tables-pane__md");
   const errorEl = pane.querySelector(".tables-pane__error");
   const resultsEl = pane.querySelector(".tables-pane__results");
   const toggleButtons = [...pane.querySelectorAll(".tables-pane__toggle[aria-label='Inherent or owned'] button")];
-  const toolButtons = [...pane.querySelectorAll(".tables-pane__tools button")];
-  const treasureTool = pane.querySelector(".tables-pane__treasure");
-  const dungeonTool = pane.querySelector(".tables-pane__dungeon");
   const originInput = pane.querySelector(".tables-pane__origin");
   const uniqueInput = pane.querySelector(".tables-pane__unique");
   const generateBtn = pane.querySelector(".tables-pane__generate");
   const dungeonErrorEl = pane.querySelector(".tables-pane__dungeon-error");
-  const dungeonResultsEl = pane.querySelector(".tables-pane__dungeon-results");
 
   function setOpen(open) {
     pane.hidden = !open;
@@ -135,26 +129,55 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
     }
   }
 
-  function setTool(next) {
-    tool = next === "dungeon" ? "dungeon" : "treasure";
-    for (const button of toolButtons) {
-      button.setAttribute("aria-pressed", button.dataset.tool === tool ? "true" : "false");
-    }
-    if (treasureTool) treasureTool.hidden = tool !== "treasure";
-    if (dungeonTool) dungeonTool.hidden = tool !== "dungeon";
-  }
+  function renderResults() {
+    if (!resultsEl) return;
+    resultsEl.replaceChildren();
+    for (const result of results) {
+      const details = document.createElement("details");
+      details.className = "tables-pane__carrot tables-pane__result";
+      details.dataset.resultId = result.id;
 
-  function syncDownload() {
-    if (mdBtn) mdBtn.disabled = batches.length === 0;
+      const summary = document.createElement("summary");
+      summary.className = "tables-pane__carrot-summary";
+      const carrot = document.createElement("span");
+      carrot.className = "carrot";
+      carrot.setAttribute("aria-hidden", "true");
+      const label = document.createElement("span");
+      label.className = "tables-pane__result-summary";
+      label.textContent = collapsedResultSummary(result);
+      summary.append(carrot, label);
+      details.append(summary);
+
+      const body = document.createElement("div");
+      body.className = "tables-pane__result-body";
+      if (result.type === "treasure") {
+        const download = document.createElement("button");
+        download.type = "button";
+        download.className = "ghost-btn tables-pane__md";
+        download.textContent = "Download .md";
+        download.addEventListener("click", (event) => {
+          event.preventDefault();
+          downloadTreasureResult(result).catch((err) => {
+            const message = err instanceof Error ? err.message : "Download failed";
+            setError(errorEl, message);
+            onStatus?.(message, "err");
+          });
+        });
+        body.append(download);
+        body.append(renderTreasureLines(result.lines));
+      } else {
+        body.append(renderDungeonDetail(result.dungeon));
+      }
+      details.append(body);
+      resultsEl.append(details);
+    }
   }
 
   function clearResults() {
-    batches = [];
+    results = [];
     resultsEl?.replaceChildren();
-    dungeonResultsEl?.replaceChildren();
     setError(errorEl, "");
     setError(dungeonErrorEl, "");
-    syncDownload();
   }
 
   function clearAndClose() {
@@ -167,7 +190,6 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
     if (originInput) originInput.value = "caves";
     if (uniqueInput) uniqueInput.value = "1";
     setColumn("inherent");
-    setTool("treasure");
     clearResults();
     setOpen(false);
   }
@@ -181,83 +203,10 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
     return !pane.hidden;
   }
 
-  function appendLines(lines) {
-    const list = document.createElement("ul");
-    list.className = "tables-pane__batch";
-    for (const line of lines) {
-      const li = document.createElement("li");
-      const item = document.createElement("span");
-      item.className = "tables-pane__item";
-      const spells = Array.isArray(line.spells) ? line.spells.filter(Boolean) : [];
-      const spellText = spells.length ? ` (${spells.join("; ")})` : "";
-      item.textContent = `${line.item ?? ""}${spellText}`;
-      const value = document.createElement("span");
-      value.className = "tables-pane__value";
-      const amount = Number(line.value);
-      value.textContent = `${Number.isFinite(amount) ? amount : 0} sp`;
-      li.append(item, value);
-      list.append(li);
-    }
-    resultsEl?.append(list);
-    list.scrollIntoView({ block: "nearest" });
-  }
-
-  function addFact(list, label, value) {
-    if (value == null || value === "") return;
-    const dt = document.createElement("dt");
-    dt.textContent = label;
-    const dd = document.createElement("dd");
-    dd.textContent = String(value);
-    list.append(dt, dd);
-  }
-
-  function renderDungeon(dungeon) {
-    dungeonResultsEl?.replaceChildren();
-    if (!dungeonResultsEl || !dungeon) return;
-
-    const overview = document.createElement("dl");
-    overview.className = "tables-pane__overview";
-    addFact(overview, "Name", dungeon.name);
-    addFact(overview, "Origin", dungeon.originLabel);
-    addFact(overview, "Unique areas", dungeon.uniqueAreas);
-    addFact(overview, "Situation", dungeon.situation);
-    addFact(overview, "Entrance", dungeon.entrance);
-    addFact(overview, "Cause of ruin", dungeon.causeOfRuin);
-    addFact(overview, "Themes", Array.isArray(dungeon.themes) ? dungeon.themes.join("; ") : "");
-    for (const row of Array.isArray(dungeon.overview) ? dungeon.overview : []) {
-      addFact(overview, row.label, row.value);
-    }
-    dungeonResultsEl.append(overview);
-
-    const rooms = Array.isArray(dungeon.rooms) ? dungeon.rooms : [];
-    for (const room of rooms) {
-      const card = document.createElement("article");
-      card.className = "tables-pane__room";
-      const title = document.createElement("h3");
-      title.textContent = `${room.index}. ${room.kind} — ${room.area ?? ""}`;
-      card.append(title);
-
-      const facts = document.createElement("dl");
-      facts.className = "tables-pane__overview";
-      addFact(facts, "Exits", Array.isArray(room.exits) ? room.exits.length : 0);
-      if (Array.isArray(room.dangers) && room.dangers.length) {
-        addFact(facts, "Dangers", room.dangers.join("; "));
-      }
-      if (Array.isArray(room.discoveries) && room.discoveries.length) {
-        addFact(facts, "Discoveries", room.discoveries.join("; "));
-      }
-      addFact(facts, "Dressing", room.dressing);
-      if (Array.isArray(room.exits) && room.exits.length) {
-        addFact(
-          facts,
-          "Exit connections",
-          room.exits.map((exit, i) => `${i + 1}. ${exit.connection ?? ""}`).join("; "),
-        );
-      }
-      card.append(facts);
-      dungeonResultsEl.append(card);
-    }
-    overview.scrollIntoView({ block: "nearest" });
+  function addResult(result) {
+    resultSeq += 1;
+    results.unshift({ id: `result-${resultSeq}`, ...result });
+    renderResults();
   }
 
   async function rollTreasure() {
@@ -302,9 +251,7 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
       setError(errorEl, "");
       onStatus?.("", "");
       const lines = Array.isArray(data.lines) ? data.lines : [];
-      batches.push({ damage, amount, wealthy, column, lines });
-      appendLines(lines);
-      syncDownload();
+      addResult({ type: "treasure", damage, amount, wealthy, column, lines });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Treasure roll failed";
       setError(errorEl, message);
@@ -315,15 +262,9 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
     }
   }
 
-  async function downloadMarkdown() {
-    if (!batches.length) return;
-    try {
-      await downloadTreasureMarkdown(formatTreasureMarkdown(batches));
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Download failed";
-      setError(errorEl, message);
-      onStatus?.(message, "err");
-    }
+  async function downloadTreasureResult(result) {
+    if (!result || result.type !== "treasure") return;
+    await downloadTreasureMarkdown(formatTreasureMarkdown([result]));
   }
 
   async function generateDungeon() {
@@ -364,7 +305,12 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
       }
       setError(dungeonErrorEl, "");
       onStatus?.("", "");
-      renderDungeon(data.dungeon);
+      addResult({
+        type: "dungeon",
+        origin,
+        uniqueAreas,
+        dungeon: data.dungeon,
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Dungeon generation failed";
       setError(dungeonErrorEl, message);
@@ -381,19 +327,9 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   for (const button of toggleButtons) {
     button.addEventListener("click", () => setColumn(button.dataset.column));
   }
-  for (const button of toolButtons) {
-    button.addEventListener("click", () => setTool(button.dataset.tool));
-  }
   rollBtn?.addEventListener("click", () => {
     rollTreasure().catch((err) => {
       const message = err instanceof Error ? err.message : "Treasure roll failed";
-      setError(errorEl, message);
-      onStatus?.(message, "err");
-    });
-  });
-  mdBtn?.addEventListener("click", () => {
-    downloadMarkdown().catch((err) => {
-      const message = err instanceof Error ? err.message : "Download failed";
       setError(errorEl, message);
       onStatus?.(message, "err");
     });

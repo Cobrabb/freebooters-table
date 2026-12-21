@@ -749,36 +749,6 @@ async function deleteCharacter(id, name) {
   setWsStatus(`Deleted ${label}`, "ok");
 }
 
-async function downloadBackup() {
-  try {
-    const res = await fetch("/api/judge/backup", { credentials: "same-origin" });
-    if (res.status === 403) {
-      setWsStatus("Backup rejected — judge PIN required", "err");
-      return;
-    }
-    if (!res.ok) {
-      setWsStatus(`Backup failed (${res.status})`, "err");
-      return;
-    }
-    const blob = await res.blob();
-    const disposition = res.headers.get("Content-Disposition") || "";
-    const match = disposition.match(/filename="([^"]+)"/);
-    const filename = match?.[1] || "freebooters-backup.db";
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-    setWsStatus("SQLite backup downloaded", "ok");
-  } catch (err) {
-    setWsStatus(
-      `Backup failed: ${err instanceof Error ? err.message : String(err)}`,
-      "err",
-    );
-  }
-}
-
 async function clearSuggestions() {
   if (
     !window.confirm(
@@ -986,7 +956,6 @@ const table = createTableShell({
   onDeleteWhiteboard: deleteWhiteboard,
   onTakeoverSeat: takeoverSeat,
   onEditPlayer: editPlayer,
-  onDownloadBackup: downloadBackup,
   onClearSuggestions: clearSuggestions,
   onRemoveSuggestion: removeSuggestion,
   getIsJudge: () => isJudge,

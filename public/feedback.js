@@ -12,6 +12,7 @@
  *   onUpvote: (id: string) => void | Promise<void>;
  *   onEdit?: (id: string, body: string) => void | Promise<void>;
  *   onRemove?: (id: string) => void | Promise<void>;
+ *   onClearAll?: () => void | Promise<void>;
  * }} opts
  */
 export function renderFeedbackBoard({
@@ -22,6 +23,7 @@ export function renderFeedbackBoard({
   onUpvote,
   onEdit,
   onRemove,
+  onClearAll,
 }) {
   const root = document.createElement("div");
   root.className = "feedback-board";
@@ -29,6 +31,14 @@ export function renderFeedbackBoard({
   const header = document.createElement("header");
   header.className = "feedback-header";
   header.innerHTML = `<h2>Feedback</h2>`;
+  if (isJudge) {
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "ghost-btn danger-btn feedback-clear";
+    clearBtn.textContent = "Clear All Suggestions";
+    clearBtn.addEventListener("click", () => onClearAll?.());
+    header.append(clearBtn);
+  }
 
   const form = document.createElement("form");
   form.className = "feedback-compose";

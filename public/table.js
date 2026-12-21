@@ -67,7 +67,6 @@ export function createTableShell({
   onPatchWhiteboard,
   onArchiveWhiteboard,
   onDeleteWhiteboard,
-  onDownloadBackup,
   onClearSuggestions,
   onRemoveSuggestion,
   onTakeoverSeat,
@@ -828,7 +827,6 @@ export function createTableShell({
       if ((c.ownedByMe || isJudge) && c.ownerId) expandedPlayers.add(c.ownerId);
     }
     renderCharacters();
-    renderJudgePanel();
   }
 
   function setNotes(list) {
@@ -914,7 +912,6 @@ export function createTableShell({
     onJudgeMode?.(isJudge);
     renderCharacters();
     renderShops();
-    renderJudgePanel();
     const tab = openTabs.find(
       (t) =>
         t.kind === "feedback" ||
@@ -929,36 +926,6 @@ export function createTableShell({
     selfPlayerId =
       typeof id === "string" && id.trim() ? id.trim() : null;
     renderCharacters();
-  }
-
-  function renderJudgePanel() {
-    const panel = root.querySelector("#judge-panel");
-    if (!panel) return;
-    panel.hidden = !isJudge;
-    if (!isJudge) return;
-
-    const body = panel.querySelector(".side-section-body") || panel;
-    let tools = body.querySelector(".judge-tools");
-    if (!tools) {
-      tools = document.createElement("div");
-      tools.className = "judge-tools";
-      body.append(tools);
-    }
-    tools.replaceChildren();
-
-    const backupBtn = document.createElement("button");
-    backupBtn.type = "button";
-    backupBtn.className = "ghost-btn";
-    backupBtn.textContent = "Download SQLite backup";
-    backupBtn.addEventListener("click", () => onDownloadBackup?.());
-    tools.append(backupBtn);
-
-    const clearBtn = document.createElement("button");
-    clearBtn.type = "button";
-    clearBtn.className = "ghost-btn danger-btn";
-    clearBtn.textContent = "Clear all suggestions";
-    clearBtn.addEventListener("click", () => onClearSuggestions?.());
-    tools.append(clearBtn);
   }
 
   function renderTabChrome() {
@@ -1026,6 +993,7 @@ export function createTableShell({
         onEdit: (id, body) => onEditSuggestion?.(id, body),
         onUpvote: (id) => onUpvoteSuggestion?.(id),
         onRemove: (id) => onRemoveSuggestion?.(id),
+        onClearAll: () => onClearSuggestions?.(),
       });
       return;
     }
@@ -2070,7 +2038,6 @@ export function createTableShell({
       setPresence([], null);
       renderCharacters();
       renderShops();
-      renderJudgePanel();
       renderTabs();
     },
     setPresence,

@@ -37,19 +37,28 @@
         <button type="button" id="logout" class="ghost-btn">Leave</button>
       </header>
 
-      <div class="mobile-surface-wrap">
-        <div id="table-surface" class="table-surface">
-          <div id="dice-layer" class="dice-layer" aria-live="polite"></div>
+      <div class="mobile-tool-picker">
+        <label class="visually-hidden" for="judge-tool">Judge Tools</label>
+        <select id="judge-tool" class="mobile-tool-select">
+          <option value="dice">Dice Roller</option>
+          <option value="treasure">Treasure Generator</option>
+          <option value="dungeon">Dungeon Generator</option>
+        </select>
+      </div>
+
+      <section id="tool-dice" class="mobile-tool" data-tool="dice">
+        <div class="mobile-surface-wrap">
+          <div id="table-surface" class="table-surface">
+            <div id="dice-layer" class="dice-layer" aria-live="polite"></div>
+          </div>
         </div>
-      </div>
+        <div class="dice-tray-wrap">
+          <div id="dice-tray" class="dice-tray"></div>
+        </div>
+        <ol id="roll-feed" class="roll-feed" aria-live="polite"></ol>
+      </section>
 
-      <div class="dice-tray-wrap">
-        <div id="dice-tray" class="dice-tray"></div>
-      </div>
-
-      <ol id="roll-feed" class="roll-feed" aria-live="polite"></ol>
-
-      <section class="mobile-treasure" aria-label="Treasure">
+      <section id="tool-treasure" class="mobile-tool mobile-treasure" data-tool="treasure" hidden>
         <div class="mobile-treasure__controls">
           <label class="mobile-treasure__field">
             Damage Roll
@@ -70,14 +79,11 @@
         </div>
         <div class="mobile-treasure__actions">
           <button type="button" id="treasure-roll" class="die-btn die-btn-wide">Roll treasure</button>
-          <button type="button" id="treasure-md" class="ghost-btn" disabled>Download to md</button>
         </div>
         <p id="treasure-error" class="status err" hidden role="alert"></p>
-        <div id="treasure-results" class="mobile-treasure__results" aria-live="polite"></div>
       </section>
 
-      <section id="dungeon-tool" class="dungeon-tool" aria-labelledby="dungeon-title">
-        <h2 id="dungeon-title" class="dungeon-title">Dungeon</h2>
+      <section id="tool-dungeon" class="mobile-tool dungeon-tool" data-tool="dungeon" hidden>
         <div class="dungeon-controls">
           <label class="dungeon-field">
             Origin
@@ -99,8 +105,23 @@
           Generate dungeon
         </button>
         <p id="dungeon-error" class="dungeon-error" hidden role="alert"></p>
-        <div id="dungeon-results" class="dungeon-results" aria-live="polite"></div>
       </section>
+
+      <section class="mobile-results" aria-label="Recent results">
+        <div id="recent-results" class="mobile-results__list" aria-live="polite"></div>
+      </section>
+
+      <div id="result-overlay" class="result-overlay" hidden>
+        <div class="result-overlay__pane" role="dialog" aria-modal="true" aria-labelledby="result-overlay-title">
+          <div class="result-overlay__bar">
+            <h2 id="result-overlay-title" class="visually-hidden">Result</h2>
+            <button type="button" id="result-md" class="ghost-btn" hidden>Download .md</button>
+            <button type="button" id="result-close" class="ghost-btn">Close</button>
+          </div>
+          <p id="result-error" class="status err" hidden role="alert"></p>
+          <div id="result-detail" class="result-overlay__body"></div>
+        </div>
+      </div>
     </section>
 
     <script type="module" src="/mobile.js"></script>
