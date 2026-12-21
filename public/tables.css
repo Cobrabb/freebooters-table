@@ -134,9 +134,22 @@
   color: #f4faf6;
 }
 
+.tables-pane__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  flex-shrink: 0;
+}
+
 .tables-pane__roll {
   align-self: flex-start;
   flex-shrink: 0;
+}
+
+.tables-pane__md:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .tables-pane__error {

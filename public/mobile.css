@@ -128,7 +128,6 @@ body {
 .judge-mobile {
   display: flex;
   flex-direction: column;
-  height: 100dvh;
   min-height: 100dvh;
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
 }
@@ -149,8 +148,9 @@ body {
 }
 
 .mobile-surface-wrap {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 0 0 auto;
+  min-height: 12rem;
+  height: 38dvh;
   display: flex;
   padding: 0 1rem;
 }
@@ -381,6 +381,122 @@ body {
 .roll-feed .formula,
 .roll-feed .when {
   color: var(--muted);
+}
+
+.mobile-treasure {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 0.35rem 1rem 1.25rem;
+}
+
+.mobile-treasure__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.7rem;
+  align-items: flex-end;
+}
+
+.mobile-treasure__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.82rem;
+  color: var(--moss);
+}
+
+.mobile-treasure__field input[type="text"],
+.mobile-treasure__field input[type="number"] {
+  font: inherit;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.55rem;
+}
+
+.mobile-treasure__field input[type="text"] {
+  width: 8.5rem;
+}
+
+.mobile-treasure__field input[type="number"] {
+  width: 5.5rem;
+}
+
+.mobile-treasure__check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  padding-bottom: 0.45rem;
+  font-size: 0.82rem;
+  color: var(--moss);
+}
+
+.mobile-treasure__toggle {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  overflow: hidden;
+}
+
+.mobile-treasure__toggle button {
+  border: 0;
+  background: transparent;
+  color: var(--moss);
+  font: inherit;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.7rem;
+  cursor: pointer;
+}
+
+.mobile-treasure__toggle button[aria-pressed="true"] {
+  background: var(--moss);
+  color: #f4faf6;
+}
+
+.mobile-treasure__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.mobile-treasure__actions .ghost-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.mobile-treasure__results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.mobile-treasure__batch {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.mobile-treasure__batch li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.mobile-treasure__item {
+  flex: 1;
+  min-width: 0;
+}
+
+.mobile-treasure__value {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .visually-hidden {
