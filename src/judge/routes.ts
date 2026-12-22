@@ -514,6 +514,11 @@ export function createJudgeRouter(
       typeof body.ownerName === "string" && body.ownerName.trim()
         ? body.ownerName.trim()
         : "Judge";
+    const currentOwnerId = documentOwnerId(db, kind, id);
+    if (currentOwnerId && isJudgeOwner(db, currentOwnerId)) {
+      res.json({ ok: true, kind, id });
+      return;
+    }
     const moved = transferDocument(db, kind, id, judgeId, ownerName);
     if (!moved.ok) {
       res
@@ -591,6 +596,18 @@ function listOfferTargets(
     .all() as Array<{ player_id: string }>;
   for (const row of sessions) add(row.player_id, names.get(row.player_id) || "Player");
   return [...names.entries()].map(([playerId, name]) => ({ playerId, name }));
+}
+
+function documentOwnerId(
+  db: AppDatabase,
+  kind: string,
+  id: string,
+): string | null {
+  if (!id) return null;
+  if (kind === "character") return getCharacter(db, id)?.ownerId ?? null;
+  if (kind === "note") return getNote(db, id)?.ownerId ?? null;
+  if (kind === "whiteboard") return getWhiteboard(db, id)?.ownerId ?? null;
+  return null;
 }
 
 function transferDocument(

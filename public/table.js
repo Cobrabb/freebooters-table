@@ -209,15 +209,17 @@ export function createTableShell({
         }),
       );
     }
-    menu.append(
-      namedActionButton({
-        label: "Seize",
-        onClick: () => {
-          closeManageMenu();
-          onSeizeDocument?.(kind, doc.id);
-        },
-      }),
-    );
+    if (!doc.judgeOwned) {
+      menu.append(
+        namedActionButton({
+          label: "Seize",
+          onClick: () => {
+            closeManageMenu();
+            onSeizeDocument?.(kind, doc.id);
+          },
+        }),
+      );
+    }
     menu.append(
       namedActionButton({
         label: "Grant",
