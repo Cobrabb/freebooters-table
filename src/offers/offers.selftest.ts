@@ -30,7 +30,7 @@ const db = openDatabase(env);
 const schema = db
   .prepare("SELECT value FROM meta WHERE key = ?")
   .get("schema_version") as { value: string };
-assert.equal(schema.value, "15");
+assert.equal(schema.value, "16");
 
 const judgeId = "judge_aaaaaaaaaaaaaaaa";
 const playerId = "player_bbbbbbbbbbbbbbbb";

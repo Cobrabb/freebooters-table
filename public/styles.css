@@ -130,6 +130,12 @@ body {
   background: #163028;
 }
 
+a.ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .ghost-btn {
   background: transparent;
   border: 1px solid var(--line);
