@@ -5,7 +5,9 @@ import { connectTableSocket } from "./realtime.js";
 
 const N = 5, CENTER = 6, EXIT = 7, BONUS = 1 << 21;
 const mod = (n) => (n + 8) % 8;
-const compass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+const compass = ["", "", "E", "", "", "", "W", ""];
+const names = ["Outer ring", "Second ring", "Third ring", "Fourth ring", "Inner ring"];
+const turnText = (t) => Math.abs(t) * 45 + "° " + (t > 0 ? "CW" : "CCW");
 const ACTIONS = ["in", "out", "cw", "ccw"];
 const getR = (k) => (k >> 18) & 7;
 const getA = (k) => (k >> 15) & 7;
@@ -236,7 +238,6 @@ function gate(a, label, active) {
     line(0, -7, 13, 5, "#d5d1ac", 3);
   }
   ctx.restore();
-  text(label, C, a === 0 ? 17 : 784, 17, "#ebd6a9", "bold");
 }
 
 function draw(
@@ -258,8 +259,10 @@ function draw(
     ctx.setLineDash([]);
   }
   for (let a = 0; a < 8; a++) {
+    const label = compass[a];
+    if (!label || /N|S/.test(label)) continue;
     const [x, y] = xy(319, a);
-    if (a !== 0 && a !== 4) text(compass[a], x, y, 16, "#c6b286");
+    text(label, x, y, 16, "#c6b286");
   }
   for (let i = 0; i < N; i++) ring(i, rot[i], active);
   for (let a = 0; a < 8; a++) {
@@ -276,8 +279,8 @@ function draw(
   rect(-10, -10, 20, 20, 2, q.bonus || !active ? "#363c31" : "#c88c35", q.bonus || !active ? "#6c715e" : "#ffe4a1", 1.5);
   ctx.restore();
   if (!q.bonus && active) text("✦", C, C, 24, "#fff0c4");
-  gate(0, "NORTH • TREASURE", active);
-  gate(4, "SOUTH • ENTRY", active);
+  gate(0, "", active);
+  gate(4, "", active);
   const [x, y] = token;
   ctx.save();
   ctx.shadowColor = "#7cdcae";
@@ -286,6 +289,26 @@ function draw(
   ctx.shadowBlur = 0;
   circle(x, y, 5, "#264e43", "#b5e1c0", 1);
   ctx.restore();
+}
+
+function drawRotations() {
+  const root = $("rotations");
+  if (!root) return;
+  root.replaceChildren();
+  c.t.forEach((t, i) => {
+    const row = document.createElement("div");
+    row.className = "rot-row";
+    const rune = document.createElement("span");
+    rune.className = "rune";
+    rune.textContent = symbols[i];
+    const name = document.createElement("b");
+    name.textContent = names[i];
+    const angleEl = document.createElement("span");
+    angleEl.className = "angle";
+    angleEl.textContent = (t > 0 ? "↻ " : "↺ ") + turnText(t);
+    row.append(rune, name, angleEl);
+    root.append(row);
+  });
 }
 
 function canControl() {
@@ -319,6 +342,7 @@ function applyPuzzle(puzzle, { animate = false } = {}) {
   lockedPlayerId = puzzle.lockedPlayerId;
   available = puzzle.available;
   revision = puzzle.revision;
+  drawRotations();
   const action = puzzle.lastAction;
   if (
     animate &&
