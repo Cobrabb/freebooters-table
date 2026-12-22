@@ -114,9 +114,11 @@ export function canViewNote(
   note: NoteRow | NoteSummary,
   playerId: string,
   asJudge: boolean,
+  judgeOwned = false,
 ): boolean {
   if (asJudge) return true;
   if (note.ownerId === playerId) return true;
+  if (judgeOwned) return false;
   return note.visibility === "public" || note.visibility === "open";
 }
 
@@ -124,9 +126,11 @@ export function canEditNote(
   note: NoteRow | NoteSummary,
   playerId: string,
   asJudge: boolean,
+  judgeOwned = false,
 ): boolean {
   if (asJudge) return true;
   if (note.ownerId === playerId) return true;
+  if (judgeOwned) return false;
   return note.visibility === "open";
 }
 
@@ -165,9 +169,12 @@ export function listVisibleNotes(
   db: AppDatabase,
   playerId: string,
   asJudge: boolean,
+  isJudgeOwned: (ownerId: string) => boolean = () => false,
 ): NoteSummary[] {
   return listNotes(db)
-    .filter((n) => canViewNote(n, playerId, asJudge))
+    .filter((n) =>
+      canViewNote(n, playerId, asJudge, isJudgeOwned(n.ownerId)),
+    )
     .map(toNoteSummary);
 }
 
@@ -345,6 +352,27 @@ export function deleteNote(
   if (!existing) return { ok: false, error: "not_found" };
   db.prepare(`DELETE FROM notes WHERE id = ?`).run(id);
   return { ok: true, id };
+}
+
+/** Judge: move one note to a new owner. */
+export function setNoteOwner(
+  db: AppDatabase,
+  id: string,
+  ownerId: string,
+  ownerName: string,
+): NoteWriteResult {
+  const existing = getNote(db, id);
+  if (!existing) return { ok: false, error: "not_found" };
+  const target = String(ownerId || "").trim();
+  if (!target) return { ok: false, error: "bad_owner" };
+  const label = ownerName.trim().slice(0, 32) || "Player";
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE notes
+     SET owner_id = ?, owner_name = ?, updated_at = ?, revision = ?
+     WHERE id = ?`,
+  ).run(target, label, now, nextRevision(existing.revision), id);
+  return { ok: true, note: getNote(db, id)! };
 }
 
 export function touchNoteOwnerName(

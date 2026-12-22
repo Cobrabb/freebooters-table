@@ -19,6 +19,7 @@ export type CharacterRow = {
   archived: boolean;
   dead: boolean;
   inheritanceClaimed: boolean;
+  offerable: boolean;
   document: CharacterDocument;
   revision: number;
   createdAt: string;
@@ -35,6 +36,7 @@ export type CharacterSummary = {
   archived: boolean;
   dead: boolean;
   inheritanceClaimed: boolean;
+  offerable: boolean;
   stash: number;
   revision: number;
   updatedAt: string;
@@ -66,6 +68,7 @@ type CharacterDbRow = {
   archived?: number | null;
   dead?: number | null;
   inheritance_claimed?: number | null;
+  offerable?: number | null;
   document_json: string;
   revision?: number | null;
   created_at: string;
@@ -88,6 +91,7 @@ function parseRow(row: CharacterDbRow): CharacterRow {
     archived: Number(row.archived) === 1,
     dead: Number(row.dead) === 1,
     inheritanceClaimed: Number(row.inheritance_claimed) === 1,
+    offerable: Number(row.offerable) === 1,
     document,
     revision: Math.max(1, Math.floor(Number(row.revision) || 1)),
     createdAt: row.created_at,
@@ -108,6 +112,7 @@ function toSummary(full: CharacterRow): CharacterSummary {
     archived,
     dead: full.dead,
     inheritanceClaimed: full.inheritanceClaimed,
+    offerable: full.offerable,
     stash: Math.max(
       0,
       Math.min(100, Math.floor(Number(full.document.silver_in_stash) || 0)),
@@ -143,7 +148,7 @@ function gateWrite(
   return null;
 }
 
-const CHARACTER_SELECT = `SELECT id, owner_id, owner_name, name, archived, dead, inheritance_claimed, document_json, revision, created_at, updated_at
+const CHARACTER_SELECT = `SELECT id, owner_id, owner_name, name, archived, dead, inheritance_claimed, offerable, document_json, revision, created_at, updated_at
        FROM characters`;
 
 export function listCharacters(db: AppDatabase): CharacterSummary[] {
@@ -175,8 +180,8 @@ export function createCharacter(
   const now = new Date().toISOString();
   const label = ownerName.trim().slice(0, 32) || "Player";
   db.prepare(
-    `INSERT INTO characters (id, owner_id, owner_name, name, archived, dead, inheritance_claimed, document_json, revision, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 0, 0, 0, ?, 1, ?, ?)`,
+    `INSERT INTO characters (id, owner_id, owner_name, name, archived, dead, inheritance_claimed, offerable, document_json, revision, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 0, 0, 0, 0, ?, 1, ?, ?)`,
   ).run(
     id,
     ownerId,
@@ -528,6 +533,27 @@ export function transferSeatOwnership(
       fromOwnerId,
     );
   return { ok: true, moved: result.changes };
+}
+
+/** Judge: move one sheet to a new owner. Clears offerable. */
+export function setCharacterOwner(
+  db: AppDatabase,
+  id: string,
+  ownerId: string,
+  ownerName: string,
+): CharacterWriteResult {
+  const existing = getCharacter(db, id);
+  if (!existing) return { ok: false, error: "not_found" };
+  const target = String(ownerId || "").trim();
+  if (!target) return { ok: false, error: "bad_owner" };
+  const label = ownerName.trim().slice(0, 32) || "Player";
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE characters
+     SET owner_id = ?, owner_name = ?, offerable = 0, updated_at = ?, revision = ?
+     WHERE id = ?`,
+  ).run(target, label, now, nextRevision(existing.revision), id);
+  return { ok: true, character: getCharacter(db, id)! };
 }
 
 /** Permanently remove a character sheet (judge power). */

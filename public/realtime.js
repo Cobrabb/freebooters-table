@@ -67,6 +67,7 @@ export function connectTableSocket({
       case "character.created":
       case "character.updated":
       case "character.deleted":
+      case "offer.updated":
         onCharacter?.(msg);
         break;
       case "note.created":

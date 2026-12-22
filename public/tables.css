@@ -221,8 +221,23 @@
 
 .tables-pane__error[hidden],
 .tables-pane__dungeon-error[hidden],
-.tables-pane__creature-error[hidden] {
+.tables-pane__creature-error[hidden],
+.tables-pane__offer-error[hidden] {
   display: none !important;
+}
+
+.tables-pane__offer-sheets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.tables-pane__offer-error {
+  margin: 0;
+  color: #8a2b2b;
+  font-size: 0.9rem;
 }
 
 .tables-pane__results {

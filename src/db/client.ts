@@ -109,6 +109,11 @@ function migrate(db: AppDatabase): void {
       `ALTER TABLE characters ADD COLUMN revision INTEGER NOT NULL DEFAULT 1`,
     );
   }
+  if (!colNames.has("offerable")) {
+    db.exec(
+      `ALTER TABLE characters ADD COLUMN offerable INTEGER NOT NULL DEFAULT 0`,
+    );
+  }
 
   // Feedback / suggestions (Slice B). Judge moderation (Slice C) uses these names.
   db.exec(`
@@ -205,9 +210,33 @@ function migrate(db: AppDatabase): void {
     CREATE INDEX IF NOT EXISTS whiteboards_updated_at_idx ON whiteboards (updated_at DESC);
   `);
 
+  // Judge-owned documents + spare-sheet offers. Additive; CI on main applies this.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS judge_owners (
+      player_id TEXT PRIMARY KEY NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sheet_offer (
+      id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+      player_id TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sheet_offer_items (
+      character_id TEXT PRIMARY KEY NOT NULL
+    );
+  `);
+  db.exec(`
+    INSERT OR IGNORE INTO judge_owners (player_id)
+    SELECT DISTINCT player_id FROM sessions
+    WHERE role = 'judge'
+      AND player_id IS NOT NULL
+      AND TRIM(player_id) != ''
+  `);
+
   const upsertSchema = db.prepare(
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "14" });
+  upsertSchema.run({ key: "schema_version", value: "15" });
 }

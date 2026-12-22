@@ -9,12 +9,28 @@ import { resolvePlayerId } from "../auth/player.js";
 import {
   getCharacter,
   listCharacters,
+  setCharacterOwner,
   setInheritanceClaimed,
   touchOwnerName,
   transferSeatOwnership,
 } from "../characters/store.js";
-import { touchNoteOwnerName } from "../notes/store.js";
-import { touchWhiteboardOwnerName } from "../whiteboards/store.js";
+import {
+  getNote,
+  setNoteOwner,
+  touchNoteOwnerName,
+} from "../notes/store.js";
+import {
+  getWhiteboard,
+  setWhiteboardOwner,
+  touchWhiteboardOwnerName,
+} from "../whiteboards/store.js";
+import { isJudgeOwner, rememberJudgeOwner } from "./owners.js";
+import {
+  getActiveOffer,
+  listOfferableSheets,
+  offerAvailableSheets,
+} from "../offers/store.js";
+import { removeOfferItem } from "../offers/store.js";
 import { combinePublicRolls, type PublicRollPart } from "../dice/feed.js";
 import { parseFormula, rollDice } from "../dice/roll.js";
 import {
@@ -36,6 +52,9 @@ export type JudgeEventSink = {
   /** Live presence rename for a connected ft_player id. */
   setPlayerDisplayName?: (playerId: string, displayName: string) => boolean;
   broadcastCharacter?: (payload: unknown) => void;
+  broadcastNote?: (payload: unknown) => void;
+  broadcastWhiteboard?: (payload: unknown) => void;
+  broadcastOffer?: (payload: unknown) => void;
   /** Public dice only. Treasure lines stay on the judge's HTTP response. */
   broadcastRoll?: (event: {
     roller: string;
@@ -61,6 +80,10 @@ export function createJudgeRouter(
 ): Router {
   const router = Router();
   router.use(requireJudge(env, db));
+  router.use((req: AuthedRequest, res, next) => {
+    rememberJudgeOwner(db, resolvePlayerId(req, res, env));
+    next();
+  });
 
   /**
    * Cookie-clear reconnect: move a disconnected player's sheets onto a
@@ -447,7 +470,218 @@ export function createJudgeRouter(
     stream.pipe(res);
   });
 
+  router.get("/offer", (req: AuthedRequest, res) => {
+    const offer = getActiveOffer(db);
+    const sheets = listOfferableSheets(db).map((c) => ({
+      id: c.id,
+      name: c.name,
+      class: c.document.class,
+      level: c.document.level,
+    }));
+    res.json({
+      ok: true,
+      sheets,
+      offer: offer
+        ? {
+            playerId: offer.playerId,
+            characterIds: offer.characterIds,
+            createdAt: offer.createdAt,
+          }
+        : null,
+      players: listOfferTargets(db),
+    });
+  });
+
+  router.post("/offer", (req: AuthedRequest, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const playerId =
+      typeof body.playerId === "string" ? body.playerId.trim() : "";
+    const result = offerAvailableSheets(db, playerId);
+    if (!result.ok) {
+      res.status(400).json({ ok: false, error: result.error });
+      return;
+    }
+    events.broadcastOffer?.({ type: "offer.updated" });
+    res.json({ ok: true, offer: result.offer });
+  });
+
+  router.post("/seize", (req: AuthedRequest, res) => {
+    const judgeId = resolvePlayerId(req, res, env);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const kind = typeof body.kind === "string" ? body.kind : "";
+    const id = typeof body.id === "string" ? body.id.trim() : "";
+    const ownerName =
+      typeof body.ownerName === "string" && body.ownerName.trim()
+        ? body.ownerName.trim()
+        : "Judge";
+    const moved = transferDocument(db, kind, id, judgeId, ownerName);
+    if (!moved.ok) {
+      res
+        .status(moved.error === "not_found" ? 404 : 400)
+        .json({ ok: false, error: moved.error });
+      return;
+    }
+    if (kind === "character") removeOfferItem(db, id);
+    broadcastMoved(events, kind, moved.payload);
+    events.broadcastOffer?.({ type: "offer.updated" });
+    res.json({ ok: true, kind, id });
+  });
+
+  router.post("/grant", (req: AuthedRequest, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const kind = typeof body.kind === "string" ? body.kind : "";
+    const id = typeof body.id === "string" ? body.id.trim() : "";
+    const playerId =
+      typeof body.playerId === "string" ? body.playerId.trim() : "";
+    const ownerName =
+      typeof body.ownerName === "string" ? body.ownerName : "Player";
+    if (!playerId) {
+      res.status(400).json({ ok: false, error: "bad_owner" });
+      return;
+    }
+    if (isJudgeOwner(db, playerId)) {
+      res.status(400).json({ ok: false, error: "cannot_grant_judge" });
+      return;
+    }
+    const moved = transferDocument(db, kind, id, playerId, ownerName);
+    if (!moved.ok) {
+      res
+        .status(moved.error === "not_found" ? 404 : 400)
+        .json({ ok: false, error: moved.error });
+      return;
+    }
+    if (kind === "character") removeOfferItem(db, id);
+    broadcastMoved(events, kind, moved.payload);
+    events.broadcastOffer?.({ type: "offer.updated" });
+    res.json({ ok: true, kind, id, playerId });
+  });
+
   return router;
+}
+
+function listOfferTargets(
+  db: AppDatabase,
+): Array<{ playerId: string; name: string }> {
+  const names = new Map<string, string>();
+  const add = (playerId: string, name: string) => {
+    if (!playerId || isJudgeOwner(db, playerId)) return;
+    if (!names.has(playerId)) names.set(playerId, name || "Player");
+  };
+  const chars = db
+    .prepare(
+      `SELECT owner_id, owner_name FROM characters ORDER BY updated_at DESC`,
+    )
+    .all() as Array<{ owner_id: string; owner_name: string }>;
+  for (const row of chars) add(row.owner_id, row.owner_name);
+  const notes = db
+    .prepare(`SELECT owner_id, owner_name FROM notes ORDER BY updated_at DESC`)
+    .all() as Array<{ owner_id: string; owner_name: string }>;
+  for (const row of notes) add(row.owner_id, row.owner_name);
+  const boards = db
+    .prepare(
+      `SELECT owner_id, owner_name FROM whiteboards ORDER BY updated_at DESC`,
+    )
+    .all() as Array<{ owner_id: string; owner_name: string }>;
+  for (const row of boards) add(row.owner_id, row.owner_name);
+  const sessions = db
+    .prepare(
+      `SELECT player_id FROM sessions
+       WHERE role = 'player' AND player_id IS NOT NULL AND TRIM(player_id) != ''`,
+    )
+    .all() as Array<{ player_id: string }>;
+  for (const row of sessions) add(row.player_id, names.get(row.player_id) || "Player");
+  return [...names.entries()].map(([playerId, name]) => ({ playerId, name }));
+}
+
+function transferDocument(
+  db: AppDatabase,
+  kind: string,
+  id: string,
+  ownerId: string,
+  ownerName: string,
+):
+  | { ok: true; payload: Record<string, unknown> }
+  | { ok: false; error: string } {
+  if (!id) return { ok: false, error: "not_found" };
+  if (kind === "character") {
+    const result = setCharacterOwner(db, id, ownerId, ownerName);
+    if (!result.ok) return result;
+    const c = result.character;
+    return {
+      ok: true,
+      payload: {
+        id: c.id,
+        ownerId: c.ownerId,
+        ownerName: c.ownerName,
+        name: c.name,
+        class: c.document.class,
+        level: c.document.level,
+        archived: c.archived || c.dead,
+        dead: c.dead,
+        offerable: c.offerable,
+        revision: c.revision,
+        updatedAt: c.updatedAt,
+        document: c.document,
+      },
+    };
+  }
+  if (kind === "note") {
+    if (!getNote(db, id)) return { ok: false, error: "not_found" };
+    const result = setNoteOwner(db, id, ownerId, ownerName);
+    if (!result.ok) return result;
+    const n = result.note;
+    return {
+      ok: true,
+      payload: {
+        id: n.id,
+        ownerId: n.ownerId,
+        ownerName: n.ownerName,
+        name: n.name,
+        visibility: n.visibility,
+        archived: n.archived,
+        revision: n.revision,
+        updatedAt: n.updatedAt,
+      },
+    };
+  }
+  if (kind === "whiteboard") {
+    if (!getWhiteboard(db, id)) return { ok: false, error: "not_found" };
+    const result = setWhiteboardOwner(db, id, ownerId, ownerName);
+    if (!result.ok) return result;
+    const b = result.board;
+    return {
+      ok: true,
+      payload: {
+        id: b.id,
+        ownerId: b.ownerId,
+        ownerName: b.ownerName,
+        name: b.name,
+        visibility: b.visibility,
+        archived: b.archived,
+        revision: b.revision,
+        updatedAt: b.updatedAt,
+      },
+    };
+  }
+  return { ok: false, error: "bad_kind" };
+}
+
+function broadcastMoved(
+  events: JudgeEventSink,
+  kind: string,
+  payload: Record<string, unknown>,
+): void {
+  if (kind === "character") {
+    events.broadcastCharacter?.({ type: "character.updated", character: payload });
+    return;
+  }
+  if (kind === "note") {
+    events.broadcastNote?.({ type: "note.updated", note: payload });
+    return;
+  }
+  if (kind === "whiteboard") {
+    events.broadcastWhiteboard?.({ type: "whiteboard.updated", board: payload });
+  }
 }
 
 function publishTableRolls(

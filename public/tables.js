@@ -152,6 +152,21 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
             <p class="tables-pane__creature-error" hidden role="alert"></p>
           </div>
         </details>
+        <details class="tables-pane__carrot" open>
+          <summary class="tables-pane__carrot-summary">
+            <span class="carrot" aria-hidden="true"></span>
+            <span>Offer sheets</span>
+          </summary>
+          <div class="tables-pane__tool tables-pane__offer">
+            <ul class="tables-pane__offer-sheets"></ul>
+            <label class="tables-pane__field tables-pane__field-grow">
+              Player
+              <select class="tables-pane__offer-player"></select>
+            </label>
+            <button type="button" class="die-btn die-btn-wide tables-pane__offer-send">Offer</button>
+            <p class="tables-pane__offer-error" hidden role="alert"></p>
+          </div>
+        </details>
       </div>
       <div class="tables-pane__results" aria-live="polite"></div>
     </div>
@@ -175,10 +190,70 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   const creatureWildInput = pane.querySelector(".tables-pane__creature-wild");
   const creatureBtn = pane.querySelector(".tables-pane__creature-generate");
   const creatureErrorEl = pane.querySelector(".tables-pane__creature-error");
+  const offerSheetsEl = pane.querySelector(".tables-pane__offer-sheets");
+  const offerPlayerEl = pane.querySelector(".tables-pane__offer-player");
+  const offerBtn = pane.querySelector(".tables-pane__offer-send");
+  const offerErrorEl = pane.querySelector(".tables-pane__offer-error");
 
   function setOpen(open) {
     pane.hidden = !open;
     root.classList.toggle("tables-pane-open", open);
+    if (open) refreshOffer().catch(() => {});
+  }
+
+  async function refreshOffer() {
+    if (!getIsJudge?.()) return;
+    const res = await fetch("/api/judge/offer", { credentials: "same-origin" });
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    const sheets = Array.isArray(data.sheets) ? data.sheets : [];
+    const players = Array.isArray(data.players) ? data.players : [];
+    if (offerSheetsEl) {
+      offerSheetsEl.replaceChildren(
+        ...sheets.map((sheet) => {
+          const li = document.createElement("li");
+          li.textContent = sheet.name || "Sheet";
+          return li;
+        }),
+      );
+    }
+    if (offerPlayerEl) {
+      const prev = offerPlayerEl.value;
+      offerPlayerEl.replaceChildren();
+      for (const player of players) {
+        const opt = document.createElement("option");
+        opt.value = player.playerId;
+        opt.textContent = player.name || "Player";
+        offerPlayerEl.append(opt);
+      }
+      if ([...offerPlayerEl.options].some((o) => o.value === prev)) {
+        offerPlayerEl.value = prev;
+      }
+    }
+  }
+
+  async function sendOffer() {
+    const playerId = offerPlayerEl?.value || "";
+    setError(offerErrorEl, "");
+    const res = await fetch("/api/judge/offer", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ playerId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const message =
+        data.error === "no_sheets"
+          ? "No sheets available"
+          : data.error === "bad_owner"
+            ? "Choose a player"
+            : "Offer failed";
+      setError(offerErrorEl, message);
+      onStatus?.(message, "err");
+      return;
+    }
+    await refreshOffer();
   }
 
   function setError(el, message) {
@@ -532,6 +607,13 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
       onStatus?.(message, "err");
     });
   });
+  offerBtn?.addEventListener("click", () => {
+    sendOffer().catch((err) => {
+      const message = err instanceof Error ? err.message : "Offer failed";
+      setError(offerErrorEl, message);
+      onStatus?.(message, "err");
+    });
+  });
 
-  return { open, isOpen, clearAndClose, addDiceRoll };
+  return { open, isOpen, clearAndClose, addDiceRoll, refreshOffer };
 }

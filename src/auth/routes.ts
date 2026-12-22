@@ -14,6 +14,7 @@ import {
   type SessionRole,
 } from "./session.js";
 import { resolvePlayerId } from "./player.js";
+import { rememberJudgeOwner } from "../judge/owners.js";
 
 export function createAuthRouter(
   env: AppEnv,
@@ -78,6 +79,7 @@ export function createAuthRouter(
       userAgent: clientUserAgent(req),
       playerId,
     });
+    if (role === "judge") rememberJudgeOwner(db, playerId);
     setSessionCookie(res, env, token);
     res.json({
       ok: true,

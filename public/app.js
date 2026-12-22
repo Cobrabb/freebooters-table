@@ -728,6 +728,71 @@ async function takeoverSeat(fromOwnerId, toOwnerId, toOwnerName) {
   );
 }
 
+async function setOfferable(id, offerable) {
+  const res = await fetch(`/api/characters/${id}/offerable`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ offerable }),
+  });
+  if (!res.ok) {
+    setWsStatus(`Offer mark failed (${res.status})`, "err");
+    await refreshCharacters();
+    return;
+  }
+  await refreshCharacters();
+  tablesPane?.refreshOffer?.();
+}
+
+async function takeControl(id) {
+  const res = await fetch(`/api/characters/${id}/take`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ownerName: getDisplayName() }),
+  });
+  if (!res.ok) {
+    setWsStatus(`Take control failed (${res.status})`, "err");
+    await refreshCharacters();
+    return;
+  }
+  const data = await res.json().catch(() => ({}));
+  await refreshCharacters();
+  if (data.character) await table.openCharacterTab(data.character);
+}
+
+async function seizeDocument(kind, id) {
+  const res = await fetch("/api/judge/seize", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind, id, ownerName: getDisplayName() }),
+  });
+  if (!res.ok) {
+    setWsStatus(`Seize failed (${res.status})`, "err");
+    return;
+  }
+  await refreshCharacters();
+  await refreshNotes();
+  await refreshWhiteboards();
+}
+
+async function grantDocument(kind, id, playerId, ownerName) {
+  const res = await fetch("/api/judge/grant", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind, id, playerId, ownerName }),
+  });
+  if (!res.ok) {
+    setWsStatus(`Grant failed (${res.status})`, "err");
+    return;
+  }
+  await refreshCharacters();
+  await refreshNotes();
+  await refreshWhiteboards();
+}
+
 async function deleteCharacter(id, name) {
   if (!window.confirm("Are you sure?")) {
     return;
@@ -956,6 +1021,10 @@ const table = createTableShell({
   onDeleteWhiteboard: deleteWhiteboard,
   onTakeoverSeat: takeoverSeat,
   onEditPlayer: editPlayer,
+  onSetOfferable: setOfferable,
+  onTakeControl: takeControl,
+  onSeizeDocument: seizeDocument,
+  onGrantDocument: grantDocument,
   onClearSuggestions: clearSuggestions,
   onRemoveSuggestion: removeSuggestion,
   getIsJudge: () => isJudge,
@@ -1044,6 +1113,13 @@ function startRealtime() {
       if (isJudge) tablesPane?.addDiceRoll?.(roll);
     },
     onCharacter(msg) {
+      if (msg.type === "offer.updated") {
+        refreshCharacters().catch(() => {});
+        refreshNotes().catch(() => {});
+        refreshWhiteboards().catch(() => {});
+        tablesPane?.refreshOffer?.();
+        return;
+      }
       if (msg.type === "character.created") {
         refreshCharacters().catch(() => {});
         return;

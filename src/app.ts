@@ -55,7 +55,9 @@ export function createApp(
     JudgeEventSink &
     NoteEventSink &
     ShopEventSink &
-    WhiteboardEventSink = {},
+    WhiteboardEventSink & {
+      broadcastOffer?: (payload: unknown) => void;
+    } = {},
 ) {
   const app = express();
   const limiter = new PinRateLimiter(
