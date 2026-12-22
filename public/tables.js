@@ -160,7 +160,6 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
             <span>Offer sheets</span>
           </summary>
           <div class="tables-pane__tool tables-pane__offer">
-            <ul class="tables-pane__offer-sheets"></ul>
             <button type="button" class="die-btn die-btn-wide tables-pane__offer-send">Offer</button>
             <div class="tables-pane__offer-pick">
               <span class="tables-pane__offer-pick-label">Player</span>
@@ -193,11 +192,11 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   const creatureWildInput = pane.querySelector(".tables-pane__creature-wild");
   const creatureBtn = pane.querySelector(".tables-pane__creature-generate");
   const creatureErrorEl = pane.querySelector(".tables-pane__creature-error");
-  const offerSheetsEl = pane.querySelector(".tables-pane__offer-sheets");
   const offerPlayerBtn = pane.querySelector(".tables-pane__offer-player");
   const offerPlayerMenu = pane.querySelector(".tables-pane__offer-player-menu");
   const offerBtn = pane.querySelector(".tables-pane__offer-send");
   const offerErrorEl = pane.querySelector(".tables-pane__offer-error");
+  let offerActive = false;
 
   function setOpen(open) {
     pane.hidden = !open;
@@ -210,17 +209,9 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
     const res = await fetch("/api/judge/offer", { credentials: "same-origin" });
     if (!res.ok) return;
     const data = await res.json().catch(() => ({}));
-    const sheets = Array.isArray(data.sheets) ? data.sheets : [];
     const players = Array.isArray(data.players) ? data.players : [];
-    if (offerSheetsEl) {
-      offerSheetsEl.replaceChildren(
-        ...sheets.map((sheet) => {
-          const li = document.createElement("li");
-          li.textContent = sheet.name || "Sheet";
-          return li;
-        }),
-      );
-    }
+    offerActive = !!(data.offer && data.offer.playerId);
+    if (offerBtn) offerBtn.textContent = offerActive ? "Cancel Offer" : "Offer";
     if (!players.some((player) => player.playerId === offerPlayerId)) {
       offerPlayerId = players[0]?.playerId || "";
     }
@@ -254,8 +245,23 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   }
 
   async function sendOffer() {
-    const playerId = offerPlayerId || "";
     setError(offerErrorEl, "");
+    if (offerActive) {
+      const res = await fetch("/api/judge/offer/cancel", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const message = "Cancel failed";
+        setError(offerErrorEl, message);
+        onStatus?.(message, "err");
+        return;
+      }
+      await refreshOffer();
+      return;
+    }
+    const playerId = offerPlayerId || "";
     const res = await fetch("/api/judge/offer", {
       method: "POST",
       credentials: "same-origin",
@@ -269,9 +275,12 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
           ? "No sheets available"
           : data.error === "bad_owner"
             ? "Choose a player"
-            : "Offer failed";
+            : data.error === "offer_active"
+              ? "Offer already active"
+              : "Offer failed";
       setError(offerErrorEl, message);
       onStatus?.(message, "err");
+      await refreshOffer();
       return;
     }
     await refreshOffer();

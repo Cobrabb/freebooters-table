@@ -124,11 +124,11 @@ export function offerAvailableSheets(
   const target = String(playerId || "").trim();
   if (!target) return { ok: false, error: "bad_owner" };
   if (isJudgeOwner(db, target)) return { ok: false, error: "cannot_offer_judge" };
-  const sheets = offerableJudgeSheets(db);
-  if (sheets.length === 0) return { ok: false, error: "no_sheets" };
-  const now = new Date().toISOString();
-  const tx = db.transaction(() => {
-    clearOffer(db);
+  const tx = db.transaction((): OfferWriteResult => {
+    if (getActiveOffer(db)) return { ok: false, error: "offer_active" };
+    const sheets = offerableJudgeSheets(db);
+    if (sheets.length === 0) return { ok: false, error: "no_sheets" };
+    const now = new Date().toISOString();
     db.prepare(
       `INSERT INTO sheet_offer (id, player_id, created_at) VALUES (1, ?, ?)`,
     ).run(target, now);
@@ -136,9 +136,17 @@ export function offerAvailableSheets(
       `INSERT INTO sheet_offer_items (character_id) VALUES (?)`,
     );
     for (const sheet of sheets) insert.run(sheet.id);
+    return { ok: true, offer: getActiveOffer(db) };
   });
-  tx();
-  return { ok: true, offer: getActiveOffer(db) };
+  return tx.immediate();
+}
+
+export function cancelOffer(db: AppDatabase): OfferWriteResult {
+  const tx = db.transaction((): OfferWriteResult => {
+    clearOffer(db);
+    return { ok: true, offer: null };
+  });
+  return tx.immediate();
 }
 
 export function takeOfferedSheet(
@@ -147,32 +155,44 @@ export function takeOfferedSheet(
   characterId: string,
   ownerName: string,
 ): OfferWriteResult {
-  const offer = getActiveOffer(db);
-  if (!offer || offer.playerId !== playerId) {
-    return { ok: false, error: "no_offer" };
-  }
-  if (!offer.characterIds.includes(characterId)) {
-    return { ok: false, error: "not_offered" };
-  }
-  const character = getCharacter(db, characterId);
-  if (!character) return { ok: false, error: "not_found" };
-  if (!isJudgeOwner(db, character.ownerId)) {
-    return { ok: false, error: "not_judge_sheet" };
-  }
   const label = ownerName.trim().slice(0, 32) || "Player";
-  const now = new Date().toISOString();
-  const tx = db.transaction(() => {
-    db.prepare(
-      `UPDATE characters
-       SET owner_id = ?, owner_name = ?, offerable = 0, updated_at = ?, revision = ?
-       WHERE id = ?`,
-    ).run(playerId, label, now, nextRevision(character.revision), characterId);
+  const tx = db.transaction((): OfferWriteResult => {
+    const offer = getActiveOffer(db);
+    if (!offer || offer.playerId !== playerId) {
+      return { ok: false, error: "no_offer" };
+    }
+    if (!offer.characterIds.includes(characterId)) {
+      return { ok: false, error: "not_offered" };
+    }
+    const character = getCharacter(db, characterId);
+    if (!character) return { ok: false, error: "not_found" };
+    if (!isJudgeOwner(db, character.ownerId)) {
+      return { ok: false, error: "not_judge_sheet" };
+    }
+    const now = new Date().toISOString();
+    const moved = db
+      .prepare(
+        `UPDATE characters
+         SET owner_id = ?, owner_name = ?, offerable = 0, updated_at = ?, revision = ?
+         WHERE id = ? AND owner_id = ?`,
+      )
+      .run(
+        playerId,
+        label,
+        now,
+        nextRevision(character.revision),
+        characterId,
+        character.ownerId,
+      );
+    if (moved.changes !== 1) {
+      return { ok: false, error: "not_judge_sheet" };
+    }
     clearOffer(db);
+    return {
+      ok: true,
+      offer: null,
+      character: getCharacter(db, characterId)!,
+    };
   });
-  tx();
-  return {
-    ok: true,
-    offer: null,
-    character: getCharacter(db, characterId)!,
-  };
+  return tx.immediate();
 }

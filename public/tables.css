@@ -226,14 +226,6 @@
   display: none !important;
 }
 
-.tables-pane__offer-sheets {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.2rem;
-}
-
 .tables-pane__offer-send {
   align-self: flex-start;
   flex-shrink: 0;

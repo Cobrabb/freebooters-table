@@ -29,6 +29,7 @@ import {
   getActiveOffer,
   listOfferableSheets,
   offerAvailableSheets,
+  cancelOffer,
 } from "../offers/store.js";
 import { removeOfferItem } from "../offers/store.js";
 import { combinePublicRolls, type PublicRollPart } from "../dice/feed.js";
@@ -503,6 +504,12 @@ export function createJudgeRouter(
     }
     events.broadcastOffer?.({ type: "offer.updated" });
     res.json({ ok: true, offer: result.offer });
+  });
+
+  router.post("/offer/cancel", (_req: AuthedRequest, res) => {
+    cancelOffer(db);
+    events.broadcastOffer?.({ type: "offer.updated" });
+    res.json({ ok: true, offer: null });
   });
 
   router.post("/seize", (req: AuthedRequest, res) => {

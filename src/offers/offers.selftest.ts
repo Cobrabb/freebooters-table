@@ -13,6 +13,7 @@ import {
   getActiveOffer,
   listOfferableSheets,
   offerAvailableSheets,
+  cancelOffer,
   setCharacterOfferable,
   takeOfferedSheet,
 } from "./store.js";
@@ -70,6 +71,20 @@ assert.equal(canViewCharacter(db, spareB, playerId, false), true);
 assert.equal(canViewCharacter(db, follower, playerId, false), false);
 assert.equal(canViewCharacter(db, spareA, otherId, false), false);
 
+const second = offerAvailableSheets(db, otherId);
+assert.equal(second.ok, false);
+if (!second.ok) assert.equal(second.error, "offer_active");
+assert.equal(getActiveOffer(db)?.playerId, playerId);
+
+const cancelled = cancelOffer(db);
+assert.equal(cancelled.ok, true);
+assert.equal(getActiveOffer(db), null);
+assert.equal(canViewCharacter(db, spareA, playerId, false), false);
+assert.equal(canViewCharacter(db, spareB, playerId, false), false);
+
+const reoffered = offerAvailableSheets(db, playerId);
+assert.equal(reoffered.ok, true);
+
 const taken = takeOfferedSheet(db, playerId, spareA.id, "Bea");
 assert.equal(taken.ok, true);
 assert.equal(getCharacter(db, spareA.id)?.ownerId, playerId);
@@ -80,6 +95,11 @@ assert.equal(
   canViewCharacter(db, getCharacter(db, spareA.id)!, playerId, false),
   true,
 );
+
+const afterTake = cancelOffer(db);
+assert.equal(afterTake.ok, true);
+assert.equal(getCharacter(db, spareA.id)?.ownerId, playerId);
+assert.equal(getActiveOffer(db), null);
 
 db.close();
 fs.rmSync(tmpDir, { recursive: true, force: true });
