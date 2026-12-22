@@ -22,6 +22,7 @@ import {
   type WhiteboardRow,
   type WhiteboardWriteResult,
 } from "./store.js";
+import { isJudgeOwner, rememberJudgeOwner } from "../judge/owners.js";
 
 export type WhiteboardEventSink = {
   broadcastWhiteboard?: (payload: unknown) => void;
@@ -44,19 +45,31 @@ function readExpectedRevision(body: Record<string, unknown>): number | undefined
   );
 }
 
-function boardFlags(board: WhiteboardRow, playerId: string, asJudge: boolean) {
+function boardFlags(
+  db: AppDatabase,
+  board: WhiteboardRow,
+  playerId: string,
+  asJudge: boolean,
+) {
   const ownedByMe = board.ownerId === playerId;
+  const judgeOwned = isJudgeOwner(db, board.ownerId);
   return {
     ownedByMe,
-    canEdit: canEditWhiteboard(board, playerId, asJudge),
-    canView: canViewWhiteboard(board, playerId, asJudge),
+    canEdit: canEditWhiteboard(board, playerId, asJudge, judgeOwned),
+    canView: canViewWhiteboard(board, playerId, asJudge, judgeOwned),
+    judgeOwned,
   };
 }
 
-function boardResponse(board: WhiteboardRow, playerId: string, asJudge: boolean) {
+function boardResponse(
+  db: AppDatabase,
+  board: WhiteboardRow,
+  playerId: string,
+  asJudge: boolean,
+) {
   return {
     ...board,
-    ...boardFlags(board, playerId, asJudge),
+    ...boardFlags(db, board, playerId, asJudge),
   };
 }
 
@@ -68,6 +81,7 @@ function summaryForBroadcast(board: WhiteboardRow, includeDocument: boolean) {
 }
 
 function conflictPayload(
+  db: AppDatabase,
   result: Extract<WhiteboardWriteResult, { ok: false }>,
   playerId: string,
   asJudge: boolean,
@@ -84,7 +98,7 @@ function conflictPayload(
     ok: false as const,
     error: result.error,
     revision: result.revision ?? board.revision,
-    board: boardResponse(board, playerId, asJudge),
+    board: boardResponse(db, board, playerId, asJudge),
   };
 }
 
@@ -99,13 +113,23 @@ export function createWhiteboardsRouter(
   router.get("/", (req: AuthedRequest, res) => {
     const playerId = resolvePlayerId(req, res, env);
     const asJudge = isJudgeSession(req.session);
-    const whiteboards = listVisibleWhiteboards(db, playerId, asJudge).map(
-      (b) => ({
-        ...b,
-        ownedByMe: b.ownerId === playerId,
-        canEdit: canEditWhiteboard(b, playerId, asJudge),
-      }),
-    );
+    if (asJudge) rememberJudgeOwner(db, playerId);
+    const whiteboards = listVisibleWhiteboards(
+      db,
+      playerId,
+      asJudge,
+      (ownerId) => isJudgeOwner(db, ownerId),
+    ).map((b) => ({
+      ...b,
+      ownedByMe: b.ownerId === playerId,
+      canEdit: canEditWhiteboard(
+        b,
+        playerId,
+        asJudge,
+        isJudgeOwner(db, b.ownerId),
+      ),
+      judgeOwned: isJudgeOwner(db, b.ownerId),
+    }));
     res.json({
       ok: true,
       playerId,
@@ -126,6 +150,7 @@ export function createWhiteboardsRouter(
       typeof body.ownerName === "string" ? body.ownerName : "Player";
     const visibility: WhiteboardVisibility =
       parseVisibility(body.visibility) ?? "private";
+    if (isJudgeSession(req.session)) rememberJudgeOwner(db, playerId);
     const board = createWhiteboard(db, playerId, name, ownerName, visibility);
     events.broadcastWhiteboard?.({
       type: "whiteboard.created",
@@ -133,7 +158,7 @@ export function createWhiteboardsRouter(
     });
     res.status(201).json({
       ok: true,
-      board: boardResponse(board, playerId, isJudgeSession(req.session)),
+      board: boardResponse(db, board, playerId, isJudgeSession(req.session)),
     });
   });
 
@@ -146,13 +171,20 @@ export function createWhiteboardsRouter(
       res.status(404).json({ ok: false, error: "not_found" });
       return;
     }
-    if (!canViewWhiteboard(board, playerId, asJudge)) {
+    if (
+      !canViewWhiteboard(
+        board,
+        playerId,
+        asJudge,
+        isJudgeOwner(db, board.ownerId),
+      )
+    ) {
       res.status(403).json({ ok: false, error: "forbidden" });
       return;
     }
     res.json({
       ok: true,
-      board: boardResponse(board, playerId, asJudge),
+      board: boardResponse(db, board, playerId, asJudge),
     });
   });
 
@@ -174,7 +206,7 @@ export function createWhiteboardsRouter(
           .status(writeStatus(result))
           .json(
             result.error === REVISION_CONFLICT
-              ? conflictPayload(result, playerId, asJudge)
+              ? conflictPayload(db, result, playerId, asJudge)
               : { ok: false, error: result.error },
           );
         return;
@@ -185,8 +217,25 @@ export function createWhiteboardsRouter(
       });
       res.json({
         ok: true,
-        board: boardResponse(result.board, playerId, asJudge),
+        board: boardResponse(db, result.board, playerId, asJudge),
       });
+      return;
+    }
+
+    const existing = getWhiteboard(db, id);
+    if (!existing) {
+      res.status(404).json({ ok: false, error: "not_found" });
+      return;
+    }
+    if (
+      !canEditWhiteboard(
+        existing,
+        playerId,
+        asJudge,
+        isJudgeOwner(db, existing.ownerId),
+      )
+    ) {
+      res.status(403).json({ ok: false, error: "forbidden" });
       return;
     }
 
@@ -200,7 +249,7 @@ export function createWhiteboardsRouter(
         .status(writeStatus(result))
         .json(
           result.error === REVISION_CONFLICT
-            ? conflictPayload(result, playerId, asJudge)
+            ? conflictPayload(db, result, playerId, asJudge)
             : { ok: false, error: result.error },
         );
       return;
@@ -212,7 +261,7 @@ export function createWhiteboardsRouter(
     });
     res.json({
       ok: true,
-      board: boardResponse(result.board, playerId, asJudge),
+      board: boardResponse(db, result.board, playerId, asJudge),
     });
   });
 

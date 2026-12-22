@@ -33,7 +33,7 @@ assert.equal(colNames.has("player_id"), true);
 const schema = db
   .prepare(`SELECT value FROM meta WHERE key = ?`)
   .get("schema_version") as { value: string };
-assert.equal(schema.value, "14");
+assert.equal(schema.value, "15");
 
 function fakeReq(opts: {
   cookie?: string;

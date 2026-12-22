@@ -22,6 +22,7 @@ import {
   type NoteRow,
   type NoteWriteResult,
 } from "./store.js";
+import { isJudgeOwner, rememberJudgeOwner } from "../judge/owners.js";
 
 export type NoteEventSink = {
   broadcastNote?: (payload: unknown) => void;
@@ -43,19 +44,31 @@ function readExpectedRevision(body: Record<string, unknown>): number | undefined
   );
 }
 
-function noteFlags(note: NoteRow, playerId: string, asJudge: boolean) {
+function noteFlags(
+  db: AppDatabase,
+  note: NoteRow,
+  playerId: string,
+  asJudge: boolean,
+) {
   const ownedByMe = note.ownerId === playerId;
+  const judgeOwned = isJudgeOwner(db, note.ownerId);
   return {
     ownedByMe,
-    canEdit: canEditNote(note, playerId, asJudge),
-    canView: canViewNote(note, playerId, asJudge),
+    canEdit: canEditNote(note, playerId, asJudge, judgeOwned),
+    canView: canViewNote(note, playerId, asJudge, judgeOwned),
+    judgeOwned,
   };
 }
 
-function noteResponse(note: NoteRow, playerId: string, asJudge: boolean) {
+function noteResponse(
+  db: AppDatabase,
+  note: NoteRow,
+  playerId: string,
+  asJudge: boolean,
+) {
   return {
     ...note,
-    ...noteFlags(note, playerId, asJudge),
+    ...noteFlags(db, note, playerId, asJudge),
   };
 }
 
@@ -68,6 +81,7 @@ function summaryForBroadcast(note: NoteRow, includeDocument: boolean) {
 }
 
 function conflictPayload(
+  db: AppDatabase,
   result: Extract<NoteWriteResult, { ok: false }>,
   playerId: string,
   asJudge: boolean,
@@ -84,7 +98,7 @@ function conflictPayload(
     ok: false as const,
     error: result.error,
     revision: result.revision ?? note.revision,
-    note: noteResponse(note, playerId, asJudge),
+    note: noteResponse(db, note, playerId, asJudge),
   };
 }
 
@@ -99,10 +113,14 @@ export function createNotesRouter(
   router.get("/", (req: AuthedRequest, res) => {
     const playerId = resolvePlayerId(req, res, env);
     const asJudge = isJudgeSession(req.session);
-    const notes = listVisibleNotes(db, playerId, asJudge).map((n) => ({
+    if (asJudge) rememberJudgeOwner(db, playerId);
+    const notes = listVisibleNotes(db, playerId, asJudge, (ownerId) =>
+      isJudgeOwner(db, ownerId),
+    ).map((n) => ({
       ...n,
       ownedByMe: n.ownerId === playerId,
-      canEdit: canEditNote(n, playerId, asJudge),
+      canEdit: canEditNote(n, playerId, asJudge, isJudgeOwner(db, n.ownerId)),
+      judgeOwned: isJudgeOwner(db, n.ownerId),
     }));
     res.json({
       ok: true,
@@ -124,6 +142,7 @@ export function createNotesRouter(
       typeof body.ownerName === "string" ? body.ownerName : "Player";
     const visibility: NoteVisibility =
       parseVisibility(body.visibility) ?? "private";
+    if (isJudgeSession(req.session)) rememberJudgeOwner(db, playerId);
     const note = createNote(db, playerId, name, ownerName, visibility);
     events.broadcastNote?.({
       type: "note.created",
@@ -131,7 +150,7 @@ export function createNotesRouter(
     });
     res.status(201).json({
       ok: true,
-      note: noteResponse(note, playerId, isJudgeSession(req.session)),
+      note: noteResponse(db, note, playerId, isJudgeSession(req.session)),
     });
   });
 
@@ -144,13 +163,13 @@ export function createNotesRouter(
       res.status(404).json({ ok: false, error: "not_found" });
       return;
     }
-    if (!canViewNote(note, playerId, asJudge)) {
+    if (!canViewNote(note, playerId, asJudge, isJudgeOwner(db, note.ownerId))) {
       res.status(403).json({ ok: false, error: "forbidden" });
       return;
     }
     res.json({
       ok: true,
-      note: noteResponse(note, playerId, asJudge),
+      note: noteResponse(db, note, playerId, asJudge),
     });
   });
 
@@ -172,19 +191,36 @@ export function createNotesRouter(
           .status(writeStatus(result))
           .json(
             result.error === REVISION_CONFLICT
-              ? conflictPayload(result, playerId, asJudge)
-              : { ok: false, error: result.error },
-          );
-        return;
-      }
-      events.broadcastNote?.({
-        type: "note.updated",
-        note: summaryForBroadcast(result.note, true),
-      });
-      res.json({
-        ok: true,
-        note: noteResponse(result.note, playerId, asJudge),
-      });
+            ? conflictPayload(db, result, playerId, asJudge)
+            : { ok: false, error: result.error },
+        );
+      return;
+    }
+    events.broadcastNote?.({
+      type: "note.updated",
+      note: summaryForBroadcast(result.note, true),
+    });
+    res.json({
+      ok: true,
+      note: noteResponse(db, result.note, playerId, asJudge),
+    });
+    return;
+  }
+
+    const existing = getNote(db, id);
+    if (!existing) {
+      res.status(404).json({ ok: false, error: "not_found" });
+      return;
+    }
+    if (
+      !canEditNote(
+        existing,
+        playerId,
+        asJudge,
+        isJudgeOwner(db, existing.ownerId),
+      )
+    ) {
+      res.status(403).json({ ok: false, error: "forbidden" });
       return;
     }
 
@@ -198,7 +234,7 @@ export function createNotesRouter(
         .status(writeStatus(result))
         .json(
           result.error === REVISION_CONFLICT
-            ? conflictPayload(result, playerId, asJudge)
+            ? conflictPayload(db, result, playerId, asJudge)
             : { ok: false, error: result.error },
         );
       return;
@@ -210,7 +246,7 @@ export function createNotesRouter(
     });
     res.json({
       ok: true,
-      note: noteResponse(result.note, playerId, asJudge),
+      note: noteResponse(db, result.note, playerId, asJudge),
     });
   });
 

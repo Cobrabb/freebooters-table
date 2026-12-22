@@ -18,7 +18,9 @@ const events: CharacterEventSink &
   JudgeEventSink &
   NoteEventSink &
   ShopEventSink &
-  WhiteboardEventSink = {};
+  WhiteboardEventSink & {
+    broadcastOffer?: (payload: unknown) => void;
+  } = {};
 const app = createApp(env, db, events);
 const server = createServer(app);
 
@@ -28,6 +30,7 @@ events.broadcastSuggestion = (payload) => hub.broadcastSuggestion(payload);
 events.broadcastNote = (payload) => hub.broadcastNote(payload);
 events.broadcastShop = (payload) => hub.broadcastShop(payload);
 events.broadcastWhiteboard = (payload) => hub.broadcastWhiteboard(payload);
+events.broadcastOffer = (payload) => hub.broadcastOffer(payload);
 events.setPlayerDisplayName = (playerId, displayName) =>
   hub.setPlayerDisplayName(playerId, displayName);
 events.broadcastRoll = (partial) =>

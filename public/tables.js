@@ -56,6 +56,8 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   let column = "inherent";
   let busy = false;
   let resultSeq = 0;
+  let offerPlayerId = "";
+  let offerMenuOpen = false;
   /** @type {Array<{ id: string, type: "treasure" | "dungeon" | "creature" | "dice", damage?: string, amount?: number, wealthy?: boolean, column?: string, lines?: object[], origin?: string, uniqueAreas?: number, dungeon?: object, nameChoice?: string, category?: string, size?: string, wild?: boolean, creature?: object, roll?: object }>} */
   let results = [];
 
@@ -152,6 +154,21 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
             <p class="tables-pane__creature-error" hidden role="alert"></p>
           </div>
         </details>
+        <details class="tables-pane__carrot" open>
+          <summary class="tables-pane__carrot-summary">
+            <span class="carrot" aria-hidden="true"></span>
+            <span>Offer sheets</span>
+          </summary>
+          <div class="tables-pane__tool tables-pane__offer">
+            <button type="button" class="die-btn die-btn-wide tables-pane__offer-send">Offer</button>
+            <div class="tables-pane__offer-pick">
+              <span class="tables-pane__offer-pick-label">Player</span>
+              <button type="button" class="ghost-btn tables-pane__offer-player" aria-haspopup="listbox" aria-expanded="false"></button>
+              <div class="tables-pane__offer-player-menu" hidden role="listbox"></div>
+            </div>
+            <p class="tables-pane__offer-error" hidden role="alert"></p>
+          </div>
+        </details>
       </div>
       <div class="tables-pane__results" aria-live="polite"></div>
     </div>
@@ -175,10 +192,98 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   const creatureWildInput = pane.querySelector(".tables-pane__creature-wild");
   const creatureBtn = pane.querySelector(".tables-pane__creature-generate");
   const creatureErrorEl = pane.querySelector(".tables-pane__creature-error");
+  const offerPlayerBtn = pane.querySelector(".tables-pane__offer-player");
+  const offerPlayerMenu = pane.querySelector(".tables-pane__offer-player-menu");
+  const offerBtn = pane.querySelector(".tables-pane__offer-send");
+  const offerErrorEl = pane.querySelector(".tables-pane__offer-error");
+  let offerActive = false;
 
   function setOpen(open) {
     pane.hidden = !open;
     root.classList.toggle("tables-pane-open", open);
+    if (open) refreshOffer().catch(() => {});
+  }
+
+  async function refreshOffer() {
+    if (!getIsJudge?.()) return;
+    const res = await fetch("/api/judge/offer", { credentials: "same-origin" });
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    const players = Array.isArray(data.players) ? data.players : [];
+    offerActive = !!(data.offer && data.offer.playerId);
+    if (offerBtn) offerBtn.textContent = offerActive ? "Cancel Offer" : "Offer";
+    if (!players.some((player) => player.playerId === offerPlayerId)) {
+      offerPlayerId = players[0]?.playerId || "";
+    }
+    renderOfferPlayers(players);
+  }
+
+  function renderOfferPlayers(players) {
+    const selected = players.find((player) => player.playerId === offerPlayerId);
+    if (offerPlayerBtn) {
+      offerPlayerBtn.textContent = selected?.name || "Player";
+      offerPlayerBtn.setAttribute("aria-expanded", String(offerMenuOpen));
+    }
+    if (!offerPlayerMenu) return;
+    offerPlayerMenu.hidden = !offerMenuOpen;
+    offerPlayerMenu.replaceChildren(
+      ...players.map((player) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ghost-btn manage-item";
+        btn.textContent = player.name || "Player";
+        btn.setAttribute("role", "option");
+        btn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          offerPlayerId = player.playerId;
+          offerMenuOpen = false;
+          renderOfferPlayers(players);
+        });
+        return btn;
+      }),
+    );
+  }
+
+  async function sendOffer() {
+    setError(offerErrorEl, "");
+    if (offerActive) {
+      const res = await fetch("/api/judge/offer/cancel", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const message = "Cancel failed";
+        setError(offerErrorEl, message);
+        onStatus?.(message, "err");
+        return;
+      }
+      await refreshOffer();
+      return;
+    }
+    const playerId = offerPlayerId || "";
+    const res = await fetch("/api/judge/offer", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ playerId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const message =
+        data.error === "no_sheets"
+          ? "No sheets available"
+          : data.error === "bad_owner"
+            ? "Choose a player"
+            : data.error === "offer_active"
+              ? "Offer already active"
+              : "Offer failed";
+      setError(offerErrorEl, message);
+      onStatus?.(message, "err");
+      await refreshOffer();
+      return;
+    }
+    await refreshOffer();
   }
 
   function setError(el, message) {
@@ -532,6 +637,24 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
       onStatus?.(message, "err");
     });
   });
+  offerBtn?.addEventListener("click", () => {
+    sendOffer().catch((err) => {
+      const message = err instanceof Error ? err.message : "Offer failed";
+      setError(offerErrorEl, message);
+      onStatus?.(message, "err");
+    });
+  });
+  offerPlayerBtn?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    offerMenuOpen = !offerMenuOpen;
+    refreshOffer().catch(() => {});
+  });
+  document.addEventListener("click", () => {
+    if (!offerMenuOpen) return;
+    offerMenuOpen = false;
+    if (offerPlayerMenu) offerPlayerMenu.hidden = true;
+    offerPlayerBtn?.setAttribute("aria-expanded", "false");
+  });
 
-  return { open, isOpen, clearAndClose, addDiceRoll };
+  return { open, isOpen, clearAndClose, addDiceRoll, refreshOffer };
 }

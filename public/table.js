@@ -71,6 +71,10 @@ export function createTableShell({
   onRemoveSuggestion,
   onTakeoverSeat,
   onEditPlayer,
+  onSetOfferable,
+  onTakeControl,
+  onSeizeDocument,
+  onGrantDocument,
   getIsJudge,
   onOpenSuggestions,
   onCreateSuggestion,
@@ -122,11 +126,129 @@ export function createTableShell({
   const showArchivedByPlayer = new Set();
   /** @type {string | null} */
   let playerEditOwnerId = null;
+  /** @type {string | null} */
+  let manageDocKey = null;
+  /** @type {string | null} */
+  let grantDocKey = null;
   /** @type {ReturnType<typeof renderCharacterSheet> | ReturnType<typeof renderFeedbackBoard> | ReturnType<typeof renderNoteSheet> | ReturnType<typeof renderShopSheet> | ReturnType<typeof renderWhiteboardSheet> | null} */
   let sheetView = null;
 
   function closePlayerEditMenu() {
     playerEditOwnerId = null;
+  }
+
+  function closeManageMenu() {
+    manageDocKey = null;
+    grantDocKey = null;
+  }
+
+  function namedActionButton({ label, className = "", onClick }) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = ["ghost-btn", "manage-item", className]
+      .filter(Boolean)
+      .join(" ");
+    btn.textContent = label;
+    if (typeof onClick === "function") {
+      btn.addEventListener("click", onClick);
+    }
+    return btn;
+  }
+
+  function grantTargets() {
+    const seen = new Set();
+    const options = [];
+    for (const group of buildPlayerGroups()) {
+      if (!group.ownerId || group.ownerId === selfPlayerId) continue;
+      if (seen.has(group.ownerId)) continue;
+      seen.add(group.ownerId);
+      options.push({ playerId: group.ownerId, name: group.name || "Player" });
+    }
+    for (const p of presenceRaw) {
+      if (!p.playerId || p.playerId === selfPlayerId) continue;
+      if (seen.has(p.playerId)) continue;
+      seen.add(p.playerId);
+      options.push({ playerId: p.playerId, name: p.displayName || "Player" });
+    }
+    return options;
+  }
+
+  function buildManageMenu(kind, doc, items) {
+    const key = `${kind}:${doc.id}`;
+    const wrap = document.createElement("div");
+    wrap.className = "doc-manage-wrap";
+    const manageBtn = document.createElement("button");
+    manageBtn.type = "button";
+    manageBtn.className = "ghost-btn manage-btn";
+    manageBtn.textContent = "Manage";
+    manageBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (manageDocKey === key) closeManageMenu();
+      else {
+        manageDocKey = key;
+        grantDocKey = null;
+      }
+      renderCharacters();
+    });
+    wrap.append(manageBtn);
+    if (manageDocKey !== key) return wrap;
+
+    const menu = document.createElement("div");
+    menu.className = "doc-manage-menu";
+    menu.addEventListener("click", (event) => event.stopPropagation());
+    for (const item of items) {
+      if (!item) continue;
+      menu.append(
+        namedActionButton({
+          label: item.label,
+          className: item.className || "",
+          onClick: (event) => {
+            event.stopPropagation();
+            item.onClick?.();
+          },
+        }),
+      );
+    }
+    if (!doc.judgeOwned) {
+      menu.append(
+        namedActionButton({
+          label: "Seize",
+          onClick: () => {
+            closeManageMenu();
+            onSeizeDocument?.(kind, doc.id);
+          },
+        }),
+      );
+    }
+    menu.append(
+      namedActionButton({
+        label: "Grant",
+        onClick: (event) => {
+          event.stopPropagation();
+          grantDocKey = grantDocKey === key ? null : key;
+          renderCharacters();
+        },
+      }),
+    );
+    if (grantDocKey === key) {
+      const grantBox = document.createElement("div");
+      grantBox.className = "doc-grant-list";
+      const targets = grantTargets();
+      for (const target of targets) {
+        grantBox.append(
+          namedActionButton({
+            label: target.name,
+            onClick: () => {
+              closeManageMenu();
+              onGrantDocument?.(kind, doc.id, target.playerId, target.name);
+            },
+          }),
+        );
+      }
+      menu.append(grantBox);
+    }
+    wrap.append(menu);
+    return wrap;
   }
 
   function connectedTransferTargets(fromOwnerId) {
@@ -597,7 +719,33 @@ export function createTableShell({
             }),
           );
 
-          if (!archived && (c.ownedByMe || isJudge)) {
+          if (c.canTake) {
+            const takeBtn = document.createElement("button");
+            takeBtn.type = "button";
+            takeBtn.className = "ghost-btn take-btn";
+            takeBtn.textContent = "Take control";
+            takeBtn.addEventListener("click", () => onTakeControl?.(c.id));
+            actions.append(takeBtn);
+          }
+
+          if (isJudge && c.judgeOwned && !archived) {
+            const offerLabel = document.createElement("label");
+            offerLabel.className = "offer-check";
+            const offerCheck = document.createElement("input");
+            offerCheck.type = "checkbox";
+            offerCheck.checked = !!c.offerable;
+            offerCheck.setAttribute("aria-label", "Available for offer");
+            offerCheck.addEventListener("click", (event) => event.stopPropagation());
+            offerCheck.addEventListener("change", () => {
+              onSetOfferable?.(c.id, offerCheck.checked);
+            });
+            const offerText = document.createElement("span");
+            offerText.textContent = "Offer";
+            offerLabel.append(offerCheck, offerText);
+            actions.append(offerLabel);
+          }
+
+          if (!isJudge && !archived && c.ownedByMe) {
             actions.append(
               iconActionButton({
                 icon: "trash",
@@ -610,43 +758,47 @@ export function createTableShell({
             );
           }
 
-          // Judge-only unarchive (living archived)
-          if (archived && isJudge && !c.dead) {
-            actions.append(
-              iconActionButton({
-                icon: "up",
+          if (isJudge) {
+            const items = [];
+            if (!archived) {
+              items.push({
+                label: "Archive",
+                onClick: () => {
+                  if (!window.confirm("Are you sure?")) return;
+                  closeManageMenu();
+                  onArchiveCharacter?.(c.id, true);
+                },
+              });
+            }
+            if (archived && !c.dead) {
+              items.push({
                 label: "Unarchive",
                 onClick: () => {
                   if (!window.confirm("Are you sure?")) return;
+                  closeManageMenu();
                   onArchiveCharacter?.(c.id, false);
                 },
-              }),
-            );
-          }
-
-          // Judge-only restore dead (un-dead + unarchive)
-          if (archived && isJudge && c.dead) {
-            actions.append(
-              iconActionButton({
-                icon: "up",
+              });
+            }
+            if (archived && c.dead) {
+              items.push({
                 label: "Restore",
                 onClick: () => {
                   if (!window.confirm("Are you sure?")) return;
+                  closeManageMenu();
                   onRestoreCharacter?.(c.id);
                 },
-              }),
-            );
-          }
-
-          if (isJudge) {
-            actions.append(
-              iconActionButton({
-                icon: "x",
-                label: "Delete",
-                className: "danger-btn",
-                onClick: () => onDeleteCharacter?.(c.id, c.name),
-              }),
-            );
+              });
+            }
+            items.push({
+              label: "Delete",
+              className: "danger-btn",
+              onClick: () => {
+                closeManageMenu();
+                onDeleteCharacter?.(c.id, c.name);
+              },
+            });
+            actions.append(buildManageMenu("character", c, items));
           }
 
           row.append(meta, actions);
@@ -687,7 +839,7 @@ export function createTableShell({
             }),
           );
 
-          if (!n.archived && (n.ownedByMe || isJudge)) {
+          if (!n.archived && n.ownedByMe && !isJudge) {
             actions.append(
               iconActionButton({
                 icon: "trash",
@@ -700,28 +852,36 @@ export function createTableShell({
             );
           }
 
-          if (n.archived && isJudge) {
-            actions.append(
-              iconActionButton({
-                icon: "up",
+          if (isJudge) {
+            const items = [];
+            if (!n.archived) {
+              items.push({
+                label: "Archive",
+                onClick: () => {
+                  if (!window.confirm("Are you sure?")) return;
+                  closeManageMenu();
+                  onArchiveNote?.(n.id, true);
+                },
+              });
+            } else {
+              items.push({
                 label: "Unarchive",
                 onClick: () => {
                   if (!window.confirm("Are you sure?")) return;
+                  closeManageMenu();
                   onArchiveNote?.(n.id, false);
                 },
-              }),
-            );
-          }
-
-          if (isJudge) {
-            actions.append(
-              iconActionButton({
-                icon: "x",
-                label: "Delete",
-                className: "danger-btn",
-                onClick: () => onDeleteNote?.(n.id, n.name),
-              }),
-            );
+              });
+            }
+            items.push({
+              label: "Delete",
+              className: "danger-btn",
+              onClick: () => {
+                closeManageMenu();
+                onDeleteNote?.(n.id, n.name);
+              },
+            });
+            actions.append(buildManageMenu("note", n, items));
           }
 
           row.append(meta, actions);
@@ -762,7 +922,7 @@ export function createTableShell({
             }),
           );
 
-          if (!b.archived && (b.ownedByMe || isJudge)) {
+          if (!b.archived && b.ownedByMe && !isJudge) {
             actions.append(
               iconActionButton({
                 icon: "trash",
@@ -775,28 +935,36 @@ export function createTableShell({
             );
           }
 
-          if (b.archived && isJudge) {
-            actions.append(
-              iconActionButton({
-                icon: "up",
+          if (isJudge) {
+            const items = [];
+            if (!b.archived) {
+              items.push({
+                label: "Archive",
+                onClick: () => {
+                  if (!window.confirm("Are you sure?")) return;
+                  closeManageMenu();
+                  onArchiveWhiteboard?.(b.id, true);
+                },
+              });
+            } else {
+              items.push({
                 label: "Unarchive",
                 onClick: () => {
                   if (!window.confirm("Are you sure?")) return;
+                  closeManageMenu();
                   onArchiveWhiteboard?.(b.id, false);
                 },
-              }),
-            );
-          }
-
-          if (isJudge) {
-            actions.append(
-              iconActionButton({
-                icon: "x",
-                label: "Delete",
-                className: "danger-btn",
-                onClick: () => onDeleteWhiteboard?.(b.id, b.name),
-              }),
-            );
+              });
+            }
+            items.push({
+              label: "Delete",
+              className: "danger-btn",
+              onClick: () => {
+                closeManageMenu();
+                onDeleteWhiteboard?.(b.id, b.name);
+              },
+            });
+            actions.append(buildManageMenu("whiteboard", b, items));
           }
 
           row.append(meta, actions);
@@ -820,12 +988,42 @@ export function createTableShell({
     );
   }
 
+  function pruneHiddenTabs() {
+    const charIds = new Set(characters.map((c) => c.id));
+    const noteIds = new Set(notes.map((n) => n.id));
+    const boardIds = new Set(whiteboards.map((b) => b.id));
+    const keep = [];
+    for (const tab of openTabs) {
+      if (tab.kind === "character" && tab.characterId && !charIds.has(tab.characterId)) {
+        continue;
+      }
+      if (tab.kind === "note" && tab.noteId && !noteIds.has(tab.noteId)) continue;
+      if (
+        tab.kind === "whiteboard" &&
+        tab.boardId &&
+        !boardIds.has(tab.boardId)
+      ) {
+        continue;
+      }
+      keep.push(tab);
+    }
+    if (keep.length !== openTabs.length) {
+      openTabs = keep;
+      if (!openTabs.some((t) => t.id === activeId)) {
+        activeId = openTabs.at(-1)?.id ?? null;
+      }
+      renderTabs();
+    }
+  }
+
   function setCharacters(list) {
     characters = list ?? [];
     isJudge = !!getIsJudge?.();
     for (const c of characters) {
       if ((c.ownedByMe || isJudge) && c.ownerId) expandedPlayers.add(c.ownerId);
+      if (c.offeredToMe && c.ownerId) expandedPlayers.add(c.ownerId);
     }
+    pruneHiddenTabs();
     renderCharacters();
   }
 
@@ -835,6 +1033,7 @@ export function createTableShell({
     for (const n of notes) {
       if ((n.ownedByMe || isJudge) && n.ownerId) expandedPlayers.add(n.ownerId);
     }
+    pruneHiddenTabs();
     renderCharacters();
   }
 
@@ -904,6 +1103,7 @@ export function createTableShell({
     for (const b of whiteboards) {
       if ((b.ownedByMe || isJudge) && b.ownerId) expandedPlayers.add(b.ownerId);
     }
+    pruneHiddenTabs();
     renderCharacters();
   }
 
@@ -2004,6 +2204,15 @@ export function createTableShell({
     if (!(target instanceof Element)) return;
     if (target.closest(".player-edit-wrap")) return;
     closePlayerEditMenu();
+    renderCharacters();
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!manageDocKey) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest(".doc-manage-wrap")) return;
+    closeManageMenu();
     renderCharacters();
   });
 

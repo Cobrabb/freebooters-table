@@ -114,9 +114,11 @@ export function canViewWhiteboard(
   board: WhiteboardRow | WhiteboardSummary,
   playerId: string,
   asJudge: boolean,
+  judgeOwned = false,
 ): boolean {
   if (asJudge) return true;
   if (board.ownerId === playerId) return true;
+  if (judgeOwned) return false;
   return board.visibility === "public" || board.visibility === "open";
 }
 
@@ -124,9 +126,11 @@ export function canEditWhiteboard(
   board: WhiteboardRow | WhiteboardSummary,
   playerId: string,
   asJudge: boolean,
+  judgeOwned = false,
 ): boolean {
   if (asJudge) return true;
   if (board.ownerId === playerId) return true;
+  if (judgeOwned) return false;
   return board.visibility === "open";
 }
 
@@ -165,9 +169,12 @@ export function listVisibleWhiteboards(
   db: AppDatabase,
   playerId: string,
   asJudge: boolean,
+  isJudgeOwned: (ownerId: string) => boolean = () => false,
 ): WhiteboardSummary[] {
   return listWhiteboards(db)
-    .filter((b) => canViewWhiteboard(b, playerId, asJudge))
+    .filter((b) =>
+      canViewWhiteboard(b, playerId, asJudge, isJudgeOwned(b.ownerId)),
+    )
     .map(toWhiteboardSummary);
 }
 
@@ -339,6 +346,27 @@ export function deleteWhiteboard(
   if (!existing) return { ok: false, error: "not_found" };
   db.prepare(`DELETE FROM whiteboards WHERE id = ?`).run(id);
   return { ok: true, id };
+}
+
+/** Judge: move one whiteboard to a new owner. */
+export function setWhiteboardOwner(
+  db: AppDatabase,
+  id: string,
+  ownerId: string,
+  ownerName: string,
+): WhiteboardWriteResult {
+  const existing = getWhiteboard(db, id);
+  if (!existing) return { ok: false, error: "not_found" };
+  const target = String(ownerId || "").trim();
+  if (!target) return { ok: false, error: "bad_owner" };
+  const label = ownerName.trim().slice(0, 32) || "Player";
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE whiteboards
+     SET owner_id = ?, owner_name = ?, updated_at = ?, revision = ?
+     WHERE id = ?`,
+  ).run(target, label, now, nextRevision(existing.revision), id);
+  return { ok: true, board: getWhiteboard(db, id)! };
 }
 
 export function touchWhiteboardOwnerName(

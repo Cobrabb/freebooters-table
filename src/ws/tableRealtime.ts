@@ -9,6 +9,9 @@ import { touchOwnerName } from "../characters/store.js";
 import { touchNoteOwnerName } from "../notes/store.js";
 import { touchWhiteboardOwnerName } from "../whiteboards/store.js";
 import { parseFormula, rollDice } from "../dice/roll.js";
+import { isJudgeOwner } from "../judge/owners.js";
+import { isCharacterOfferedTo } from "../offers/store.js";
+import type { SessionRole } from "../auth/session.js";
 
 export type PresencePerson = {
   id: string;
@@ -44,6 +47,7 @@ type ClientState = {
   id: string;
   sessionId: string;
   playerId: string | null;
+  role: SessionRole;
   displayName: string;
   socket: WebSocket;
   lastHeartbeat: number;
@@ -71,6 +75,7 @@ export type TableRealtimeHub = {
   broadcastNote: (payload: unknown) => void;
   broadcastShop: (payload: unknown) => void;
   broadcastWhiteboard: (payload: unknown) => void;
+  broadcastOffer: (payload: unknown) => void;
   broadcastRoll: (event: Omit<RollEvent, "id" | "timestamp">) => void;
   /** Judge: update live presence displayName for an ft_player id. */
   setPlayerDisplayName: (playerId: string, displayName: string) => boolean;
@@ -99,8 +104,14 @@ export function attachTableRealtime(
       (
         info.req as typeof info.req & {
           sessionId?: string;
+          sessionRole?: SessionRole;
         }
       ).sessionId = session.id;
+      (
+        info.req as typeof info.req & {
+          sessionRole?: SessionRole;
+        }
+      ).sessionRole = session.role;
       done(true);
     },
   });
@@ -124,6 +135,67 @@ export function attachTableRealtime(
     }
   }
 
+  function ownerIdFrom(payload: unknown, key: "character" | "note" | "board"): string | null {
+    if (!payload || typeof payload !== "object") return null;
+    const doc = (payload as Record<string, unknown>)[key];
+    if (!doc || typeof doc !== "object") return null;
+    const ownerId = (doc as { ownerId?: unknown }).ownerId;
+    return typeof ownerId === "string" && ownerId ? ownerId : null;
+  }
+
+  function docIdFrom(
+    payload: unknown,
+    nested: "character" | "note" | "board",
+    flat: string,
+  ): string | null {
+    if (!payload || typeof payload !== "object") return null;
+    const rec = payload as Record<string, unknown>;
+    if (typeof rec[flat] === "string") return rec[flat] as string;
+    const doc = rec[nested];
+    if (doc && typeof doc === "object" && typeof (doc as { id?: unknown }).id === "string") {
+      return (doc as { id: string }).id;
+    }
+    return null;
+  }
+
+  function clientSeesJudgeDoc(
+    client: ClientState,
+    ownerId: string | null,
+    characterId: string | null,
+    allowOffer: boolean,
+  ): boolean {
+    if (client.role === "judge") return true;
+    if (!ownerId) return true;
+    if (client.playerId && client.playerId === ownerId) return true;
+    if (!isJudgeOwner(db, ownerId)) return true;
+    if (
+      allowOffer &&
+      client.playerId &&
+      characterId &&
+      isCharacterOfferedTo(db, client.playerId, characterId)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  function broadcastFiltered(
+    payload: unknown,
+    nested: "character" | "note" | "board",
+    flat: string,
+    allowOffer: boolean,
+  ): void {
+    const ownerId = ownerIdFrom(payload, nested);
+    const id = docIdFrom(payload, nested, flat);
+    const raw = JSON.stringify(payload);
+    for (const client of clients.values()) {
+      if (!clientSeesJudgeDoc(client, ownerId, id, allowOffer)) continue;
+      if (client.socket.readyState === client.socket.OPEN) {
+        client.socket.send(raw);
+      }
+    }
+  }
+
   function broadcastPresence(): void {
     broadcast({ type: "presence", people: presenceSnapshot() });
   }
@@ -134,6 +206,12 @@ export function attachTableRealtime(
         sessionId?: string;
       }
     ).sessionId;
+    const sessionRole =
+      (
+        req as typeof req & {
+          sessionRole?: SessionRole;
+        }
+      ).sessionRole ?? "player";
     if (!sessionId) {
       socket.close(4401, "Unauthorized");
       return;
@@ -143,6 +221,7 @@ export function attachTableRealtime(
       id: randomUUID(),
       sessionId,
       playerId: readPlayerId(req),
+      role: sessionRole,
       displayName: "Player",
       socket,
       lastHeartbeat: Date.now(),
@@ -294,18 +373,21 @@ export function attachTableRealtime(
   return {
     wss,
     broadcastCharacter(payload: unknown) {
-      broadcast(payload);
+      broadcastFiltered(payload, "character", "characterId", true);
     },
     broadcastSuggestion(payload: unknown) {
       broadcast(payload);
     },
     broadcastNote(payload: unknown) {
-      broadcast(payload);
+      broadcastFiltered(payload, "note", "noteId", false);
     },
     broadcastShop(payload: unknown) {
       broadcast(payload);
     },
     broadcastWhiteboard(payload: unknown) {
+      broadcastFiltered(payload, "board", "boardId", false);
+    },
+    broadcastOffer(payload: unknown) {
       broadcast(payload);
     },
     broadcastRoll(partial) {

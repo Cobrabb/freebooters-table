@@ -25,6 +25,13 @@ import {
 import { parseExpectedRevision, REVISION_CONFLICT } from "../db/revision.js";
 import { stripPlayerLockedFields } from "./document.js";
 import { bankStash } from "./stash.js";
+import { canViewCharacter } from "./access.js";
+import { isJudgeOwner, rememberJudgeOwner } from "../judge/owners.js";
+import {
+  isCharacterOfferedTo,
+  setCharacterOfferable,
+  takeOfferedSheet,
+} from "../offers/store.js";
 import {
   createCharacter,
   deleteCharacter,
@@ -42,6 +49,7 @@ import {
 
 export type CharacterEventSink = {
   broadcastCharacter?: (payload: unknown) => void;
+  broadcastOffer?: (payload: unknown) => void;
 };
 
 function summaryPayload(character: {
@@ -53,6 +61,7 @@ function summaryPayload(character: {
   archived: boolean;
   dead?: boolean;
   inheritanceClaimed?: boolean;
+  offerable?: boolean;
   revision?: number;
   updatedAt: string;
 }) {
@@ -67,6 +76,7 @@ function summaryPayload(character: {
     archived: !!character.archived || dead,
     dead,
     inheritanceClaimed: !!character.inheritanceClaimed,
+    offerable: !!character.offerable,
     stash: Math.max(
       0,
       Math.min(
@@ -122,18 +132,23 @@ function readExpectedRevision(body: Record<string, unknown>): number | undefined
 }
 
 function characterResponse(
+  db: AppDatabase,
   character: CharacterRow,
   playerId: string,
   asJudge: boolean,
 ) {
   const ownedByMe = character.ownerId === playerId;
   const dead = !!character.dead;
+  const offeredToMe = isCharacterOfferedTo(db, playerId, character.id);
   return {
     ...character,
     archived: !!character.archived || dead,
     dead,
     ownedByMe,
     canEdit: ownedByMe || asJudge,
+    judgeOwned: isJudgeOwner(db, character.ownerId),
+    offeredToMe,
+    canTake: offeredToMe && !asJudge,
   };
 }
 
@@ -148,14 +163,21 @@ export function createCharacterRouter(
   router.get("/", (req: AuthedRequest, res) => {
     const playerId = resolvePlayerId(req, res, env);
     const asJudge = isJudgeSession(req.session);
-    const characters = listCharacters(db).map((c) => {
-      const ownedByMe = c.ownerId === playerId;
-      return {
-        ...c,
-        ownedByMe,
-        canEdit: ownedByMe || asJudge,
-      };
-    });
+    if (asJudge) rememberJudgeOwner(db, playerId);
+    const characters = listCharacters(db)
+      .filter((c) => canViewCharacter(db, c, playerId, asJudge))
+      .map((c) => {
+        const ownedByMe = c.ownerId === playerId;
+        const offeredToMe = isCharacterOfferedTo(db, playerId, c.id);
+        return {
+          ...c,
+          ownedByMe,
+          canEdit: ownedByMe || asJudge,
+          judgeOwned: isJudgeOwner(db, c.ownerId),
+          offeredToMe,
+          canTake: offeredToMe && !asJudge,
+        };
+      });
     res.json({
       ok: true,
       playerId,
@@ -170,6 +192,7 @@ export function createCharacterRouter(
     const name = typeof body.name === "string" ? body.name : undefined;
     const ownerName =
       typeof body.ownerName === "string" ? body.ownerName : "Player";
+    if (isJudgeSession(req.session)) rememberJudgeOwner(db, playerId);
     const character = createCharacter(db, playerId, name, ownerName);
     events.broadcastCharacter?.({
       type: "character.created",
@@ -177,11 +200,7 @@ export function createCharacterRouter(
     });
     res.status(201).json({
       ok: true,
-      character: {
-        ...character,
-        ownedByMe: true,
-        canEdit: true,
-      },
+      character: characterResponse(db, character, playerId, isJudgeSession(req.session)),
     });
   });
 
@@ -247,7 +266,7 @@ export function createCharacterRouter(
 
     res.json({
       ok: true,
-      character: characterResponse(result.character, playerId, asJudge),
+      character: characterResponse(db, result.character, playerId, asJudge),
     });
   });
 
@@ -327,7 +346,7 @@ export function createCharacterRouter(
 
     res.json({
       ok: true,
-      character: characterResponse(result.character, playerId, asJudge),
+      character: characterResponse(db, result.character, playerId, asJudge),
     });
   });
 
@@ -397,7 +416,7 @@ export function createCharacterRouter(
     res.json({
       ok: true,
       retired: banked.retired,
-      character: characterResponse(result.character, playerId, asJudge),
+      character: characterResponse(db, result.character, playerId, asJudge),
     });
   });
 
@@ -434,7 +453,7 @@ export function createCharacterRouter(
 
     res.json({
       ok: true,
-      character: characterResponse(result.character, playerId, asJudge),
+      character: characterResponse(db, result.character, playerId, asJudge),
     });
   });
 
@@ -475,15 +494,93 @@ export function createCharacterRouter(
 
     res.json({
       ok: true,
-      character: characterResponse(result.character, playerId, true),
+      character: characterResponse(db, result.character, playerId, true),
+    });
+  });
+
+  /** Judge: mark a judge-owned sheet available for offer, or not. */
+  router.post("/:id/offerable", (req: AuthedRequest, res) => {
+    const playerId = resolvePlayerId(req, res, env);
+    const asJudge = isJudgeSession(req.session);
+    if (!asJudge) {
+      res.status(403).json({ ok: false, error: "judge_required" });
+      return;
+    }
+    rememberJudgeOwner(db, playerId);
+    const id = String(req.params.id);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof body.offerable !== "boolean") {
+      res.status(400).json({ ok: false, error: "bad_offerable" });
+      return;
+    }
+    const result = setCharacterOfferable(db, id, body.offerable);
+    if (!result.ok) {
+      res
+        .status(result.error === "not_found" ? 404 : 400)
+        .json({ ok: false, error: result.error });
+      return;
+    }
+    events.broadcastCharacter?.({
+      type: "character.updated",
+      character: {
+        ...summaryPayload(result.character!),
+        document: result.character!.document,
+      },
+    });
+    events.broadcastOffer?.({ type: "offer.updated" });
+    res.json({
+      ok: true,
+      character: characterResponse(db, result.character!, playerId, true),
+    });
+  });
+
+  /** Offered player takes control of one offered judge sheet. */
+  router.post("/:id/take", (req: AuthedRequest, res) => {
+    const playerId = resolvePlayerId(req, res, env);
+    const asJudge = isJudgeSession(req.session);
+    if (asJudge) {
+      res.status(403).json({ ok: false, error: "player_required" });
+      return;
+    }
+    const id = String(req.params.id);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const ownerName =
+      typeof body.ownerName === "string" ? body.ownerName : "Player";
+    const result = takeOfferedSheet(db, playerId, id, ownerName);
+    if (!result.ok) {
+      const status =
+        result.error === "not_found"
+          ? 404
+          : result.error === "no_offer" || result.error === "not_offered"
+            ? 403
+            : 400;
+      res.status(status).json({ ok: false, error: result.error });
+      return;
+    }
+    events.broadcastCharacter?.({
+      type: "character.updated",
+      character: {
+        ...summaryPayload(result.character!),
+        document: result.character!.document,
+      },
+    });
+    events.broadcastOffer?.({ type: "offer.updated" });
+    res.json({
+      ok: true,
+      character: characterResponse(db, result.character!, playerId, false),
     });
   });
 
   router.get("/:id/level-up", (req: AuthedRequest, res) => {
+    const playerId = resolvePlayerId(req, res, env);
     const asJudge = isJudgeSession(req.session);
     const id = String(req.params.id);
     const character = getCharacter(db, id);
     if (!character) {
+      res.status(404).json({ ok: false, error: "not_found" });
+      return;
+    }
+    if (!canViewCharacter(db, character, playerId, asJudge)) {
       res.status(404).json({ ok: false, error: "not_found" });
       return;
     }
@@ -602,7 +699,7 @@ export function createCharacterRouter(
 
     res.json({
       ok: true,
-      character: characterResponse(result.character, playerId, asJudge),
+      character: characterResponse(db, result.character, playerId, asJudge),
       levelUp: applied.result.summary,
     });
   });
@@ -610,20 +707,20 @@ export function createCharacterRouter(
   router.get("/:id", (req: AuthedRequest, res) => {
     const playerId = resolvePlayerId(req, res, env);
     const asJudge = isJudgeSession(req.session);
+    if (asJudge) rememberJudgeOwner(db, playerId);
     const id = String(req.params.id);
     const character = getCharacter(db, id);
     if (!character) {
       res.status(404).json({ ok: false, error: "not_found" });
       return;
     }
-    const ownedByMe = character.ownerId === playerId;
+    if (!canViewCharacter(db, character, playerId, asJudge)) {
+      res.status(404).json({ ok: false, error: "not_found" });
+      return;
+    }
     res.json({
       ok: true,
-      character: {
-        ...character,
-        ownedByMe,
-        canEdit: ownedByMe || asJudge,
-      },
+      character: characterResponse(db, character, playerId, asJudge),
     });
   });
 
@@ -666,7 +763,7 @@ export function createCharacterRouter(
       });
       res.json({
         ok: true,
-        character: characterResponse(result.character, playerId, asJudge),
+        character: characterResponse(db, result.character, playerId, asJudge),
       });
       return;
     }
@@ -701,7 +798,7 @@ export function createCharacterRouter(
       });
       res.json({
         ok: true,
-        character: characterResponse(result.character, playerId, true),
+        character: characterResponse(db, result.character, playerId, true),
       });
       return;
     }
@@ -757,7 +854,7 @@ export function createCharacterRouter(
 
     res.json({
       ok: true,
-      character: characterResponse(result.character, playerId, asJudge),
+      character: characterResponse(db, result.character, playerId, asJudge),
     });
   });
 
