@@ -23,6 +23,8 @@ let socketClient = null;
 let isJudge = false;
 /** @type {ReturnType<typeof createTablesPane> | null} */
 let tablesPane = null;
+/** @type {number} */
+let tablePollTimer = 0;
 
 function readNameCookie() {
   const match = document.cookie.match(
@@ -1211,6 +1213,15 @@ async function showTable() {
     );
   }
   startRealtime();
+  startTablePoll();
+}
+
+function startTablePoll() {
+  window.clearInterval(tablePollTimer);
+  tablePollTimer = window.setInterval(() => {
+    if (tableApp.hidden || isJudge) return;
+    refreshCharacters().catch(() => {});
+  }, 2000);
 }
 
 async function checkSession() {

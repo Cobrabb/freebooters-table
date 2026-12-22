@@ -56,6 +56,8 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   let column = "inherent";
   let busy = false;
   let resultSeq = 0;
+  let offerPlayerId = "";
+  let offerMenuOpen = false;
   /** @type {Array<{ id: string, type: "treasure" | "dungeon" | "creature" | "dice", damage?: string, amount?: number, wealthy?: boolean, column?: string, lines?: object[], origin?: string, uniqueAreas?: number, dungeon?: object, nameChoice?: string, category?: string, size?: string, wild?: boolean, creature?: object, roll?: object }>} */
   let results = [];
 
@@ -159,11 +161,12 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
           </summary>
           <div class="tables-pane__tool tables-pane__offer">
             <ul class="tables-pane__offer-sheets"></ul>
-            <label class="tables-pane__field tables-pane__field-grow">
-              Player
-              <select class="tables-pane__offer-player"></select>
-            </label>
             <button type="button" class="die-btn die-btn-wide tables-pane__offer-send">Offer</button>
+            <div class="tables-pane__offer-pick">
+              <span class="tables-pane__offer-pick-label">Player</span>
+              <button type="button" class="ghost-btn tables-pane__offer-player" aria-haspopup="listbox" aria-expanded="false"></button>
+              <div class="tables-pane__offer-player-menu" hidden role="listbox"></div>
+            </div>
             <p class="tables-pane__offer-error" hidden role="alert"></p>
           </div>
         </details>
@@ -191,7 +194,8 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
   const creatureBtn = pane.querySelector(".tables-pane__creature-generate");
   const creatureErrorEl = pane.querySelector(".tables-pane__creature-error");
   const offerSheetsEl = pane.querySelector(".tables-pane__offer-sheets");
-  const offerPlayerEl = pane.querySelector(".tables-pane__offer-player");
+  const offerPlayerBtn = pane.querySelector(".tables-pane__offer-player");
+  const offerPlayerMenu = pane.querySelector(".tables-pane__offer-player-menu");
   const offerBtn = pane.querySelector(".tables-pane__offer-send");
   const offerErrorEl = pane.querySelector(".tables-pane__offer-error");
 
@@ -217,23 +221,40 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
         }),
       );
     }
-    if (offerPlayerEl) {
-      const prev = offerPlayerEl.value;
-      offerPlayerEl.replaceChildren();
-      for (const player of players) {
-        const opt = document.createElement("option");
-        opt.value = player.playerId;
-        opt.textContent = player.name || "Player";
-        offerPlayerEl.append(opt);
-      }
-      if ([...offerPlayerEl.options].some((o) => o.value === prev)) {
-        offerPlayerEl.value = prev;
-      }
+    if (!players.some((player) => player.playerId === offerPlayerId)) {
+      offerPlayerId = players[0]?.playerId || "";
     }
+    renderOfferPlayers(players);
+  }
+
+  function renderOfferPlayers(players) {
+    const selected = players.find((player) => player.playerId === offerPlayerId);
+    if (offerPlayerBtn) {
+      offerPlayerBtn.textContent = selected?.name || "Player";
+      offerPlayerBtn.setAttribute("aria-expanded", String(offerMenuOpen));
+    }
+    if (!offerPlayerMenu) return;
+    offerPlayerMenu.hidden = !offerMenuOpen;
+    offerPlayerMenu.replaceChildren(
+      ...players.map((player) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ghost-btn manage-item";
+        btn.textContent = player.name || "Player";
+        btn.setAttribute("role", "option");
+        btn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          offerPlayerId = player.playerId;
+          offerMenuOpen = false;
+          renderOfferPlayers(players);
+        });
+        return btn;
+      }),
+    );
   }
 
   async function sendOffer() {
-    const playerId = offerPlayerEl?.value || "";
+    const playerId = offerPlayerId || "";
     setError(offerErrorEl, "");
     const res = await fetch("/api/judge/offer", {
       method: "POST",
@@ -613,6 +634,17 @@ export function createTablesPane({ root, getDisplayName, getIsJudge, onStatus })
       setError(offerErrorEl, message);
       onStatus?.(message, "err");
     });
+  });
+  offerPlayerBtn?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    offerMenuOpen = !offerMenuOpen;
+    refreshOffer().catch(() => {});
+  });
+  document.addEventListener("click", () => {
+    if (!offerMenuOpen) return;
+    offerMenuOpen = false;
+    if (offerPlayerMenu) offerPlayerMenu.hidden = true;
+    offerPlayerBtn?.setAttribute("aria-expanded", "false");
   });
 
   return { open, isOpen, clearAndClose, addDiceRoll, refreshOffer };
