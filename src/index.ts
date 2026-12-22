@@ -10,6 +10,7 @@ import type { NoteEventSink } from "./notes/routes.js";
 import type { SuggestionEventSink } from "./suggestions/routes.js";
 import type { ShopEventSink } from "./shops/routes.js";
 import type { WhiteboardEventSink } from "./whiteboards/routes.js";
+import type { RingPuzzleEventSink } from "./ringPuzzle/routes.js";
 
 const db = openDatabase(env);
 const events: CharacterEventSink &
@@ -18,7 +19,8 @@ const events: CharacterEventSink &
   JudgeEventSink &
   NoteEventSink &
   ShopEventSink &
-  WhiteboardEventSink & {
+  WhiteboardEventSink &
+  RingPuzzleEventSink & {
     broadcastOffer?: (payload: unknown) => void;
   } = {};
 const app = createApp(env, db, events);
@@ -31,6 +33,7 @@ events.broadcastNote = (payload) => hub.broadcastNote(payload);
 events.broadcastShop = (payload) => hub.broadcastShop(payload);
 events.broadcastWhiteboard = (payload) => hub.broadcastWhiteboard(payload);
 events.broadcastOffer = (payload) => hub.broadcastOffer(payload);
+events.broadcastRingPuzzle = (payload) => hub.broadcastRingPuzzle(payload);
 events.setPlayerDisplayName = (playerId, displayName) =>
   hub.setPlayerDisplayName(playerId, displayName);
 events.broadcastRoll = (partial) =>

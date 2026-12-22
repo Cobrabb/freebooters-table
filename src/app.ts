@@ -40,8 +40,12 @@ import {
   type WhiteboardEventSink,
 } from "./whiteboards/routes.js";
 import { createPlaybookRouter } from "./playbooks/routes.js";
+import {
+  createRingPuzzleRouter,
+  type RingPuzzleEventSink,
+} from "./ringPuzzle/routes.js";
 import { resolvePlayerId } from "./auth/player.js";
-import { clientUserAgent } from "./auth/session.js";
+import { clientUserAgent, readSessionFromRequest } from "./auth/session.js";
 import { isMobileUserAgent } from "./mobile/detect.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -55,7 +59,8 @@ export function createApp(
     JudgeEventSink &
     NoteEventSink &
     ShopEventSink &
-    WhiteboardEventSink & {
+    WhiteboardEventSink &
+    RingPuzzleEventSink & {
       broadcastOffer?: (payload: unknown) => void;
     } = {},
 ) {
@@ -124,9 +129,25 @@ export function createApp(
   api.use("/shops", createShopsRouter(env, db, events));
   api.use("/judge", createJudgeRouter(env, db, events));
   api.use("/playbooks", createPlaybookRouter(env, db));
+  api.use("/ring-puzzle", createRingPuzzleRouter(env, db, events));
   app.use("/api", api);
 
   const publicDir = path.resolve(__dirname, "../public");
+
+  function sendPinPage(res: express.Response): void {
+    res.setHeader("Cache-Control", "no-store");
+    res.redirect(302, "/");
+  }
+
+  app.get(["/ring-puzzle", "/ring-puzzle.html"], (req, res) => {
+    const session = readSessionFromRequest(db, env, req);
+    if (!session) {
+      sendPinPage(res);
+      return;
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.sendFile(path.join(publicDir, "ring-puzzle.html"));
+  });
 
   function requestIsMobile(req: express.Request): boolean {
     return isMobileUserAgent(clientUserAgent(req));

@@ -11,6 +11,7 @@ export function connectTableSocket({
   onShop,
   onWhiteboard,
   onSuggestion,
+  onRingPuzzle,
   onWelcome,
   onStatus,
 }) {
@@ -90,6 +91,9 @@ export function connectTableSocket({
       case "suggestion.deleted":
       case "suggestion.cleared":
         onSuggestion?.(msg);
+        break;
+      case "ringPuzzle.updated":
+        onRingPuzzle?.(msg);
         break;
       case "error":
         setStatus(`Table error: ${msg.error ?? "unknown"}`, "err");

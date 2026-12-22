@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Freebooters Table</title>
+    <link rel="stylesheet" href="/ring-puzzle.css" />
+  </head>
+  <body>
+    <header>
+      <h1>The Turning Vault</h1>
+      <div class="actions">
+        <button id="gm" class="quiet" hidden>GM Tools</button>
+        <a class="quiet" href="/">Table</a>
+      </div>
+    </header>
+    <main>
+      <section class="arena">
+        <canvas id="board" width="800" height="800"></canvas>
+        <div id="rotations" class="rotations"></div>
+      </section>
+      <aside>
+        <div class="controls" id="moveControls">
+          <button id="in" class="primary">Inward</button>
+          <button id="out" class="primary">Outward</button>
+          <button id="cw">Clockwise</button>
+          <button id="ccw">Counterclockwise</button>
+        </div>
+        <div id="freeControls" hidden>
+          <button class="primary" id="freeWalk">Walk</button>
+        </div>
+      </aside>
+    </main>
+    <dialog id="gmDialog" hidden>
+      <div class="dialog-head">
+        <h2>GM Tools</h2>
+        <button id="closeGM" class="quiet">Close</button>
+      </div>
+      <div class="gm-section">
+        <div class="gm-buttons">
+          <button id="hintBtn">Reveal next hint</button>
+          <button id="currentSolution">Reveal remaining route</button>
+          <button id="initialSolution">Reveal full solution</button>
+          <button id="bonusSolution">Reveal route with ember</button>
+          <button id="hideSpoilers" class="quiet">Hide spoilers</button>
+        </div>
+        <p id="hint" hidden></p>
+        <ol id="solution" hidden></ol>
+      </div>
+      <div class="gm-section">
+        <div class="gm-buttons">
+          <button id="undo">Undo last move</button>
+          <button id="reset">Reset current vault</button>
+        </div>
+      </div>
+      <div class="gm-section">
+        <div class="gm-grid">
+          <label>Minimum moves<input id="min" type="number" min="4" max="60" value="14" /></label>
+          <label>Maximum moves<input id="max" type="number" min="4" max="60" value="20" /></label>
+          <label>Platforms per middle ring
+            <select id="count">
+              <option>3</option>
+              <option selected>4</option>
+              <option>5</option>
+              <option>6</option>
+            </select>
+          </label>
+          <label>Minimum required depth
+            <select id="depth">
+              <option value="1">Outer ring</option>
+              <option value="2">Second ring</option>
+              <option value="3">Third ring</option>
+              <option value="4" selected>Fourth ring</option>
+              <option value="5">Innermost ring</option>
+            </select>
+          </label>
+        </div>
+        <div class="gm-buttons">
+          <button id="generate" class="primary">Generate verified layout</button>
+          <button id="default">Restore original layout</button>
+        </div>
+        <p id="gmMessage"></p>
+      </div>
+      <div class="gm-section">
+        <textarea id="layout" spellcheck="false"></textarea>
+        <div class="gm-buttons">
+          <button id="copy">Copy code</button>
+          <button id="load">Load code</button>
+        </div>
+        <p id="loadMessage"></p>
+      </div>
+    </dialog>
+    <script type="module" src="/ring-puzzle.js"></script>
+  </body>
+</html>

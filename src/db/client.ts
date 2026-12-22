@@ -234,9 +234,27 @@ function migrate(db: AppDatabase): void {
       AND TRIM(player_id) != ''
   `);
 
+  // One-off ring puzzle state. Not a generic puzzle table.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ring_puzzle (
+      id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+      layout_json TEXT NOT NULL,
+      k INTEGER NOT NULL,
+      fire INTEGER NOT NULL DEFAULT 0,
+      history_json TEXT NOT NULL DEFAULT '[]',
+      free_north INTEGER NOT NULL DEFAULT 1,
+      locked_player_id TEXT,
+      last_action TEXT,
+      last_entry_a INTEGER,
+      last_from_k INTEGER,
+      revision INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+
   const upsertSchema = db.prepare(
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "15" });
+  upsertSchema.run({ key: "schema_version", value: "16" });
 }
