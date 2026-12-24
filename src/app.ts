@@ -139,6 +139,7 @@ export function createApp(
     res.redirect(302, "/");
   }
 
+  // One-off page. One-off pages are not linked from the main table.
   app.get(["/ring-puzzle", "/ring-puzzle.html"], (req, res) => {
     const session = readSessionFromRequest(db, env, req);
     if (!session) {
