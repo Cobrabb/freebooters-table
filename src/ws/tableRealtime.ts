@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { AppDatabase } from "../db/client.js";
 import type { AppEnv } from "../config/env.js";
-import { readSessionFromRequest } from "../auth/session.js";
+import { readSessionFromRequest, type SessionRecord } from "../auth/session.js";
+import { requestActor, type RequestActor } from "../auth/actor.js";
 import { readPlayerId } from "../auth/player.js";
 import { touchOwnerName } from "../characters/store.js";
 import { touchNoteOwnerName } from "../notes/store.js";
@@ -51,6 +52,8 @@ type ClientState = {
   displayName: string;
   socket: WebSocket;
   lastHeartbeat: number;
+  /** Identity captured from the upgrade request (IP, user agent, session). */
+  actor: RequestActor;
 };
 
 const ROLL_FEED_LIMIT = 20;
@@ -108,6 +111,9 @@ export function attachTableRealtime(
           sessionRole?: SessionRole;
         }
       ).sessionId = session.id;
+      (
+        info.req as typeof info.req & { sessionRecord?: SessionRecord }
+      ).sessionRecord = session;
       (
         info.req as typeof info.req & {
           sessionRole?: SessionRole;
@@ -218,6 +224,9 @@ export function attachTableRealtime(
       return;
     }
 
+    const sessionRecord =
+      (req as typeof req & { sessionRecord?: SessionRecord }).sessionRecord ??
+      null;
     const client: ClientState = {
       id: randomUUID(),
       sessionId,
@@ -226,6 +235,7 @@ export function attachTableRealtime(
       displayName: "Player",
       socket,
       lastHeartbeat: Date.now(),
+      actor: requestActor(req, sessionRecord),
     };
     clients.set(client.id, client);
 
