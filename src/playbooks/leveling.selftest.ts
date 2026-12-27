@@ -335,7 +335,7 @@ assert.equal(carrier.STR, 1);
 assert.equal(carrier.capacity_mod, 10);
 assert.equal(carrier.capacity, 11);
 
-// Level-up raises class-resource maxima and does not auto-raise current.
+// Level-up refills every class resource to its new maximum (town rest).
 let cleric = mergeDocument(emptyDocument("Favor"), {
   class: "Cleric",
   wisdom: 17,
@@ -353,7 +353,7 @@ assert.equal(clericEven.ok, true);
 if (!clericEven.ok) throw new Error("cleric even failed");
 assert.equal(clericEven.result.document.level, 2);
 assert.equal(clericEven.result.document.WIS, 2);
-assert.equal(clericEven.result.document.favor, 1);
+assert.equal(clericEven.result.document.favor, 4);
 
 let thiefLevel = mergeDocument(emptyDocument("Cunning"), {
   class: "Thief",
@@ -370,7 +370,7 @@ const thiefEven = applyLevelUp(
 assert.equal(thiefEven.ok, true);
 if (!thiefEven.ok) throw new Error("thief even failed");
 assert.equal(thiefEven.result.document.level, 2);
-assert.equal(thiefEven.result.document.cunning, 1);
+assert.equal(thiefEven.result.document.cunning, 3);
 
 let fighterLevel = mergeDocument(emptyDocument("Mettle"), {
   class: "Fighter",
@@ -385,7 +385,7 @@ const fighterEven = applyLevelUp(
 assert.equal(fighterEven.ok, true);
 if (!fighterEven.ok) throw new Error("fighter even failed");
 assert.equal(fighterEven.result.document.level, 2);
-assert.equal(fighterEven.result.document.mettle, 1);
+assert.equal(fighterEven.result.document.mettle, 3);
 
 let mageLevel = mergeDocument(emptyDocument("Power"), {
   class: "Magic-User",
@@ -402,9 +402,9 @@ const mageEven = applyLevelUp(
 assert.equal(mageEven.ok, true);
 if (!mageEven.ok) throw new Error("mage even failed");
 assert.equal(mageEven.result.document.level, 2);
-assert.equal(mageEven.result.document.power, 1);
+assert.equal(mageEven.result.document.power, 4);
 
-// Odd level-up taking Veteran raises mettle max only.
+// Odd level-up taking Veteran refills mettle to the Veteran maximum.
 let vet = mergeDocument(emptyDocument("Vet"), {
   class: "Fighter",
   level: 2,
@@ -420,6 +420,26 @@ assert.equal(vetOdd.ok, true);
 if (!vetOdd.ok) throw new Error("veteran failed");
 assert.equal(vetOdd.result.document.level, 3);
 assert.ok(vetOdd.result.document.advanced_moves.includes("veteran"));
-assert.equal(vetOdd.result.document.mettle, 2);
+assert.equal(vetOdd.result.document.mettle, 5);
+
+// Judge free level-up (no XP) also refills; power lowered as a penalty returns.
+let penalized = mergeDocument(emptyDocument("Penalized"), {
+  class: "Magic-User",
+  level: 3,
+  intelligence: 13,
+  intelligence_max: 13,
+  power: 0,
+  xp: 0,
+});
+const judgeMage = applyLevelUp(
+  penalized,
+  { kind: "even", abilities: ["intelligence", "wisdom"] },
+  { rollDie: () => 2 },
+  { bypassXp: true },
+);
+assert.equal(judgeMage.ok, true);
+if (!judgeMage.ok) throw new Error("judge level-up failed");
+assert.equal(judgeMage.result.document.level, 4);
+assert.equal(judgeMage.result.document.power, 5);
 
 console.log("leveling.selftest: ok");
