@@ -10,6 +10,7 @@ import {
   clientUserAgent,
   createSession,
   destroySession,
+  readSessionFromRequest,
   setSessionCookie,
   type SessionRole,
 } from "./session.js";
@@ -80,6 +81,7 @@ export function createAuthRouter(
       playerId,
     });
     if (role === "judge") rememberJudgeOwner(db, playerId);
+    (req as AuthedRequest).session = record;
     setSessionCookie(res, env, token);
     res.json({
       ok: true,
@@ -93,7 +95,8 @@ export function createAuthRouter(
     });
   });
 
-  router.post("/logout", (req, res) => {
+  router.post("/logout", (req: AuthedRequest, res) => {
+    req.session = readSessionFromRequest(db, env, req) ?? undefined;
     destroySession(db, env, req);
     clearSessionCookie(res, env);
     res.json({ ok: true });

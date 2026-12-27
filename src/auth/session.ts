@@ -70,7 +70,15 @@ export function parseCookies(header: string | undefined): Record<string, string>
   return out;
 }
 
-export function clientIp(req: IncomingMessage): string {
+/**
+ * Fly's proxy sets `Fly-Client-IP` to the real caller; the first
+ * `X-Forwarded-For` entry is client-supplied and can be spoofed.
+ */
+export function clientIp(req: IncomingMessage & { ip?: string }): string {
+  const fly = req.headers["fly-client-ip"];
+  const flyValue = (Array.isArray(fly) ? fly[0] : fly)?.trim();
+  if (flyValue) return flyValue;
+  if (typeof req.ip === "string" && req.ip) return req.ip;
   const xf = req.headers["x-forwarded-for"];
   if (typeof xf === "string" && xf.length > 0) {
     return xf.split(",")[0]!.trim();

@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { AppDatabase } from "../db/client.js";
 import type { AppEnv } from "../config/env.js";
-import { readSessionFromRequest } from "../auth/session.js";
+import { readSessionFromRequest, type SessionRecord } from "../auth/session.js";
+import { requestActor, type RequestActor } from "../auth/actor.js";
+import { actorLogFields } from "../http/requestLog.js";
 import { readPlayerId } from "../auth/player.js";
 import { touchOwnerName } from "../characters/store.js";
 import { touchNoteOwnerName } from "../notes/store.js";
@@ -51,6 +53,8 @@ type ClientState = {
   displayName: string;
   socket: WebSocket;
   lastHeartbeat: number;
+  /** Identity captured from the upgrade request (IP, user agent, session). */
+  actor: RequestActor;
 };
 
 const ROLL_FEED_LIMIT = 20;
@@ -60,6 +64,14 @@ function send(socket: WebSocket, payload: unknown): void {
   if (socket.readyState === socket.OPEN) {
     socket.send(JSON.stringify(payload));
   }
+}
+
+/** One stdout line per WebSocket action, same identity fields as `[req]` lines. */
+function logWs(client: ClientState, action: string, extra: string): void {
+  const actor = { ...client.actor, displayName: client.displayName };
+  console.log(
+    ["[ws]", action, extra, actorLogFields(actor)].filter(Boolean).join(" "),
+  );
 }
 
 function cleanName(raw: unknown): string | null {
@@ -108,6 +120,9 @@ export function attachTableRealtime(
           sessionRole?: SessionRole;
         }
       ).sessionId = session.id;
+      (
+        info.req as typeof info.req & { sessionRecord?: SessionRecord }
+      ).sessionRecord = session;
       (
         info.req as typeof info.req & {
           sessionRole?: SessionRole;
@@ -218,6 +233,9 @@ export function attachTableRealtime(
       return;
     }
 
+    const sessionRecord =
+      (req as typeof req & { sessionRecord?: SessionRecord }).sessionRecord ??
+      null;
     const client: ClientState = {
       id: randomUUID(),
       sessionId,
@@ -226,6 +244,7 @@ export function attachTableRealtime(
       displayName: "Player",
       socket,
       lastHeartbeat: Date.now(),
+      actor: requestActor(req, sessionRecord),
     };
     clients.set(client.id, client);
 
@@ -273,6 +292,9 @@ export function attachTableRealtime(
         }
         const prev = client.displayName;
         client.displayName = name;
+        if (prev !== name || type === "hello") {
+          logWs(client, type, "");
+        }
         if (client.playerId) {
           touchOwnerName(db, client.playerId, name);
           touchNoteOwnerName(db, client.playerId, name);
@@ -340,6 +362,11 @@ export function attachTableRealtime(
           recentRolls.length = ROLL_FEED_LIMIT;
         }
         broadcast({ type: "roll", ...event });
+        logWs(
+          client,
+          "roll",
+          `formula=${JSON.stringify(event.formula)} total=${event.total}`,
+        );
         return;
       }
 
