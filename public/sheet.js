@@ -1,3 +1,15 @@
+import { abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent } from "./class-resources.js";
+
+// The editor can have new scores before the saved derived modifiers update.
+function sheetMaxes(doc) {
+  return classResourceMaxes({
+    level: doc.level,
+    advanced_moves: doc.advanced_moves,
+    INT: abilityMod(doc.intelligence),
+    WIS: abilityMod(doc.wisdom),
+  });
+}
+
 /**
  * App-bound Freebooters sheet — modern desktop layout (not Roll20 CSS).
  * Single-sheet frame is width-capped so a future dual side-by-side view can
@@ -55,53 +67,8 @@ function cleanChoiceList(values, max) {
   return out;
 }
 
-function abilityMod(score) {
-  const s = Math.floor(Number(score));
-  if (!Number.isFinite(s)) return 0;
-  if (s <= 3) return -3;
-  if (s <= 5) return -2;
-  if (s <= 8) return -1;
-  if (s <= 12) return 0;
-  if (s <= 15) return 1;
-  if (s <= 17) return 2;
-  return 3;
-}
-
 function xpThreshold(level) {
   return 5 + 5 * Math.max(1, Math.floor(Number(level) || 1));
-}
-
-/** Power max = level + INT (minimum 1). */
-function powerMax(level, intMod) {
-  const lv = Math.max(1, Math.floor(Number(level) || 1));
-  const mod = Math.floor(Number(intMod) || 0);
-  return Math.max(1, lv + mod);
-}
-
-/** Favor max = level + WIS (minimum 1). */
-function favorMax(level, wisMod) {
-  return powerMax(level, wisMod);
-}
-
-/** Cunning max = level + INT (minimum 1). */
-function cunningMax(level, intMod) {
-  return powerMax(level, intMod);
-}
-
-/** mettle max = level + 1, or level + 2 with Veteran. */
-function mettleMax(level, advancedMoves) {
-  const lv = Math.max(1, Math.floor(Number(level) || 1));
-  const veteran = Array.isArray(advancedMoves) && advancedMoves.includes("veteran");
-  return lv + (veteran ? 2 : 1);
-}
-
-/** Study spellbook: level + 1, or level + INT with Wizard. */
-function memorizedSpellLimit(level, intMod, advancedMoves) {
-  const lv = Math.max(1, Math.floor(Number(level) || 1));
-  const wizard = Array.isArray(advancedMoves) && advancedMoves.includes("wizard");
-  if (!wizard) return lv + 1;
-  const mod = Math.floor(Number(intMod) || 0);
-  return Math.max(0, lv + mod);
 }
 
 function namedMemorizedCount(spells, skipIndex = -1) {
@@ -236,14 +203,9 @@ function ensureLevelingFields(doc) {
   if (typeof doc.tenet !== "string") doc.tenet = "";
   if (!Array.isArray(doc.spells)) doc.spells = [];
   if (!Number.isFinite(Number(doc.power))) doc.power = 1;
-  if (!Number.isFinite(Number(doc.favor))) {
-    doc.favor = favorMax(doc.level, abilityMod(doc.wisdom));
-  }
-  if (!Number.isFinite(Number(doc.cunning))) {
-    doc.cunning = cunningMax(doc.level, abilityMod(doc.intelligence));
-  }
-  if (!Number.isFinite(Number(doc.mettle))) {
-    doc.mettle = mettleMax(doc.level, doc.advanced_moves);
+  const maxima = sheetMaxes(doc);
+  for (const key of ["favor", "cunning", "mettle"]) {
+    if (!Number.isFinite(Number(doc[key]))) doc[key] = maxima[key];
   }
   for (const key of [...MARKABLE, "luck"]) {
     const maxKey = `${key}_max`;
@@ -448,7 +410,6 @@ export function renderCharacterSheet({
     doc.CHA = abilityMod(doc.charisma);
     doc.LUC = abilityMod(doc.luck);
     applyCarry(doc);
-    clampFavorField();
     refreshDerived();
     clampDocMemorizedSpells(doc);
     return doc;
@@ -647,33 +608,10 @@ export function renderCharacterSheet({
   let spellList = null;
   /** @type {(() => void) | null} */
   let renderSpells = null;
-  let lastCunningMax = cunningMax(doc.level, abilityMod(doc.intelligence));
-  let lastMettleMax = mettleMax(doc.level, doc.advanced_moves);
-  let lastPowerMax = powerMax(doc.level, abilityMod(doc.intelligence));
-
-  function clampFavorField() {
-    const max = favorMax(doc.level, abilityMod(doc.wisdom));
-    let favor = Math.floor(Number(doc.favor) || 0);
-    if (!Number.isFinite(favor)) favor = 0;
-    doc.favor = Math.max(0, Math.min(favor, max));
-  }
-
-  function clampResourceIfMaxFell(key, nextMax, lastMax) {
-    if (nextMax < lastMax) {
-      const current = Math.max(0, Math.floor(Number(doc[key]) || 0));
-      if (current > nextMax) {
-        if (key === "power" && current > lastMax) return;
-        doc[key] = nextMax;
-      }
-    }
-  }
+  let previousMaxes = sheetMaxes(doc);
 
   function currentResourceMax(key) {
-    if (key === "favor") return favorMax(doc.level, abilityMod(doc.wisdom));
-    if (key === "cunning") return cunningMax(doc.level, abilityMod(doc.intelligence));
-    if (key === "mettle") return mettleMax(doc.level, doc.advanced_moves);
-    if (key === "power") return powerMax(doc.level, abilityMod(doc.intelligence));
-    return 0;
+    return sheetMaxes(doc)[key] ?? 0;
   }
 
   function syncCombinedFields() {
@@ -709,17 +647,12 @@ export function renderCharacterSheet({
       0,
     );
     doc.armor = armorFromGear(doc.gear);
-    const nextFavorMax = favorMax(doc.level, doc.WIS);
-    const nextCunningMax = cunningMax(doc.level, doc.INT);
-    const nextMettleMax = mettleMax(doc.level, doc.advanced_moves);
-    const nextPowerMax = powerMax(doc.level, doc.INT);
-    clampFavorField();
-    clampResourceIfMaxFell("cunning", nextCunningMax, lastCunningMax);
-    clampResourceIfMaxFell("mettle", nextMettleMax, lastMettleMax);
-    clampResourceIfMaxFell("power", nextPowerMax, lastPowerMax);
-    lastCunningMax = nextCunningMax;
-    lastMettleMax = nextMettleMax;
-    lastPowerMax = nextPowerMax;
+    const maxima = classResourceMaxes(doc);
+    for (const key of ["favor", "cunning", "mettle", "power"]) {
+      const current = Math.max(0, Math.floor(Number(doc[key]) || 0));
+      doc[key] = resourceCurrent(key, current, previousMaxes[key], maxima[key]);
+    }
+    previousMaxes = maxima;
     syncCombinedFields();
     const memorizedClamped = clampDocMemorizedSpells(doc);
     if (memorizedClamped && typeof renderSpells === "function") {
@@ -900,7 +833,11 @@ export function renderCharacterSheet({
   // Current XP left of Mark XP; no Level Up explainer text.
   const xpActions = [xpCurrent, markXpBtn, levelUpBtn];
 
-  function bindCurrentOnly(key, input, { clamp } = {}) {
+  function bindCurrentOnly(key, input) {
+    function applyCurrent(current) {
+      const max = currentResourceMax(key);
+      doc[key] = resourceCurrent(key, current, max, max);
+    }
     fieldInputs.set(key, input);
     input.value = formatCurrentMax(doc[key], currentResourceMax(key));
     input.disabled = readOnly;
@@ -908,16 +845,14 @@ export function renderCharacterSheet({
       if (readOnly) return;
       const current = parseCurrentOnly(input.value);
       if (current == null) return;
-      doc[key] = current;
-      if (typeof clamp === "function") clamp();
+      applyCurrent(current);
       scheduleSave();
     });
     input.addEventListener("blur", () => {
       if (!readOnly) {
         const current = parseCurrentOnly(input.value);
         if (current != null) {
-          doc[key] = current;
-          if (typeof clamp === "function") clamp();
+          applyCurrent(current);
           scheduleSave();
         }
       }
@@ -985,7 +920,6 @@ export function renderCharacterSheet({
       className: "ft-input ft-input-num ft-input-pair",
       "aria-label": "Favor",
     }),
-    { clamp: clampFavorField },
   );
   const cunningInput = bindCurrentOnly(
     "cunning",

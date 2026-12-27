@@ -208,6 +208,22 @@ vendor/              # FotF2e Basic Rules PDF
 data/                # SQLite (gitignored contents)
 ```
 
+## Local regression checks
+
+Use Node 22.12 or newer and install dependencies with `npm ci`. The browser
+test uses installed Microsoft Edge on Windows. On other platforms run
+`npx playwright install chromium` once.
+
+- `npm test` runs the TypeScript and JavaScript self-tests under `src/`.
+  Legacy scripts report one result per file. New named tests report individually.
+- `npm run test:e2e` compiles the server and runs Playwright against a fresh
+  temporary SQLite database on 127.0.0.1 port 43127. Leave that port free.
+- `npm run check` runs both in sequence. The commit rollback test deliberately
+  triggers a SQLite error named `forced failure` and verifies a clean retry.
+
+The browser test covers fighter creation and duplicate submission. It does
+not replace the two-browser multiplayer checks above.
+
 ## Scripts
 
 | Script | Purpose |

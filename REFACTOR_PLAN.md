@@ -1,0 +1,51 @@
+# Freebooters Table refactor handoff
+
+Start here in a fresh chat. Read only the relevant implementation, tests and rule excerpts. Check git status and history first. Keep this document current after each cycle.
+
+## Purpose and sources
+
+Make each gameplay operation easy for the maintainer to locate, understand and test. Preserve Freebooters on the Frontier 2e playtest behavior. The purpose is to support more complex features and make bugs easier to diagnose. File length is not a target. Keep the modular monolith, SQLite, vanilla JS and one deployment.
+
+- Local searchable [rules index](data/rules/INDEX.md) contains five Core books and four class playbooks. It is intentionally ignored by Git and Docker. On another machine it must be regenerated from the maintainer's PDFs. Never publish the books or copy them into public assets.
+- The local index links to source PDFs. Headings count PDF pages, including covers.
+- Class moves and class-specific costs come from the playbooks. Magic-User PDF page 2 describes Power and Thaumaturge. Power starts full each cast. Allocations and casting bonuses are per spell. The maintainer uses the sheet's current field for temporary penalties only. Keep the move, never persist bonus Power above the cap. Level-up refill is existing behavior.
+- Shared formulas live in public/class-resources.js with TS declarations alongside it. Sheet input handling belongs in public/sheet.js. Server normalization lives in src/characters/document.ts. Historical migrations describe older data and should not be rewritten to follow live formulas.
+
+## Rules review for every cycle
+
+Before writing tests, trace the behavior being changed through the UI, server, saved data and tests. List the gameplay assumptions in scope, especially exceptions, caps, bonuses and timing. Cross-reference each assumption against the relevant class playbook, Basic Rules and applicable reference or supplement. Search the local Markdown, then verify wording, tables and symbols in the original PDF. Do not commit book text or local paths.
+
+Record each finding in the review report with the following details.
+
+- Describe the observed behavior and point to the implementing file and function.
+- Give the source title, version or date when known, PDF page, printed page when available and move, section or table name. Paraphrase the supporting rule. Identify explicit table rulings separately.
+- Classify the behavior as supported, a confirmed table ruling, conflicting, or unverified. List missing sources and edition disagreements. A passing test documents behavior but cannot establish a game rule.
+- Call out unsupported exceptions and possible AI inventions under **Rules discrepancies**. Explain the practical effect and options, and ask the maintainer to decide before changing disputed gameplay. Missing evidence alone does not prove a mistake or AI authorship. Preserve current behavior until a correction is authorized.
+- If no discrepancies were found, say what was checked. For infrastructure-only work, explain why no gameplay rule applies. Carry unresolved decisions into this handoff.
+
+Example from the Magic-User playbook, PDF page 2, Power and Thaumaturge ? a casting bonus applies to that spell. The former persistent above-cap exception was unsupported. The maintainer confirmed the sheet records temporary penalties only.
+
+## Local workflow
+
+1. Start a new codex/NN-topic branch from the latest approved commit on origin/main after a release, or the last approved local checkpoint between releases. Keep codex/production-baseline at 7f4b50f. Leave Cursor branches, existing backups, .env and local launcher scripts alone. No push, merge, deployment or live DB work without the maintainer's instruction.
+2. Complete the rules review above. Characterize one responsibility with tests before editing. Use Node assertions, real temporary SQLite for persistence, and Playwright with isolated browser contexts. Run against the old code first. Distinguish bugs from intentional behavior. Do not weaken assertions to obtain a pass.
+3. Make a limited change. Keep commits local and scoped. Run npm.cmd run check (Node tests, build and Edge on Windows). npm.cmd test runs just the Node suite. If Node is missing in PowerShell, prepend "$HOME\AppData\Local\nvm\v22.12.0" to the process PATH. Playwright uses 127.0.0.1 port 43127. Use the normal desktop environment if the sandbox prevents Edge from launching.
+4. Provide a separate loopback review build on a free port with a disposable database and fresh secret. Keep sample data fictional. Verify health, actual DB path and UI. Include the rules findings above. Give the URL, demo PINs, concrete checks, test outcomes, limitations and current five-hour and weekly quota percentages. Skip detailed tokens unless requested. Stop for human review. Update this handoff.
+5. Production pushes to main trigger Fly deployment. Follow README backup instructions if later authorized to merge a migration. No hand migration on Fly.
+
+## First release
+
+- Character creation, inheritance and session completion now commit together. Regression tests cover rollback, retry and competing claims.
+- Shared ability modifiers, resource maxima, spell limits and cap logic. Casting bonuses do not persist on the sheet.
+- The release baseline has 35 Node results and 5 Edge scenarios. Start the next approved cycle with equipment.
+
+## Next cycles in suggested order
+
+1. Equipment, armor and load. Compare src/gear/armor.ts, src/characters/document.ts, public/sheet.js and public/notes.js with the relevant playbook and Basic Rules. Test representative armor tags, class load, temporary STR, manual modifiers and gear weight. Start with just armor if the rules diverge. Preserve note-specific behavior. Verify saving and reopening in Edge.
+2. Death, restoration and history. Ensure Death Log and character state stay consistent after revert and broadcast only after commit.
+3. Autosave and revisions. Use two browser contexts to cover simultaneous changes, focus, stale writes, pending saves and reconnects. Keep polling until recovery is proven.
+4. Extract one sheet responsibility at a time, then tab navigation, dice and feature-specific API clients. Share mechanics only when behavior actually matches.
+5. Separate ownership and judge administration, then WebSocket visibility and presence. Cover permissions in HTTP and multiplayer tests.
+6. Share desktop/mobile generator workflows where appropriate. Add migration upgrade fixtures and consider CI gates separately.
+
+Reassess after each approval. Do not implement this entire list in one pass.

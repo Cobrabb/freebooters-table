@@ -1,4 +1,10 @@
 import { armorFromGear } from "../gear/armor.js";
+import {
+  abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent,
+} from "../../public/class-resources.js";
+export {
+  abilityMod, classResourceMaxes, cunningMax, favorMax, memorizedSpellLimit, mettleMax, powerMax,
+} from "../../public/class-resources.js";
 
 export type GearItem = {
   description: string;
@@ -98,8 +104,8 @@ export type CharacterDocument = {
   /** Magic-User spellbook entries (class feature, not gear). */
   spells: SpellEntry[];
   /**
-   * Magic-User current power (casting budget). Max is computed as
-   * level + INT (minimum 1); current may briefly exceed max (e.g. Thaumaturge).
+   * Magic-User Power is a casting limit, normally level + INT (minimum 1).
+   * Temporary penalties can lower it. Casting does not spend it.
    */
   power: number;
   /**
@@ -131,67 +137,6 @@ export type SpellEntry = {
   memorized: boolean;
 };
 
-/** Modifier from the temporary (current) score. Temporary may fall below 3 when burned. */
-export function abilityMod(score: number): number {
-  const s = Math.floor(Number(score));
-  if (!Number.isFinite(s)) return 0;
-  if (s <= 3) return -3;
-  if (s <= 5) return -2;
-  if (s <= 8) return -1;
-  if (s <= 12) return 0;
-  if (s <= 15) return 1;
-  if (s <= 17) return 2;
-  return 3;
-}
-
-/** Magic-User power maximum: current level + INT (minimum 1). */
-export function powerMax(level: number, intMod: number): number {
-  const lv = Math.max(1, Math.floor(Number(level) || 1));
-  const mod = Math.floor(Number(intMod) || 0);
-  return Math.max(1, lv + mod);
-}
-
-/** Cleric Favor maximum: current level + WIS modifier (minimum 1). */
-export function favorMax(level: number, wisMod: number): number {
-  return powerMax(level, wisMod);
-}
-
-/** Thief Cunning maximum: current level + INT modifier (minimum 1). */
-export function cunningMax(level: number, intMod: number): number {
-  return powerMax(level, intMod);
-}
-
-/**
- * Fighter mettle maximum: current level + 1, or current level + 2 with Veteran.
- * Playbook states no separate minimum.
- */
-export function mettleMax(
-  level: number,
-  advancedMoves: readonly string[] | null | undefined,
-): number {
-  const lv = Math.max(1, Math.floor(Number(level) || 1));
-  const veteran = Array.isArray(advancedMoves) && advancedMoves.includes("veteran");
-  return lv + (veteran ? 2 : 1);
-}
-
-/**
- * Magic-User Study spellbook memorized count: level + 1, or level + INT
- * with the Wizard advanced move. Playbook states no separate minimum;
- * a memorized count cannot be negative.
- */
-export function memorizedSpellLimit(
-  level: number,
-  intMod: number,
-  advancedMoves: readonly string[] | null | undefined,
-): number {
-  const lv = Math.max(1, Math.floor(Number(level) || 1));
-  const wizard =
-    Array.isArray(advancedMoves) && advancedMoves.includes("wizard");
-  if (!wizard) return lv + 1;
-  const mod = Math.floor(Number(intMod) || 0);
-  return Math.max(0, lv + mod);
-}
-
 /**
  * Keep at most `limit` named memorized spells. Later extras in list order
  * are unmarked. Unnamed draft rows do not occupy a memorized slot.
@@ -213,35 +158,13 @@ export function clampMemorizedSpells(
   });
 }
 
-export function classResourceMaxes(doc: {
-  level: number;
-  WIS: number;
-  INT: number;
-  advanced_moves?: readonly string[] | null;
-}): {
-  favor: number;
-  cunning: number;
-  mettle: number;
-  power: number;
-} {
-  return {
-    favor: favorMax(doc.level, doc.WIS),
-    cunning: cunningMax(doc.level, doc.INT),
-    mettle: mettleMax(doc.level, doc.advanced_moves),
-    power: powerMax(doc.level, doc.INT),
-  };
-}
-
 function readResourceCurrent(value: unknown, fallback: number): number {
   return Math.max(0, Math.floor(asNumber(value, fallback)));
 }
 
 /**
  * Apply stored/patched class-resource currents.
- * Favor is always held at or below max.
- * Cunning, mettle, and power keep current when max rises; if max falls
- * below current, clamp — except power that already exceeded the previous max
- * (shipped Thaumaturge exceed).
+ * Favor and Power are always capped. Cunning and mettle clamp when max falls.
  */
 export function applyClassResourceCurrents(
   next: CharacterDocument,
@@ -265,23 +188,8 @@ export function applyClassResourceCurrents(
     return readResourceCurrent(next[key], max);
   };
 
-  next.favor = Math.min(resolve("favor", nextMax.favor), nextMax.favor);
-  next.cunning = resolve("cunning", nextMax.cunning);
-  next.mettle = resolve("mettle", nextMax.mettle);
-  next.power = resolve("power", nextMax.power);
-
-  if (nextMax.cunning < prevMax.cunning && next.cunning > nextMax.cunning) {
-    next.cunning = nextMax.cunning;
-  }
-  if (nextMax.mettle < prevMax.mettle && next.mettle > nextMax.mettle) {
-    next.mettle = nextMax.mettle;
-  }
-  if (
-    nextMax.power < prevMax.power &&
-    next.power > nextMax.power &&
-    next.power <= prevMax.power
-  ) {
-    next.power = nextMax.power;
+  for (const key of ["favor", "cunning", "mettle", "power"] as const) {
+    next[key] = resourceCurrent(key, resolve(key, nextMax[key]), prevMax[key], nextMax[key]);
   }
 }
 
@@ -291,25 +199,9 @@ export function clampClassResourcesAfterMaxChange(
   prevMax: { favor: number; cunning: number; mettle: number; power: number },
 ): void {
   const nextMax = classResourceMaxes(doc);
-  doc.favor = Math.min(
-    readResourceCurrent(doc.favor, nextMax.favor),
-    nextMax.favor,
-  );
-  doc.cunning = readResourceCurrent(doc.cunning, nextMax.cunning);
-  doc.mettle = readResourceCurrent(doc.mettle, nextMax.mettle);
-  doc.power = readResourceCurrent(doc.power, nextMax.power);
-  if (nextMax.cunning < prevMax.cunning && doc.cunning > nextMax.cunning) {
-    doc.cunning = nextMax.cunning;
-  }
-  if (nextMax.mettle < prevMax.mettle && doc.mettle > nextMax.mettle) {
-    doc.mettle = nextMax.mettle;
-  }
-  if (
-    nextMax.power < prevMax.power &&
-    doc.power > nextMax.power &&
-    doc.power <= prevMax.power
-  ) {
-    doc.power = nextMax.power;
+  for (const key of ["favor", "cunning", "mettle", "power"] as const) {
+    const current = readResourceCurrent(doc[key], nextMax[key]);
+    doc[key] = resourceCurrent(key, current, prevMax[key], nextMax[key]);
   }
 }
 

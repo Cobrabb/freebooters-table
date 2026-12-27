@@ -384,7 +384,7 @@ const droppedLevel = mergeDocument(
 );
 assert.equal(droppedLevel.mettle, 3); // max fell from 5 to 3
 
-// Power may already exceed max (Thaumaturge); a max fall does not strip that exceed.
+// Casting bonuses never increase the Power stored on a sheet.
 const overPower = mergeDocument(emptyDocument("Overpower"), {
   class: "Magic-User",
   level: 2,
@@ -394,14 +394,15 @@ const overPower = mergeDocument(emptyDocument("Overpower"), {
 });
 assert.equal(overPower.INT, 1);
 assert.equal(powerMax(overPower.level, overPower.INT), 3);
-assert.equal(overPower.power, 6);
+assert.equal(overPower.power, 3);
+assert.equal(mergeDocument(overPower, { power: 2 }).power, 2);
 const overPowerIntDown = mergeDocument(overPower, {
   intelligence: 8,
   intelligence_max: 13,
 });
 assert.equal(overPowerIntDown.INT, -1);
 assert.equal(powerMax(overPowerIntDown.level, overPowerIntDown.INT), 1);
-assert.equal(overPowerIntDown.power, 6);
+assert.equal(overPowerIntDown.power, 1);
 
 const atMaxPower = mergeDocument(emptyDocument("AtMax"), {
   class: "Magic-User",

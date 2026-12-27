@@ -493,6 +493,7 @@ function claimInheritanceUntracked(
   if (!existing) return { ok: false, error: "not_found" };
   if (existing.ownerId !== ownerId) return { ok: false, error: "forbidden" };
   if (!existing.dead) return { ok: false, error: "not_dead" };
+  if (existing.inheritanceClaimed) return { ok: false, error: "already_claimed" };
   const now = new Date().toISOString();
   db.prepare(
     `UPDATE characters SET inheritance_claimed = 1, updated_at = ?, revision = ?

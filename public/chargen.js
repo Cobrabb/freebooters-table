@@ -627,6 +627,10 @@ export function createChargenWizard({
   }
 
   function fail(err) {
+    if (err instanceof Error && err.message === "inheritance_unavailable") {
+      onStatus?.("That inheritance is no longer available. Cancel and start a new character.", "err");
+      return;
+    }
     onStatus?.(
       `Chargen: ${err instanceof Error ? err.message : String(err)}`,
       "err",
