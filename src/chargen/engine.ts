@@ -11,6 +11,7 @@ import {
 import { splitInheritance } from "../characters/stash.js";
 import { armorFromGear, catalogArmorTags } from "../gear/armor.js";
 import { parseFormula, rollDice } from "../dice/roll.js";
+import { DEFAULT_SHOPS } from "../shops/seed.js";
 import {
   ABILITIES,
   chargenTables,
@@ -1160,6 +1161,16 @@ function gearItemWithArmor(
   return gearItem(description, weight, armorTags ?? tags, uses);
 }
 
+/** Marketplace seed row for an item description (case-insensitive). */
+export function catalogShopItem(description: string) {
+  const key = description.trim().toLowerCase();
+  for (const shop of DEFAULT_SHOPS) {
+    const found = shop.items.find((i) => i.description.toLowerCase() === key);
+    if (found) return found;
+  }
+  return null;
+}
+
 function rollGear(state: ChargenState, broadcasts: LockedRoll[]): RollOutcome {
   if (!state.class) throw new Error("invalid_state");
   const cls = classKey(state.class);
@@ -1191,7 +1202,10 @@ function rollGear(state: ChargenState, broadcasts: LockedRoll[]): RollOutcome {
   if (cls === "Fighter") {
     const weapon =
       (state.classMove as { weapon?: string } | undefined)?.weapon || "sword";
-    items.push(gearItem(weapon, 1, "weapon"));
+    const shopWeapon = catalogShopItem(weapon);
+    items.push(
+      gearItem(weapon, shopWeapon?.weight ?? 1, shopWeapon?.tags ?? "weapon"),
+    );
     items.push(gearItem("Knife", 0, "weapon"));
     const garb = pushRoll("1d6");
     items.push(

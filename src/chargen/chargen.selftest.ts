@@ -7,6 +7,7 @@ import {
 } from "../gear/armor.js";
 import {
   buildCharacterDocument,
+  catalogShopItem,
   chooseStep,
   decisionHistory,
   emptyChargenState,
@@ -200,5 +201,22 @@ if (doc.class === "Cleric") {
   assert.equal(load != null, true);
   assert.equal(doc.capacity_mod, load);
   assert.equal(doc.capacity, doc.STR + (load ?? 0));
+}
+// Fighter favored weapon gear row uses the marketplace catalog's weight/tags.
+for (const weapon of chargenTables.fighterWeapons) {
+  const catalog = catalogShopItem(weapon);
+  assert.ok(catalog, `catalog row for ${weapon}`);
+  const fighter: ChargenState = {
+    ...emptyChargenState(),
+    current: "gear",
+    class: "Fighter",
+    classMove: { type: "fighter", weapon },
+  };
+  const row = rollStep(fighter).state.gear?.items.find(
+    (g) => g.description === weapon,
+  );
+  assert.ok(row, `gear row for ${weapon}`);
+  assert.equal(row.weight, catalog.weight, `weight for ${weapon}`);
+  assert.equal(row.tags, catalog.tags, `tags for ${weapon}`);
 }
 console.log("chargen.selftest: ok", doc.class, doc.heritage.split("—")[0]?.trim());
