@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { AppDatabase } from "../db/client.js";
-import { getCharacter, type CharacterRow } from "../characters/store.js";
+import type { CharacterRow } from "../characters/store.js";
 
 export const DEATH_TEXT_MAX = 200;
 
@@ -111,27 +111,6 @@ export function removeLatestDeath(db: AppDatabase, characterId: string): void {
        ORDER BY died_at DESC, rowid DESC LIMIT 1
      )`,
   ).run(characterId);
-}
-
-/**
- * Keep "dead sheet ⇔ log entry" after writes that flip `dead` outside the
- * Dead/Restore routes (history revert / undelete). Returns whether it changed.
- */
-export function syncDeathLog(db: AppDatabase, characterId: string): boolean {
-  const character = getCharacter(db, characterId);
-  if (!character) return false;
-  const logged = !!db
-    .prepare(`SELECT 1 FROM death_log WHERE character_id = ? LIMIT 1`)
-    .get(characterId);
-  if (character.dead && !logged) {
-    recordDeath(db, character);
-    return true;
-  }
-  if (!character.dead && logged) {
-    removeLatestDeath(db, characterId);
-    return true;
-  }
-  return false;
 }
 
 export function updateDeathLogEntry(

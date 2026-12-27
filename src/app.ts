@@ -50,7 +50,6 @@ import { clientUserAgent, readSessionFromRequest } from "./auth/session.js";
 import { isMobileUserAgent } from "./mobile/detect.js";
 import { requestLogger } from "./http/requestLog.js";
 import { editContextMiddleware } from "./history/context.js";
-import { createHistoryRouter } from "./history/routes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -136,7 +135,6 @@ export function createApp(
   api.use("/judge", createJudgeRouter(env, db, events));
   api.use("/playbooks", createPlaybookRouter(env, db));
   api.use("/ring-puzzle", createRingPuzzleRouter(env, db, events));
-  api.use("/history", createHistoryRouter(env, db, events));
   api.use("/death-log", createDeathLogRouter(env, db, events));
   app.use("/api", api);
 

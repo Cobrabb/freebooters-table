@@ -27,13 +27,14 @@ const cols = db.prepare(`PRAGMA table_info(sessions)`).all() as Array<{
   name: string;
 }>;
 const colNames = new Set(cols.map((c) => c.name));
-assert.equal(colNames.has("user_agent"), true);
+assert.equal(colNames.has("user_agent"), false);
+assert.equal(colNames.has("ip"), false);
 assert.equal(colNames.has("player_id"), true);
 
 const schema = db
   .prepare(`SELECT value FROM meta WHERE key = ?`)
   .get("schema_version") as { value: string };
-assert.equal(schema.value, "18");
+assert.equal(schema.value, "19");
 
 function fakeReq(opts: {
   cookie?: string;
@@ -54,19 +55,16 @@ assert.equal(
 );
 assert.equal(clientUserAgent(fakeReq({})), null);
 
-const created = createSession(db, env, "127.0.0.1", "player", {
-  userAgent: "LoginBrowser/2.0",
+const created = createSession(db, env, "player", {
   playerId: "RFfvyh9yGR9-SmaWoXUwJRTf",
 });
-assert.equal(created.record.userAgent, "LoginBrowser/2.0");
 assert.equal(created.record.playerId, "RFfvyh9yGR9-SmaWoXUwJRTf");
 
 const stored = db
   .prepare(
-    `SELECT user_agent AS userAgent, player_id AS playerId FROM sessions WHERE id = ?`,
+    `SELECT player_id AS playerId FROM sessions WHERE id = ?`,
   )
-  .get(created.record.id) as { userAgent: string; playerId: string };
-assert.equal(stored.userAgent, "LoginBrowser/2.0");
+  .get(created.record.id) as { playerId: string };
 assert.equal(stored.playerId, "RFfvyh9yGR9-SmaWoXUwJRTf");
 
 const reread = readSessionFromRequest(
@@ -78,14 +76,10 @@ const reread = readSessionFromRequest(
   }),
 );
 assert.ok(reread);
-assert.equal(reread?.userAgent, "LaterBrowser/3.0");
 assert.equal(reread?.playerId, "RFfvyh9yGR9-SmaWoXUwJRTf");
 
-// Existing session with no UA / player_id picks them up on the next request.
-const legacy = createSession(db, env, "10.0.0.1", "player");
-db.prepare(
-  `UPDATE sessions SET user_agent = NULL, player_id = NULL WHERE id = ?`,
-).run(legacy.record.id);
+// Existing session with no player_id picks it up on the next request.
+const legacy = createSession(db, env, "player");
 const filled = readSessionFromRequest(
   db,
   env,
@@ -95,7 +89,6 @@ const filled = readSessionFromRequest(
   }),
 );
 assert.ok(filled);
-assert.equal(filled?.userAgent, "NextRequestBrowser/4.0");
 assert.equal(filled?.playerId, "abcdefghijklmnopqrstuvwx");
 
 db.close();

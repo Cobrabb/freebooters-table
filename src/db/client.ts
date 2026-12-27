@@ -72,8 +72,7 @@ function migrate(db: AppDatabase): void {
       id TEXT PRIMARY KEY NOT NULL,
       created_at TEXT NOT NULL,
       expires_at TEXT NOT NULL,
-      last_seen_at TEXT NOT NULL,
-      ip TEXT
+      last_seen_at TEXT NOT NULL
     );
 
     CREATE INDEX IF NOT EXISTS sessions_expires_at_idx
@@ -147,9 +146,6 @@ function migrate(db: AppDatabase): void {
     db.exec(
       `ALTER TABLE sessions ADD COLUMN role TEXT NOT NULL DEFAULT 'player'`,
     );
-  }
-  if (!sessionColNames.has("user_agent")) {
-    db.exec(`ALTER TABLE sessions ADD COLUMN user_agent TEXT`);
   }
   if (!sessionColNames.has("player_id")) {
     db.exec(`ALTER TABLE sessions ADD COLUMN player_id TEXT`);
@@ -252,44 +248,32 @@ function migrate(db: AppDatabase): void {
     );
   `);
 
-  // Edit history (src/history). Rows are never deleted; the newest `update`
-  // row for a document may absorb same-session autosaves within 60 s.
-  // Additive; CI on main applies this.
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS edit_log (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      at TEXT NOT NULL,
-      last_at TEXT NOT NULL,
-      entity_type TEXT NOT NULL,
-      entity_id TEXT NOT NULL,
-      entity_name TEXT,
-      action TEXT NOT NULL,
-      actor_role TEXT NOT NULL,
-      actor_player_id TEXT,
-      actor_name TEXT,
-      session_id TEXT,
-      ip TEXT,
-      user_agent TEXT,
-      source TEXT,
-      rev_before INTEGER,
-      rev_after INTEGER,
-      save_count INTEGER NOT NULL DEFAULT 1,
-      patch_json TEXT,
-      inverse_json TEXT,
-      snapshot_json TEXT,
-      revert_of INTEGER
-    );
-
-    CREATE INDEX IF NOT EXISTS edit_log_entity_idx
-      ON edit_log (entity_type, entity_id, id);
-    CREATE INDEX IF NOT EXISTS edit_log_action_idx ON edit_log (action, id);
-
-    CREATE TRIGGER IF NOT EXISTS edit_log_append_only
-      BEFORE DELETE ON edit_log
-      BEGIN
-        SELECT RAISE(ABORT, 'edit_log is append-only');
-      END;
-  `);
+  // v19 intentionally discards the old undo log once. Never reset diagnostic rows on restart.
+  db.transaction(() => {
+    if (db.prepare("SELECT 1 FROM pragma_table_info('edit_log') WHERE name = 'inverse_json'").get()) {
+      db.exec("DROP TABLE edit_log");
+    }
+    if (sessionColNames.has("ip")) db.exec("ALTER TABLE sessions DROP COLUMN ip");
+    if (sessionColNames.has("user_agent")) db.exec("ALTER TABLE sessions DROP COLUMN user_agent");
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS edit_log (
+        id INTEGER PRIMARY KEY,
+        at INTEGER NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        action TEXT NOT NULL,
+        actor_role TEXT NOT NULL,
+        actor_player_id TEXT,
+        actor_name TEXT,
+        session_id TEXT,
+        source TEXT,
+        rev_before INTEGER,
+        rev_after INTEGER,
+        changes_json TEXT,
+        snapshot_json TEXT
+      );
+    `);
+  })();
 
   // Death Log: one row per death, snapshotting the sheet so renames and
   // deletes keep history. Additive; first creation backfills existing dead
@@ -332,5 +316,5 @@ function migrate(db: AppDatabase): void {
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "18" });
+  upsertSchema.run({ key: "schema_version", value: "19" });
 }

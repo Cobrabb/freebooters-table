@@ -13,9 +13,7 @@ export type SessionRecord = {
   createdAt: string;
   expiresAt: string;
   lastSeenAt: string;
-  ip: string | null;
   role: SessionRole;
-  userAgent: string | null;
   playerId: string | null;
 };
 
@@ -114,9 +112,8 @@ function normalizeRole(raw: unknown): SessionRole {
 export function createSession(
   db: AppDatabase,
   env: AppEnv,
-  ip: string,
   role: SessionRole = "player",
-  client: { userAgent?: string | null; playerId?: string | null } = {},
+  client: { playerId?: string | null } = {},
 ): { token: string; record: SessionRecord } {
   const token = randomBytes(32).toString("base64url");
   const id = hashToken(token);
@@ -125,14 +122,12 @@ export function createSession(
   const createdAt = now.toISOString();
   const expiresAt = expires.toISOString();
   const sessionRole = normalizeRole(role);
-  const userAgent =
-    normalizeOptionalText(client.userAgent)?.slice(0, USER_AGENT_MAX) ?? null;
   const playerId = normalizeOptionalText(client.playerId);
 
   db.prepare(
-    `INSERT INTO sessions (id, created_at, expires_at, last_seen_at, ip, role, user_agent, player_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, createdAt, expiresAt, createdAt, ip, sessionRole, userAgent, playerId);
+    `INSERT INTO sessions (id, created_at, expires_at, last_seen_at, role, player_id)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(id, createdAt, expiresAt, createdAt, sessionRole, playerId);
 
   return {
     token: signToken(token, env.sessionSecret),
@@ -141,9 +136,7 @@ export function createSession(
       createdAt,
       expiresAt,
       lastSeenAt: createdAt,
-      ip,
       role: sessionRole,
-      userAgent,
       playerId,
     },
   };
@@ -163,14 +156,12 @@ export function readSessionFromRequest(
   const row = db
     .prepare(
       `SELECT id, created_at AS createdAt, expires_at AS expiresAt,
-              last_seen_at AS lastSeenAt, ip, role,
-              user_agent AS userAgent, player_id AS playerId
+              last_seen_at AS lastSeenAt, role, player_id AS playerId
        FROM sessions WHERE id = ?`,
     )
     .get(id) as
-    | (Omit<SessionRecord, "role" | "userAgent" | "playerId"> & {
+    | (Omit<SessionRecord, "role" | "playerId"> & {
         role?: string | null;
-        userAgent?: string | null;
         playerId?: string | null;
       })
     | undefined;
@@ -180,21 +171,18 @@ export function readSessionFromRequest(
     return null;
   }
   const lastSeenAt = new Date().toISOString();
-  const userAgent = clientUserAgent(req) ?? normalizeOptionalText(row.userAgent);
   const playerId = clientPlayerId(req) ?? normalizeOptionalText(row.playerId);
   db.prepare(
     `UPDATE sessions
-     SET last_seen_at = ?, user_agent = ?, player_id = ?
+     SET last_seen_at = ?, player_id = ?
      WHERE id = ?`,
-  ).run(lastSeenAt, userAgent, playerId, id);
+  ).run(lastSeenAt, playerId, id);
   return {
     id: row.id,
     createdAt: row.createdAt,
     expiresAt: row.expiresAt,
     lastSeenAt,
-    ip: row.ip,
     role: normalizeRole(row.role),
-    userAgent,
     playerId,
   };
 }

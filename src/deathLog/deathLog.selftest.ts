@@ -15,7 +15,6 @@ import {
   listDeathLog,
   recordDeath,
   removeLatestDeath,
-  syncDeathLog,
   updateDeathLogEntry,
 } from "./store.js";
 
@@ -31,7 +30,7 @@ let db = openDatabase(env);
 const schema = db
   .prepare("SELECT value FROM meta WHERE key = ?")
   .get("schema_version") as { value: string };
-assert.equal(schema.value, "18");
+assert.equal(schema.value, "19");
 assert.deepEqual(listDeathLog(db), []);
 
 const ownerId = "player_aaaaaaaaaaaaaaaa";
@@ -89,18 +88,6 @@ removeLatestDeath(db, quiet.id);
 assert.deepEqual(
   listDeathLog(db).map((e) => e.characterId),
   [doomed.id],
-);
-
-// Sync (history revert): un-dead drops the entry, re-dead adds a blank one.
-db.prepare(`UPDATE characters SET dead = 0, archived = 0 WHERE id = ?`).run(doomed.id);
-assert.equal(syncDeathLog(db, doomed.id), true);
-assert.equal(listDeathLog(db).length, 0);
-db.prepare(`UPDATE characters SET dead = 1, archived = 1 WHERE id = ?`).run(doomed.id);
-assert.equal(syncDeathLog(db, doomed.id), true);
-assert.equal(syncDeathLog(db, doomed.id), false);
-assert.deepEqual(
-  listDeathLog(db).map((e) => [e.characterId, e.location, e.cause]),
-  [[doomed.id, "", ""]],
 );
 
 // First boot with the table backfills sheets that were already dead.

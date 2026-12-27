@@ -7,7 +7,6 @@ import { requireSession, type AuthedRequest } from "./middleware.js";
 import {
   clearSessionCookie,
   clientIp,
-  clientUserAgent,
   createSession,
   destroySession,
   readSessionFromRequest,
@@ -76,8 +75,7 @@ export function createAuthRouter(
     const role: SessionRole = judgeOk ? "judge" : "player";
     limiter.recordSuccess(ip);
     const playerId = resolvePlayerId(req, res, env);
-    const { token, record } = createSession(db, env, ip, role, {
-      userAgent: clientUserAgent(req),
+    const { token, record } = createSession(db, env, role, {
       playerId,
     });
     if (role === "judge") rememberJudgeOwner(db, playerId);
