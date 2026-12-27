@@ -21,6 +21,7 @@ import {
   type ShopItem,
 } from "./document.js";
 import { DEFAULT_SHOPS } from "./seed.js";
+import { tracked, trackedCreate, type Args } from "../history/log.js";
 
 export type ShopRow = {
   id: string;
@@ -166,7 +167,7 @@ function insertShopRow(
   );
 }
 
-export function createShop(
+function createShopUntracked(
   db: AppDatabase,
   name?: string,
   items?: unknown,
@@ -212,7 +213,7 @@ export function seedDefaultShops(db: AppDatabase): number {
   return insert();
 }
 
-export function updateShop(
+function updateShopUntracked(
   db: AppDatabase,
   id: string,
   patch: Record<string, unknown>,
@@ -286,7 +287,7 @@ export function setShopActive(
   );
 }
 
-export function deleteShop(
+function deleteShopUntracked(
   db: AppDatabase,
   id: string,
 ): { ok: true; id: string } | { ok: false; error: string } {
@@ -370,4 +371,19 @@ export function buyShopItem(
   }
 
   return { ok: true, character: write.character, item, shop };
+}
+
+export function createShop(...args: Args<typeof createShopUntracked>): ShopRow {
+  return trackedCreate(args[0], "shop", () => createShopUntracked(...args));
+}
+
+export function updateShop(...args: Args<typeof updateShopUntracked>): ShopWriteResult {
+  return tracked(args[0], "shop", args[1], "update", () => updateShopUntracked(...args));
+}
+
+/** Permanently remove a shop (judge power). History keeps the full catalog. */
+export function deleteShop(
+  ...args: Args<typeof deleteShopUntracked>
+): ReturnType<typeof deleteShopUntracked> {
+  return tracked(args[0], "shop", args[1], "delete", () => deleteShopUntracked(...args));
 }

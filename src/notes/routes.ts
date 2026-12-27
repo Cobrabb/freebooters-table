@@ -72,7 +72,7 @@ function noteResponse(
   };
 }
 
-function summaryForBroadcast(note: NoteRow, includeDocument: boolean) {
+export function summaryForBroadcast(note: NoteRow, includeDocument: boolean) {
   const summary = toNoteSummary(note);
   if (!includeDocument) return summary;
   // Never put private body on the shared wire — peepers refetch via GET.

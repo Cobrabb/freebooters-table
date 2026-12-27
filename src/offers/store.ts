@@ -5,6 +5,7 @@ import {
   type CharacterRow,
 } from "../characters/store.js";
 import { isJudgeOwner } from "../judge/owners.js";
+import { tracked, type Args } from "../history/log.js";
 
 export type ActiveOffer = {
   playerId: string;
@@ -92,7 +93,7 @@ export function removeOfferItem(db: AppDatabase, characterId: string): void {
   if (!remaining) clearOffer(db);
 }
 
-export function setCharacterOfferable(
+function setCharacterOfferableUntracked(
   db: AppDatabase,
   characterId: string,
   offerable: boolean,
@@ -149,7 +150,7 @@ export function cancelOffer(db: AppDatabase): OfferWriteResult {
   return tx.immediate();
 }
 
-export function takeOfferedSheet(
+function takeOfferedSheetUntracked(
   db: AppDatabase,
   playerId: string,
   characterId: string,
@@ -195,4 +196,16 @@ export function takeOfferedSheet(
     };
   });
   return tx.immediate();
+}
+
+export function setCharacterOfferable(
+  ...args: Args<typeof setCharacterOfferableUntracked>
+): OfferWriteResult {
+  return tracked(args[0], "character", args[1], "offerable", () =>
+    setCharacterOfferableUntracked(...args),
+  );
+}
+
+export function takeOfferedSheet(...args: Args<typeof takeOfferedSheetUntracked>): OfferWriteResult {
+  return tracked(args[0], "character", args[2], "owner", () => takeOfferedSheetUntracked(...args));
 }

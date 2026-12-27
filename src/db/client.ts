@@ -252,9 +252,48 @@ function migrate(db: AppDatabase): void {
     );
   `);
 
+  // Edit history (src/history). Rows are never deleted; the newest `update`
+  // row for a document may absorb same-session autosaves within 60 s.
+  // Additive; CI on main applies this.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS edit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      at TEXT NOT NULL,
+      last_at TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      entity_name TEXT,
+      action TEXT NOT NULL,
+      actor_role TEXT NOT NULL,
+      actor_player_id TEXT,
+      actor_name TEXT,
+      session_id TEXT,
+      ip TEXT,
+      user_agent TEXT,
+      source TEXT,
+      rev_before INTEGER,
+      rev_after INTEGER,
+      save_count INTEGER NOT NULL DEFAULT 1,
+      patch_json TEXT,
+      inverse_json TEXT,
+      snapshot_json TEXT,
+      revert_of INTEGER
+    );
+
+    CREATE INDEX IF NOT EXISTS edit_log_entity_idx
+      ON edit_log (entity_type, entity_id, id);
+    CREATE INDEX IF NOT EXISTS edit_log_action_idx ON edit_log (action, id);
+
+    CREATE TRIGGER IF NOT EXISTS edit_log_append_only
+      BEFORE DELETE ON edit_log
+      BEGIN
+        SELECT RAISE(ABORT, 'edit_log is append-only');
+      END;
+  `);
+
   const upsertSchema = db.prepare(
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "16" });
+  upsertSchema.run({ key: "schema_version", value: "17" });
 }

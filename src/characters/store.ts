@@ -10,6 +10,8 @@ import {
   mergeDocument,
   type CharacterDocument,
 } from "./document.js";
+import { recordChange, tracked, trackedCreate, type Args } from "../history/log.js";
+import { loadEntity } from "../history/entities.js";
 
 export type CharacterRow = {
   id: string;
@@ -169,7 +171,7 @@ export function getCharacter(
   return row ? parseRow(row) : null;
 }
 
-export function createCharacter(
+function createCharacterUntracked(
   db: AppDatabase,
   ownerId: string,
   name?: string,
@@ -194,7 +196,7 @@ export function createCharacter(
   return getCharacter(db, id)!;
 }
 
-export function updateCharacter(
+function updateCharacterUntracked(
   db: AppDatabase,
   id: string,
   ownerId: string,
@@ -252,7 +254,7 @@ export function updateCharacter(
   return { ok: true, character: getCharacter(db, id)! };
 }
 
-export function setCharacterArchived(
+function setCharacterArchivedUntracked(
   db: AppDatabase,
   id: string,
   ownerId: string,
@@ -318,7 +320,7 @@ export function setCharacterArchived(
  * Judge-only: clear dead + archived so a freebooter can return to the active roster.
  * Resets inheritance_claimed so a later death can offer stash again.
  */
-export function restoreDeadCharacter(
+function restoreDeadCharacterUntracked(
   db: AppDatabase,
   id: string,
   opts: CharacterWriteOpts = {},
@@ -358,7 +360,7 @@ export function restoreDeadCharacter(
 }
 
 /** Judge: toggle inheritance_claimed on a dead freebooter (debug / mistake fix). */
-export function setInheritanceClaimed(
+function setInheritanceClaimedUntracked(
   db: AppDatabase,
   id: string,
   claimed: boolean,
@@ -399,7 +401,7 @@ export function setInheritanceClaimed(
 }
 
 /** Mark a character dead and archive them. Stash 0 auto-claims inheritance. */
-export function markCharacterDead(
+function markCharacterDeadUntracked(
   db: AppDatabase,
   id: string,
   ownerId: string,
@@ -482,7 +484,7 @@ export function findInheritanceOffer(
   return null;
 }
 
-export function claimInheritance(
+function claimInheritanceUntracked(
   db: AppDatabase,
   characterId: string,
   ownerId: string,
@@ -500,7 +502,7 @@ export function claimInheritance(
 }
 
 /** Judge: move every sheet from a disconnected seat to a connected player. */
-export function transferSeatOwnership(
+function transferSeatOwnershipUntracked(
   db: AppDatabase,
   fromOwnerId: string,
   toOwnerId: string,
@@ -536,7 +538,7 @@ export function transferSeatOwnership(
 }
 
 /** Judge: move one sheet to a new owner. Clears offerable. */
-export function setCharacterOwner(
+function setCharacterOwnerUntracked(
   db: AppDatabase,
   id: string,
   ownerId: string,
@@ -557,7 +559,7 @@ export function setCharacterOwner(
 }
 
 /** Permanently remove a character sheet (judge power). */
-export function deleteCharacter(
+function deleteCharacterUntracked(
   db: AppDatabase,
   id: string,
 ): { ok: true; id: string } | { ok: false; error: string } {
@@ -578,4 +580,78 @@ export function touchOwnerName(
     label,
     ownerId,
   );
+}
+
+export function createCharacter(...args: Args<typeof createCharacterUntracked>): CharacterRow {
+  return trackedCreate(args[0], "character", () => createCharacterUntracked(...args));
+}
+
+export function updateCharacter(...args: Args<typeof updateCharacterUntracked>): CharacterWriteResult {
+  return tracked(args[0], "character", args[1], "update", () => updateCharacterUntracked(...args));
+}
+
+export function setCharacterArchived(
+  ...args: Args<typeof setCharacterArchivedUntracked>
+): CharacterWriteResult {
+  return tracked(args[0], "character", args[1], args[3] ? "archive" : "unarchive", () =>
+    setCharacterArchivedUntracked(...args),
+  );
+}
+
+export function restoreDeadCharacter(
+  ...args: Args<typeof restoreDeadCharacterUntracked>
+): CharacterWriteResult {
+  return tracked(args[0], "character", args[1], "restore", () =>
+    restoreDeadCharacterUntracked(...args),
+  );
+}
+
+export function setInheritanceClaimed(
+  ...args: Args<typeof setInheritanceClaimedUntracked>
+): CharacterWriteResult {
+  return tracked(args[0], "character", args[1], "update", () =>
+    setInheritanceClaimedUntracked(...args),
+  );
+}
+
+export function markCharacterDead(...args: Args<typeof markCharacterDeadUntracked>): CharacterWriteResult {
+  return tracked(args[0], "character", args[1], "dead", () => markCharacterDeadUntracked(...args));
+}
+
+export function claimInheritance(
+  ...args: Args<typeof claimInheritanceUntracked>
+): ReturnType<typeof claimInheritanceUntracked> {
+  return tracked(args[0], "character", args[1], "update", () => claimInheritanceUntracked(...args));
+}
+
+export function transferSeatOwnership(
+  ...args: Args<typeof transferSeatOwnershipUntracked>
+): ReturnType<typeof transferSeatOwnershipUntracked> {
+  const [db, fromOwnerId] = args;
+  return db.transaction(() => {
+    const ids = (
+      db.prepare(`SELECT id FROM characters WHERE owner_id = ?`).all(fromOwnerId) as Array<{
+        id: string;
+      }>
+    ).map((row) => row.id);
+    const before = new Map(ids.map((id) => [id, loadEntity(db, "character", id)]));
+    const result = transferSeatOwnershipUntracked(...args);
+    if (result.ok) {
+      for (const id of ids) {
+        recordChange(db, "character", id, "owner", before.get(id) ?? null, loadEntity(db, "character", id));
+      }
+    }
+    return result;
+  })();
+}
+
+export function setCharacterOwner(...args: Args<typeof setCharacterOwnerUntracked>): CharacterWriteResult {
+  return tracked(args[0], "character", args[1], "owner", () => setCharacterOwnerUntracked(...args));
+}
+
+/** Permanently remove a character sheet (judge power). History keeps the full sheet. */
+export function deleteCharacter(
+  ...args: Args<typeof deleteCharacterUntracked>
+): ReturnType<typeof deleteCharacterUntracked> {
+  return tracked(args[0], "character", args[1], "delete", () => deleteCharacterUntracked(...args));
 }

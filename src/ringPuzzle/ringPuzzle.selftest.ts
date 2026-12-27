@@ -32,7 +32,7 @@ const db = openDatabase({
 const schema = db
   .prepare("SELECT value FROM meta WHERE key = ?")
   .get("schema_version") as { value: string };
-assert.equal(schema.value, "16");
+assert.equal(schema.value, "17");
 
 const c = prepareRingLayout(RING_DEFAULT_LAYOUT);
 const start = ringStartKey();
