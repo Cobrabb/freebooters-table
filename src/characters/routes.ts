@@ -821,8 +821,9 @@ export function createCharacterRouter(
       patch = rest;
     }
 
-    // Players cannot PATCH class / heritage / hp_max / xp / level (UI locks +
-    // server ignore). Judges may edit freely. Level-up uses POST, not PATCH.
+    // Players cannot PATCH class / heritage / hp_max / xp / level or class
+    // feature choices (UI locks + server ignore). Judges may edit freely.
+    // Level-up uses POST, not PATCH.
     if (!asJudge) {
       patch = stripPlayerLockedFields(patch);
     }
