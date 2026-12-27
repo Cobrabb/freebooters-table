@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Freebooters Table</title>
     <link rel="stylesheet" href="/mobile.css" />
+    <link rel="stylesheet" href="/death-log.css" />
   </head>
   <body>
     <section id="gate" class="gate" hidden>
@@ -34,7 +35,10 @@
     <section id="judge-mobile" class="judge-mobile" hidden>
       <header class="mobile-topbar">
         <h1 class="mobile-title">Freebooters Table</h1>
-        <button type="button" id="logout" class="ghost-btn">Leave</button>
+        <div class="mobile-topbar-actions">
+          <button type="button" id="logout" class="ghost-btn">Leave</button>
+          <button type="button" id="open-death-log" class="ghost-btn">Death Log 🪦</button>
+        </div>
       </header>
 
       <div class="mobile-tool-picker">

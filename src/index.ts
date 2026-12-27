@@ -34,6 +34,7 @@ events.broadcastShop = (payload) => hub.broadcastShop(payload);
 events.broadcastWhiteboard = (payload) => hub.broadcastWhiteboard(payload);
 events.broadcastOffer = (payload) => hub.broadcastOffer(payload);
 events.broadcastRingPuzzle = (payload) => hub.broadcastRingPuzzle(payload);
+events.broadcastDeathLog = (payload) => hub.broadcastDeathLog(payload);
 events.setPlayerDisplayName = (playerId, displayName) =>
   hub.setPlayerDisplayName(playerId, displayName);
 events.broadcastRoll = (partial) =>

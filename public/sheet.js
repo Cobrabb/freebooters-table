@@ -281,6 +281,66 @@ function field(label, input, extraClass = "") {
   ]);
 }
 
+/** Dead confirm with optional where/how. Resolves null on cancel. */
+function askDeathDetails() {
+  return new Promise((resolve) => {
+    const overlay = el("div", {
+      className: "ft-modal-overlay",
+      role: "dialog",
+      "aria-modal": "true",
+      "aria-label": "Are you sure?",
+    });
+    const location = el("input", {
+      type: "text",
+      maxlength: "200",
+      className: "ft-input ft-dead-where",
+      autocomplete: "off",
+    });
+    const cause = el("textarea", {
+      maxlength: "200",
+      rows: "2",
+      className: "ft-input ft-textarea ft-dead-how",
+    });
+    const form = el("form", { className: "ft-modal ft-dead-modal" }, [
+      el("h2", { className: "ft-modal-title", text: "Are you sure?" }),
+      field("Where", location),
+      field("How", cause),
+      el("div", { className: "ft-dead-modal-actions" }, [
+        el("button", {
+          type: "button",
+          className: "ghost-btn",
+          text: "Cancel",
+          onClick: () => finish(null),
+        }),
+        el("button", {
+          type: "submit",
+          className: "ghost-btn danger-btn ft-dead-confirm",
+          text: "Dead",
+        }),
+      ]),
+    ]);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      finish({ location: location.value.trim(), cause: cause.value.trim() });
+    });
+    overlay.append(form);
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) finish(null);
+    });
+    function onKey(event) {
+      if (event.key === "Escape") finish(null);
+    }
+    function finish(value) {
+      document.removeEventListener("keydown", onKey);
+      overlay.remove();
+      resolve(value);
+    }
+    document.addEventListener("keydown", onKey);
+    document.body.append(overlay);
+    location.focus();
+  });
+}
+
 function section(title, bodyClass, children) {
   return el("section", { className: `ft-section ${bodyClass}`.trim() }, [
     el("header", { className: "ft-section-head" }, [
@@ -2323,7 +2383,8 @@ export function renderCharacterSheet({
 
   async function markDead() {
     if (readOnly || deadBusy) return;
-    if (!window.confirm("Are you sure?")) return;
+    const details = await askDeathDetails();
+    if (!details) return;
     deadBusy = true;
     deadBtn.disabled = true;
     try {
@@ -2331,7 +2392,11 @@ export function renderCharacterSheet({
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ expectedRevision: currentRevision() }),
+        body: JSON.stringify({
+          expectedRevision: currentRevision(),
+          location: details.location,
+          cause: details.cause,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {

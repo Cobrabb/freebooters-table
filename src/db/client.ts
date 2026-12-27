@@ -291,9 +291,46 @@ function migrate(db: AppDatabase): void {
       END;
   `);
 
+  // Death Log: one row per death, snapshotting the sheet so renames and
+  // deletes keep history. Additive; first creation backfills existing dead
+  // sheets (no where/how). CI on main applies this.
+  const hadDeathLog = !!db
+    .prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'death_log'`)
+    .get();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS death_log (
+      id TEXT PRIMARY KEY NOT NULL,
+      character_id TEXT NOT NULL,
+      character_name TEXT NOT NULL DEFAULT '',
+      owner_id TEXT,
+      owner_name TEXT NOT NULL DEFAULT 'Player',
+      class TEXT NOT NULL DEFAULT '',
+      level INTEGER,
+      location TEXT NOT NULL DEFAULT '',
+      cause TEXT NOT NULL DEFAULT '',
+      died_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS death_log_died_at_idx ON death_log (died_at DESC);
+    CREATE INDEX IF NOT EXISTS death_log_character_id_idx ON death_log (character_id);
+  `);
+  if (!hadDeathLog) {
+    db.exec(`
+      INSERT INTO death_log (id, character_id, character_name, owner_id, owner_name, class, level, location, cause, died_at, updated_at)
+      SELECT lower(hex(randomblob(16))), id, COALESCE(NULLIF(name, ''), 'Unnamed Freebooter'),
+        owner_id, owner_name,
+        COALESCE(json_extract(document_json, '$.class'), ''),
+        CAST(json_extract(document_json, '$.level') AS INTEGER),
+        '', '', updated_at, updated_at
+      FROM characters
+      WHERE dead = 1 AND json_valid(document_json)
+    `);
+  }
+
   const upsertSchema = db.prepare(
     `INSERT INTO meta (key, value) VALUES (@key, @value)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   );
-  upsertSchema.run({ key: "schema_version", value: "17" });
+  upsertSchema.run({ key: "schema_version", value: "18" });
 }

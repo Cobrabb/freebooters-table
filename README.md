@@ -158,6 +158,13 @@ npm run feedback:complete -- <issue#>                     # close + DELETE every
 - Routes (judge only): `GET /api/history?type=&id=`, `GET /api/history/deleted`, `GET /api/history/rolls`, `GET /api/history/entry/:id`, `POST /api/history/entry/:id/revert`.
 - Data migrations in `scripts/migrations` and the shop seed run outside a request and are not logged.
 
+### Death Log (schema_version 18)
+
+- `death_log` — one row per death with a snapshot of the sheet (name, owner, class, level) plus optional `location` (where) and `cause` (how), each up to 200 characters. Renaming or deleting the sheet keeps the row. The first boot with the table backfills sheets that were already dead, with where/how blank.
+- **Dead** on a sheet asks for where and how (both optional) before marking the freebooter dead. Judge **Restore** (or a History revert that un-deads a sheet) removes that death's row.
+- **Death Log 🪦** after **Leave** in the table's top bar and on the mobile judge page opens the log for everyone; judges get **Edit** on each row.
+- Routes: `GET /api/death-log` (any session), `PATCH /api/death-log/:id` (judge; `{ location?, cause? }`).
+
 ## Environment
 
 | Variable | Default | Notes |
@@ -182,12 +189,13 @@ See `.env.example`. Do not commit `.env` or `*.db`.
 src/
   auth/              # Player + judge PIN hash, rate limit, sessions, routes, middleware
   characters/        # Sheets, archive/dead, stash, revision
+  deathLog/          # Death Log entries (where/how), judge edits
   notes/             # Player notes (private/public/open) + optional carry
   whiteboards/       # Player whiteboards (private/public/open) + signature_pad strokes
   judge/             # Judge SQLite backup download
   suggestions/       # Feedback stubs + judge moderation
   config/env.ts
-  db/client.ts       # SQLite schema migrate (characters, notes, shops, whiteboards, suggestions, sessions, one-off ring_puzzle)
+  db/client.ts       # SQLite schema migrate (characters, notes, shops, whiteboards, suggestions, sessions, edit_log, death_log, one-off ring_puzzle)
   ringPuzzle/        # One-off Turning Vault; not a reusable puzzle module
   shops/             # Marketplace shops (seed, buy, judge CRUD)
   app.ts

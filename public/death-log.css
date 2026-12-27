@@ -1,0 +1,175 @@
+/* Death Log modal — shared by the table (styles.css) and mobile judge page (mobile.css). */
+
+.death-log-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(15, 26, 23, 0.45);
+}
+
+.death-log-panel {
+  width: min(62rem, 100%);
+  max-height: min(44rem, calc(100dvh - 2rem));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: rgba(244, 250, 246, 0.98);
+  box-shadow: 0 12px 36px rgba(15, 26, 23, 0.22);
+  overflow: hidden;
+}
+
+.death-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.death-log-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  color: var(--moss);
+}
+
+.death-log-body {
+  overflow: auto;
+  padding: 0.25rem 1rem 1rem;
+}
+
+.death-log-status {
+  margin: 0.9rem 0 0.2rem;
+  color: var(--muted);
+}
+
+.death-log-status.err {
+  color: #8a2f2f;
+}
+
+.death-log-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.death-log-table th {
+  position: sticky;
+  top: 0;
+  padding: 0.6rem 0.5rem 0.4rem;
+  text-align: left;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--leaf);
+  background: rgba(244, 250, 246, 0.98);
+  border-bottom: 1px solid var(--line);
+}
+
+.death-log-cell {
+  padding: 0.55rem 0.5rem;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+
+.death-log-name strong {
+  color: var(--moss);
+}
+
+.death-log-text {
+  max-width: 18rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.death-log-action-cell {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.death-log-actions {
+  display: flex;
+  gap: 0.35rem;
+  justify-content: flex-end;
+}
+
+.death-log-table .ghost-btn {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.death-log-input {
+  width: 100%;
+  min-width: 9rem;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  font: inherit;
+  background: #fff;
+  color: var(--ink);
+}
+
+textarea.death-log-input {
+  resize: vertical;
+}
+
+@media (max-width: 720px) {
+  .death-log-overlay {
+    padding: 0.5rem;
+  }
+
+  .death-log-table thead {
+    display: none;
+  }
+
+  .death-log-table,
+  .death-log-table tbody,
+  .death-log-row,
+  .death-log-cell {
+    display: block;
+    width: 100%;
+  }
+
+  .death-log-row {
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .death-log-cell {
+    display: grid;
+    grid-template-columns: 6.5rem 1fr;
+    gap: 0.5rem;
+    padding: 0.2rem 0;
+    border-bottom: 0;
+  }
+
+  .death-log-cell::before {
+    content: attr(data-label);
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--leaf);
+    padding-top: 0.15rem;
+  }
+
+  .death-log-text {
+    max-width: none;
+  }
+
+  .death-log-action-cell {
+    text-align: left;
+  }
+
+  .death-log-action-cell > * {
+    justify-self: start;
+  }
+
+  .death-log-actions {
+    justify-content: flex-start;
+  }
+}

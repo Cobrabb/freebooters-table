@@ -9,6 +9,8 @@ import { summaryForBroadcast as noteBroadcast } from "../notes/routes.js";
 import { getWhiteboard } from "../whiteboards/store.js";
 import { summaryForBroadcast as boardBroadcast } from "../whiteboards/routes.js";
 import { getShop, toShopSummary } from "../shops/store.js";
+import { syncDeathLog } from "../deathLog/store.js";
+import type { DeathLogEventSink } from "../deathLog/routes.js";
 import type { JsonPath, PatchOp } from "./diff.js";
 import { isHistoryEntityType, type HistoryEntityType } from "./entities.js";
 import {
@@ -21,7 +23,7 @@ import {
   type EditLogRow,
 } from "./log.js";
 
-export type HistoryEventSink = {
+export type HistoryEventSink = DeathLogEventSink & {
   broadcastCharacter?: (payload: unknown) => void;
   broadcastNote?: (payload: unknown) => void;
   broadcastWhiteboard?: (payload: unknown) => void;
@@ -197,7 +199,15 @@ export function createHistoryRouter(
   });
 
   router.post("/entry/:entryId/revert", (req: AuthedRequest, res) => {
-    const result = revertEntry(db, Number(req.params.entryId));
+    let deathLogChanged = false;
+    const result = db.transaction(() => {
+      const reverted = revertEntry(db, Number(req.params.entryId));
+      if (reverted.ok && reverted.type === "character") {
+        deathLogChanged = syncDeathLog(db, reverted.id);
+      }
+      return reverted;
+    })();
+    if (deathLogChanged) events.broadcastDeathLog?.({ type: "deathlog.updated" });
     if (!result.ok) {
       const status =
         result.error === "not_found" ? 404 : result.error === "exists" ? 409 : 400;

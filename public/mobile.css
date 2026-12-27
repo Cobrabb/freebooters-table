@@ -277,6 +277,12 @@ body {
   flex-shrink: 0;
 }
 
+.mobile-topbar-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
 .mobile-title {
   margin: 0;
   font-family: var(--font-display);
