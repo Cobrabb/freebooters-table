@@ -102,6 +102,16 @@ App binds to `127.0.0.1:3000` on the host. SQLite persists in `./data`.
 
 Never log PIN values. Clubhouse lock + rate limits — not bank-grade auth.
 
+### Request logs
+
+Every `/api/*` and `/auth/*` call prints one stdout line (`fly logs -a freebooters-table`; Fly keeps about 7 days):
+
+```
+[req] PATCH /api/characters/<id> 200 4.1ms route=/api/characters/:id role=player name="Alice" pid=<ft_player> sess=<12-char session hash> ip="203.0.113.7" ua="Mozilla/5.0 …"
+```
+
+WebSocket actions log as `[ws] hello|rename|roll …` with the same identity fields. The client IP is `Fly-Client-IP` on Fly, else `req.ip`. Request bodies, query strings, PINs and cookie values are never logged. Skipped: pages, static assets, `/health`, and the 2-second polls (`GET /api/characters`, `GET /api/ring-puzzle`) unless they fail.
+
 ### Feedback / suggestions tables (for Slice B alignment)
 
 Schema shipped here so judge moderation works even before the feedback UI:

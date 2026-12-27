@@ -47,6 +47,7 @@ import {
 import { resolvePlayerId } from "./auth/player.js";
 import { clientUserAgent, readSessionFromRequest } from "./auth/session.js";
 import { isMobileUserAgent } from "./mobile/detect.js";
+import { requestLogger } from "./http/requestLog.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -75,6 +76,7 @@ export function createApp(
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
+  app.use(requestLogger());
   app.use(express.json({ limit: "512kb" }));
 
   app.get("/health", (_req, res) => {

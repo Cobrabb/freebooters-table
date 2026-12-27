@@ -5,6 +5,7 @@ import type { AppDatabase } from "../db/client.js";
 import type { AppEnv } from "../config/env.js";
 import { readSessionFromRequest, type SessionRecord } from "../auth/session.js";
 import { requestActor, type RequestActor } from "../auth/actor.js";
+import { actorLogFields } from "../http/requestLog.js";
 import { readPlayerId } from "../auth/player.js";
 import { touchOwnerName } from "../characters/store.js";
 import { touchNoteOwnerName } from "../notes/store.js";
@@ -63,6 +64,14 @@ function send(socket: WebSocket, payload: unknown): void {
   if (socket.readyState === socket.OPEN) {
     socket.send(JSON.stringify(payload));
   }
+}
+
+/** One stdout line per WebSocket action, same identity fields as `[req]` lines. */
+function logWs(client: ClientState, action: string, extra: string): void {
+  const actor = { ...client.actor, displayName: client.displayName };
+  console.log(
+    ["[ws]", action, extra, actorLogFields(actor)].filter(Boolean).join(" "),
+  );
 }
 
 function cleanName(raw: unknown): string | null {
@@ -283,6 +292,9 @@ export function attachTableRealtime(
         }
         const prev = client.displayName;
         client.displayName = name;
+        if (prev !== name || type === "hello") {
+          logWs(client, type, "");
+        }
         if (client.playerId) {
           touchOwnerName(db, client.playerId, name);
           touchNoteOwnerName(db, client.playerId, name);
@@ -350,6 +362,11 @@ export function attachTableRealtime(
           recentRolls.length = ROLL_FEED_LIMIT;
         }
         broadcast({ type: "roll", ...event });
+        logWs(
+          client,
+          "roll",
+          `formula=${JSON.stringify(event.formula)} total=${event.total}`,
+        );
         return;
       }
 
