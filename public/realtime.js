@@ -12,6 +12,7 @@ export function connectTableSocket({
   onWhiteboard,
   onSuggestion,
   onRingPuzzle,
+  onDeathLog,
   onWelcome,
   onStatus,
 }) {
@@ -94,6 +95,10 @@ export function connectTableSocket({
         break;
       case "ringPuzzle.updated":
         onRingPuzzle?.(msg);
+        break;
+      case "deathlog.updated":
+      case "deathlog.removed":
+        onDeathLog?.(msg);
         break;
       case "error":
         setStatus(`Table error: ${msg.error ?? "unknown"}`, "err");

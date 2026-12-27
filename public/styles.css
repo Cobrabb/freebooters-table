@@ -2479,6 +2479,19 @@ a.ghost-btn {
   white-space: pre-wrap;
 }
 
+.ft-dead-modal {
+  --sheet-ink: #15241e;
+  --sheet-muted: #4d6358;
+  --sheet-line: rgba(21, 36, 30, 0.14);
+  --sheet-input: #ffffff;
+}
+
+.ft-dead-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
 @keyframes ft-modal-in {
   from {
     opacity: 0;

@@ -15,6 +15,7 @@ import {
   renderDungeonDetail,
   renderTreasureLines,
 } from "./judge-results.js";
+import { createDeathLog } from "./death-log.js";
 
 const TREASURE_ERRORS = {
   bad_damage: "Damage roll not accepted",
@@ -55,6 +56,8 @@ const gateStatus = document.getElementById("gate-status");
 const pinForm = document.getElementById("pin-form");
 const pinInput = document.getElementById("pin");
 const logoutBtn = document.getElementById("logout");
+const deathLogBtn = document.getElementById("open-death-log");
+const deathLog = createDeathLog();
 const diceTray = document.getElementById("dice-tray");
 const toolSelect = document.getElementById("judge-tool");
 const toolDice = document.getElementById("tool-dice");
@@ -525,6 +528,9 @@ function startRealtime() {
     onRoll(roll) {
       addDiceRoll(roll);
     },
+    onDeathLog() {
+      deathLog.refresh();
+    },
   });
 }
 
@@ -633,7 +639,10 @@ creatureGenerate?.addEventListener("click", () => {
   });
 });
 
+deathLogBtn?.addEventListener("click", () => deathLog.open());
+
 logoutBtn?.addEventListener("click", async () => {
+  deathLog.close();
   socketClient?.close();
   socketClient = null;
   try {

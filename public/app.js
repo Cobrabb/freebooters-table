@@ -3,6 +3,7 @@ import { connectTableSocket } from "./realtime.js";
 import { createChargenWizard } from "./chargen.js";
 import { createTablesPane } from "./tables.js";
 import { createHistoryViewer } from "./history.js";
+import { createDeathLog } from "./death-log.js";
 
 const gate = document.getElementById("gate");
 const tableApp = document.getElementById("table-app");
@@ -12,6 +13,8 @@ const pinInput = document.getElementById("pin");
 const displayNameInput = document.getElementById("display-name");
 const logoutBtn = document.getElementById("logout");
 const tablesBtn = document.getElementById("open-tables");
+const deathLogBtn = document.getElementById("open-death-log");
+const deathLog = createDeathLog();
 const wsStatus = document.getElementById("ws-status");
 
 const NAME_COOKIE = "ft_display_name";
@@ -1140,6 +1143,9 @@ function startRealtime() {
       table.handleRoll(roll, meta);
       if (isJudge) tablesPane?.addDiceRoll?.(roll);
     },
+    onDeathLog() {
+      deathLog.refresh();
+    },
     onCharacter(msg) {
       if (msg.type === "offer.updated") {
         refreshCharacters().catch(() => {});
@@ -1313,7 +1319,10 @@ pinForm?.addEventListener("submit", async (event) => {
   }
 });
 
+deathLogBtn?.addEventListener("click", () => deathLog.open());
+
 logoutBtn?.addEventListener("click", async () => {
+  deathLog.close();
   socketClient?.close();
   socketClient = null;
   try {
