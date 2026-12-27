@@ -142,7 +142,7 @@ textarea.death-log-input {
 
   .death-log-cell {
     display: grid;
-    grid-template-columns: 5.5rem 1fr;
+    grid-template-columns: 6.5rem 1fr;
     gap: 0.5rem;
     padding: 0.2rem 0;
     border-bottom: 0;
@@ -163,6 +163,10 @@ textarea.death-log-input {
 
   .death-log-action-cell {
     text-align: left;
+  }
+
+  .death-log-action-cell > * {
+    justify-self: start;
   }
 
   .death-log-actions {

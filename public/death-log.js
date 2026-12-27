@@ -26,10 +26,10 @@ function formatWhen(iso) {
 }
 
 function classLevel(entry) {
-  const cls = entry.class || "";
-  const lvl = entry.level == null ? "" : `${entry.level}`;
-  if (cls && lvl) return `${cls} ${lvl}`;
-  return cls || (lvl ? `Level ${lvl}` : "—");
+  const parts = [];
+  if (entry.level != null) parts.push(`Lv ${entry.level}`);
+  if (entry.class) parts.push(entry.class);
+  return parts.join(" ") || "—";
 }
 
 export function createDeathLog() {
@@ -111,7 +111,7 @@ export function createDeathLog() {
     row.append(
       cell("Character", name, "death-log-name"),
       cell("Owner", entry.ownerName || "Player"),
-      cell("Class", classLevel(entry)),
+      cell("Class/Level", classLevel(entry)),
     );
     if (editing) {
       const where = el("input", {
@@ -190,7 +190,7 @@ export function createDeathLog() {
       body.replaceChildren(el("p", { className: "death-log-status", text: "No deaths yet." }));
       return;
     }
-    const headers = ["Character", "Owner", "Class", "Where", "How", "When"];
+    const headers = ["Character", "Owner", "Class/Level", "Where", "How", "When"];
     if (canEdit) headers.push("");
     const table = el("table", { className: "death-log-table" }, [
       el("thead", {}, [
