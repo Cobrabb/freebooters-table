@@ -1347,6 +1347,56 @@ a.ghost-btn {
   font-size: 0.85rem;
 }
 
+.ghost-btn.icon-btn.ft-move-edit {
+  align-self: center;
+  margin-left: auto;
+  width: 1.45rem;
+  height: 1.45rem;
+}
+
+.ghost-btn.icon-btn.ft-move-edit svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.ft-choice-editor {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.4rem 0 0.15rem;
+}
+
+.ft-choice-rows {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.ft-choice-row {
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.ft-choice-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ft-choice-remove {
+  padding: 0.25rem 0.45rem;
+  line-height: 1;
+}
+
+.ft-choice-actions {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.ft-choice-actions .ghost-btn {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.8rem;
+}
+
 @media (max-width: 42rem) {
   .ft-abilities {
     grid-template-columns: repeat(2, minmax(0, 7.25rem));

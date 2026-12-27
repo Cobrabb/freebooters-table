@@ -27,6 +27,28 @@ const ABILITY_LABELS = {
 
 const ABILITY_MARK_CAPACITY = 5;
 
+/** Per-character class-feature choices the judge may edit; caps mirror the server. */
+const CHOICE_LIST_MOVES = {
+  favor_weapon: { field: "favored_weapons", max: 3, label: "Weapon" },
+  tricks_of_the_trade: { field: "expertise", max: 5, label: "Expertise" },
+};
+const MAX_DOMAINS = 2;
+
+const PENCIL_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>`;
+
+function cleanChoiceList(values, max) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of values) {
+    const value = String(raw ?? "").trim().slice(0, 64);
+    if (!value || seen.has(value.toLowerCase())) continue;
+    seen.add(value.toLowerCase());
+    out.push(value);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 function abilityMod(score) {
   const s = Math.floor(Number(score));
   if (!Number.isFinite(s)) return 0;
@@ -488,6 +510,7 @@ export function renderCharacterSheet({
     if (Array.isArray(nextDoc.advanced_moves)) {
       doc.advanced_moves = [...nextDoc.advanced_moves];
     }
+    const choicesBefore = choiceFieldsSnapshot(doc);
     if (Array.isArray(nextDoc.favored_weapons)) {
       doc.favored_weapons = [...nextDoc.favored_weapons];
     }
@@ -499,6 +522,9 @@ export function renderCharacterSheet({
     }
     if (typeof nextDoc.deity === "string") doc.deity = nextDoc.deity;
     if (typeof nextDoc.tenet === "string") doc.tenet = nextDoc.tenet;
+    if (choiceFieldsSnapshot(doc) !== choicesBefore && !editingMoveId) {
+      renderAbilitiesList();
+    }
     if (Array.isArray(nextDoc.spells)) {
       const spellsFocused = spellList?.contains?.(active);
       doc.spells = structuredClone(nextDoc.spells);
@@ -1250,38 +1276,273 @@ export function renderCharacterSheet({
     return [];
   }
 
-  function moveCard(move, kindLabel) {
-    const picks = choiceListForMove(move.id);
-    return el("details", { className: `ft-move is-${kindLabel}` }, [
-      el("summary", {}, [
-        el("span", {
-          className: "ft-move-kind",
-          text: kindLabel,
-        }),
-        el("span", {
-          className: "ft-move-name",
-          text: move.name,
-        }),
-        picks.length
-          ? el("span", {
-              className: "ft-move-picks",
-              text: picks.join(", "),
-            })
-          : null,
-        move.prerequisite
-          ? el("span", {
-              className: "ft-move-prereq",
-              text: formatPrereq(move.prerequisite),
-            })
-          : null,
-      ]),
-      el("p", { className: "ft-move-text", text: move.text }),
-      picks.length
-        ? el("ul", { className: "ft-move-choice-list" }, [
-            ...picks.map((p) => el("li", { text: p })),
-          ])
-        : null,
+  /** Judge-only: edit per-character choices behind a class move (never the move text). */
+  const canEditChoices = !!isJudge && !readOnly;
+  /** @type {null | { starting: any[], heritage: any, gainedAdvanced: any[], choiceOptions: Record<string, string[]> }} */
+  let abilitiesCatalog = null;
+  /** @type {string | null} */
+  let editingMoveId = null;
+
+  function isChoiceEditableMove(moveId) {
+    return moveId in CHOICE_LIST_MOVES || moveId === "disciple";
+  }
+
+  function choiceFieldsSnapshot(source) {
+    return JSON.stringify([
+      source.favored_weapons,
+      source.expertise,
+      source.deity,
+      source.domains,
+      source.tenet,
     ]);
+  }
+
+  function saveMoveChoices(moveId, values) {
+    if (!canEditChoices) return;
+    const listMove = CHOICE_LIST_MOVES[moveId];
+    if (listMove) {
+      doc[listMove.field] = cleanChoiceList(values.list, listMove.max);
+    } else if (moveId === "disciple") {
+      doc.deity = String(values.deity ?? "").trim().slice(0, 80);
+      doc.domains = cleanChoiceList(values.domains, MAX_DOMAINS);
+      doc.tenet = String(values.tenet ?? "").trim().slice(0, 120);
+    }
+    editingMoveId = null;
+    window.clearTimeout(saveTimer);
+    onChange?.(collect(), { expectedRevision: currentRevision() });
+    renderAbilitiesList();
+  }
+
+  function cancelMoveChoices() {
+    editingMoveId = null;
+    renderAbilitiesList();
+  }
+
+  function choiceEditorKeys(event, save) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      save();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      cancelMoveChoices();
+    }
+  }
+
+  function choiceEditorActions(save, leading = []) {
+    return el("div", { className: "ft-choice-actions" }, [
+      ...leading,
+      el("button", {
+        type: "button",
+        className: "ghost-btn ft-choice-save",
+        text: "Save",
+        onClick: save,
+      }),
+      el("button", {
+        type: "button",
+        className: "ghost-btn",
+        text: "Cancel",
+        onClick: cancelMoveChoices,
+      }),
+    ]);
+  }
+
+  function choiceListEditor(move) {
+    const { field: docField, max, label } = CHOICE_LIST_MOVES[move.id];
+    const options = abilitiesCatalog?.choiceOptions?.[move.id] ?? [];
+    const listId = `ft-choice-options-${character.id}-${move.id}`;
+    const draft = [...(Array.isArray(doc[docField]) ? doc[docField] : [])];
+    if (!draft.length) draft.push("");
+    const rows = el("div", { className: "ft-choice-rows" });
+    const wrap = el("div", { className: "ft-choice-editor" });
+    const save = () => saveMoveChoices(move.id, { list: draft });
+
+    const addBtn = el("button", {
+      type: "button",
+      className: "ghost-btn ft-choice-add",
+      text: "Add",
+      onClick: () => {
+        if (draft.length >= max) return;
+        draft.push("");
+        renderRows();
+        rows.querySelector(".ft-choice-row:last-child input")?.focus();
+      },
+    });
+
+    function renderRows() {
+      rows.replaceChildren();
+      draft.forEach((value, index) => {
+        const input = el("input", {
+          type: "text",
+          className: "ft-input ft-choice-input",
+          maxlength: "64",
+          list: options.length ? listId : undefined,
+          "aria-label": `${label} ${index + 1}`,
+        });
+        input.value = value;
+        input.addEventListener("input", () => {
+          draft[index] = input.value;
+        });
+        input.addEventListener("keydown", (e) => choiceEditorKeys(e, save));
+        rows.append(
+          el("div", { className: "ft-choice-row" }, [
+            input,
+            el("button", {
+              type: "button",
+              className: "ghost-btn ft-choice-remove",
+              text: "×",
+              "aria-label": `Remove ${label.toLowerCase()} ${index + 1}`,
+              onClick: () => {
+                draft.splice(index, 1);
+                renderRows();
+              },
+            }),
+          ]),
+        );
+      });
+      addBtn.hidden = draft.length >= max;
+    }
+    renderRows();
+
+    wrap.append(
+      rows,
+      options.length
+        ? el(
+            "datalist",
+            { id: listId },
+            options.map((o) => el("option", { value: o })),
+          )
+        : null,
+      choiceEditorActions(save, [addBtn]),
+    );
+    return wrap;
+  }
+
+  function discipleEditor() {
+    const deity = el("input", {
+      type: "text",
+      className: "ft-input ft-choice-input",
+      maxlength: "80",
+    });
+    deity.value = doc.deity || "";
+    const domains = [0, 1].map((i) => {
+      const input = el("input", {
+        type: "text",
+        className: "ft-input ft-choice-input",
+        maxlength: "64",
+        "aria-label": `Domain ${i + 1}`,
+      });
+      input.value = (Array.isArray(doc.domains) ? doc.domains[i] : "") || "";
+      return input;
+    });
+    const tenet = el("input", {
+      type: "text",
+      className: "ft-input ft-choice-input",
+      maxlength: "120",
+    });
+    tenet.value = doc.tenet || "";
+    const save = () =>
+      saveMoveChoices("disciple", {
+        deity: deity.value,
+        domains: domains.map((d) => d.value),
+        tenet: tenet.value,
+      });
+    for (const input of [deity, ...domains, tenet]) {
+      input.addEventListener("keydown", (e) => choiceEditorKeys(e, save));
+    }
+    return el("div", { className: "ft-choice-editor" }, [
+      field("Deity", deity),
+      el("div", { className: "ft-field" }, [
+        el("span", { className: "ft-label", text: "Domains" }),
+        el("div", { className: "ft-choice-row" }, domains),
+      ]),
+      field("Tenet", tenet),
+      choiceEditorActions(save),
+    ]);
+  }
+
+  function moveCard(move, kindLabel, { open = false } = {}) {
+    const picks = choiceListForMove(move.id);
+    const editing = canEditChoices && editingMoveId === move.id;
+    const editBtn =
+      canEditChoices && isChoiceEditableMove(move.id) && !editing
+        ? el("button", {
+            type: "button",
+            className: "ghost-btn icon-btn ft-move-edit",
+            "aria-label": `Edit ${move.name}`,
+            title: `Edit ${move.name}`,
+            onClick: (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              editingMoveId = move.id;
+              renderAbilitiesList();
+            },
+          })
+        : null;
+    if (editBtn) editBtn.innerHTML = PENCIL_SVG;
+
+    let choiceBody = null;
+    if (editing) {
+      choiceBody =
+        move.id === "disciple" ? discipleEditor() : choiceListEditor(move);
+    } else if (picks.length) {
+      choiceBody = el("ul", { className: "ft-move-choice-list" }, [
+        ...picks.map((p) => el("li", { text: p })),
+      ]);
+    }
+
+    const card = el(
+      "details",
+      { className: `ft-move is-${kindLabel}`, "data-move-id": move.id },
+      [
+        el("summary", {}, [
+          el("span", {
+            className: "ft-move-kind",
+            text: kindLabel,
+          }),
+          el("span", {
+            className: "ft-move-name",
+            text: move.name,
+          }),
+          picks.length
+            ? el("span", {
+                className: "ft-move-picks",
+                text: picks.join(", "),
+              })
+            : null,
+          move.prerequisite
+            ? el("span", {
+                className: "ft-move-prereq",
+                text: formatPrereq(move.prerequisite),
+              })
+            : null,
+          editBtn,
+        ]),
+        el("p", { className: "ft-move-text", text: move.text }),
+        choiceBody,
+      ],
+    );
+    if (open || editing) card.open = true;
+    return card;
+  }
+
+  function renderAbilitiesList() {
+    if (!abilitiesCatalog) return;
+    const openIds = new Set(
+      [...abilitiesList.querySelectorAll("details.ft-move[open]")].map((d) =>
+        d.getAttribute("data-move-id"),
+      ),
+    );
+    const { starting, heritage, gainedAdvanced } = abilitiesCatalog;
+    const card = (move, kind) =>
+      moveCard(move, kind, { open: openIds.has(move.id) });
+    abilitiesList.replaceChildren(
+      ...starting.map((move) => card(move, "class")),
+      ...(heritage ? [card(heritage, "heritage")] : []),
+      ...gainedAdvanced.map((move) => card(move, "advanced")),
+    );
+    abilitiesList
+      .querySelector(".ft-choice-editor input")
+      ?.focus({ preventScroll: true });
   }
 
   async function loadAbilitiesCatalog() {
@@ -1297,20 +1558,13 @@ export function renderCharacterSheet({
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      abilitiesList.replaceChildren();
-      const starting = data.starting || [];
-      const heritage = data.heritage;
-      const gainedAdvanced = data.gainedAdvanced || [];
-
-      for (const move of starting) {
-        abilitiesList.append(moveCard(move, "class"));
-      }
-      if (heritage) {
-        abilitiesList.append(moveCard(heritage, "heritage"));
-      }
-      for (const move of gainedAdvanced) {
-        abilitiesList.append(moveCard(move, "advanced"));
-      }
+      abilitiesCatalog = {
+        starting: data.starting || [],
+        heritage: data.heritage || null,
+        gainedAdvanced: data.gainedAdvanced || [],
+        choiceOptions: data.choiceOptions || {},
+      };
+      renderAbilitiesList();
 
       abilitiesStatus.hidden = true;
       abilitiesStatus.textContent = "";

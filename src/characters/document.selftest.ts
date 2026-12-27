@@ -79,6 +79,11 @@ const stripped = stripPlayerLockedFields({
   hp_max: 99,
   xp: 50,
   level: 9,
+  favored_weapons: ["great sword"],
+  expertise: ["Locks"],
+  deity: "Mother of Pearls",
+  domains: ["sea", "wealth"],
+  tenet: "Tithe the tide",
   hp: 4,
   armor: 1,
   appearance: "scarred",
@@ -88,6 +93,9 @@ assert.equal("heritage" in stripped, false);
 assert.equal("hp_max" in stripped, false);
 assert.equal("xp" in stripped, false);
 assert.equal("level" in stripped, false);
+for (const key of ["favored_weapons", "expertise", "deity", "domains", "tenet"]) {
+  assert.equal(key in stripped, false);
+}
 assert.equal(stripped.hp, 4);
 assert.equal(stripped.armor, 1);
 assert.equal(stripped.appearance, "scarred");

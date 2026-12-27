@@ -810,6 +810,11 @@ export const PLAYER_LOCKED_DOCUMENT_KEYS = [
   "hp_max",
   "xp",
   "level",
+  "favored_weapons",
+  "expertise",
+  "deity",
+  "domains",
+  "tenet",
 ] as const;
 
 export type PlayerLockedDocumentKey =

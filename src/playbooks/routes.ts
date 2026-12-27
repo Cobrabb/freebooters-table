@@ -9,6 +9,7 @@ import {
   normalizePlaybookClass,
 } from "./advancedMoves.js";
 import { sheetAbilitiesFor } from "./startingMoves.js";
+import { chargenTables } from "../chargen/tables.js";
 
 /** Catalog of playbook Moves (read-only). */
 export function createPlaybookRouter(env: AppEnv, db: AppDatabase): Router {
@@ -62,6 +63,10 @@ export function createPlaybookRouter(env: AppEnv, db: AppDatabase): Router {
       starting: sheet.starting,
       heritage: sheet.heritage,
       gainedAdvanced,
+      choiceOptions: {
+        favor_weapon: chargenTables.fighterWeapons,
+        tricks_of_the_trade: chargenTables.thiefExpertise,
+      },
     });
   });
 
