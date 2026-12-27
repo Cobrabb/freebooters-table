@@ -132,6 +132,8 @@ export function createTableShell({
   let grantDocKey = null;
   /** @type {ReturnType<typeof renderCharacterSheet> | ReturnType<typeof renderFeedbackBoard> | ReturnType<typeof renderNoteSheet> | ReturnType<typeof renderShopSheet> | ReturnType<typeof renderWhiteboardSheet> | null} */
   let sheetView = null;
+  /** Judge mode the current surface was built with; null before the first render. */
+  let surfaceJudgeMode = null;
 
   function closePlayerEditMenu() {
     playerEditOwnerId = null;
@@ -1119,7 +1121,11 @@ export function createTableShell({
         t.kind === "shop" ||
         t.kind === "whiteboard",
     );
-    if (tab && tab.id === activeId) renderSurface();
+    // List refreshes (including the 2s player roster poll) re-send isJudge;
+    // remounting on every call makes an open note or whiteboard flash.
+    if (tab && tab.id === activeId && surfaceJudgeMode !== isJudge) {
+      renderSurface();
+    }
   }
 
   function setSelfPlayerId(id) {
@@ -1173,6 +1179,7 @@ export function createTableShell({
     const doc = openTabs.find((t) => t.id === activeId) ?? null;
     sheetView?.destroy?.();
     sheetView = null;
+    surfaceJudgeMode = isJudge;
 
     if (!doc) {
       surfaceEmpty.hidden = false;
