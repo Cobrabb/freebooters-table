@@ -4,7 +4,13 @@
  * place two `.ft-sheet` roots without fields stretching forever.
  */
 
-const CLASSES = ["Cleric", "Fighter", "Magic User", "Thief"];
+/** Values match the server's class names (chargen saves "Magic-User"). */
+const CLASSES = [
+  { value: "Cleric", label: "Cleric" },
+  { value: "Fighter", label: "Fighter" },
+  { value: "Magic-User", label: "Magic User" },
+  { value: "Thief", label: "Thief" },
+];
 
 const MARKABLE = [
   "strength",
@@ -140,6 +146,17 @@ function isThiefClass(className) {
 
 function isFighterClass(className) {
   return /^fight/i.test(String(className || "").trim());
+}
+
+/** Dropdown value for a stored class; older sheets saved "Magic User". */
+function classOptionValue(className) {
+  const raw = String(className || "").trim();
+  if (!raw) return "Fighter";
+  if (isMagicUserClass(raw)) return "Magic-User";
+  if (isClericClass(raw)) return "Cleric";
+  if (isThiefClass(raw)) return "Thief";
+  if (isFighterClass(raw)) return "Fighter";
+  return raw;
 }
 
 function formatCurrentMax(current, max) {
@@ -486,7 +503,7 @@ export function renderCharacterSheet({
       const classEl = fieldInputs.get("class");
       if (!(preserveFocus && classEl && active === classEl)) {
         doc.class = nextDoc.class;
-        if (classEl) classEl.value = doc.class || "Fighter";
+        if (classEl) classEl.value = classOptionValue(doc.class);
       }
     }
 
@@ -658,9 +675,9 @@ export function renderCharacterSheet({
 
   const classSelect = el("select", { className: "ft-input ft-input-select" });
   for (const c of CLASSES) {
-    classSelect.append(el("option", { value: c, text: c }));
+    classSelect.append(el("option", { value: c.value, text: c.label }));
   }
-  classSelect.value = doc.class || "Fighter";
+  classSelect.value = classOptionValue(doc.class);
   classSelect.disabled = readOnly || playerFieldLock;
   fieldInputs.set("class", classSelect);
   classSelect.addEventListener("change", () => {
