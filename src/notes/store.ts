@@ -12,6 +12,7 @@ import {
   type NoteDocument,
   type NoteVisibility,
 } from "./document.js";
+import { tracked, trackedCreate, type Args } from "../history/log.js";
 
 export type NoteRow = {
   id: string;
@@ -185,7 +186,7 @@ export function getNote(db: AppDatabase, id: string): NoteRow | null {
   return row ? parseRow(row) : null;
 }
 
-export function createNote(
+function createNoteUntracked(
   db: AppDatabase,
   ownerId: string,
   name?: string,
@@ -214,7 +215,7 @@ export function createNote(
   return getNote(db, id)!;
 }
 
-export function updateNote(
+function updateNoteUntracked(
   db: AppDatabase,
   id: string,
   actorId: string,
@@ -302,7 +303,7 @@ export function updateNote(
   return { ok: true, note: getNote(db, id)! };
 }
 
-export function setNoteArchived(
+function setNoteArchivedUntracked(
   db: AppDatabase,
   id: string,
   actorId: string,
@@ -344,7 +345,7 @@ export function setNoteArchived(
 }
 
 /** Permanently remove a note (judge power). */
-export function deleteNote(
+function deleteNoteUntracked(
   db: AppDatabase,
   id: string,
 ): { ok: true; id: string } | { ok: false; error: string } {
@@ -355,7 +356,7 @@ export function deleteNote(
 }
 
 /** Judge: move one note to a new owner. */
-export function setNoteOwner(
+function setNoteOwnerUntracked(
   db: AppDatabase,
   id: string,
   ownerId: string,
@@ -385,4 +386,29 @@ export function touchNoteOwnerName(
     label,
     ownerId,
   );
+}
+
+export function createNote(...args: Args<typeof createNoteUntracked>): NoteRow {
+  return trackedCreate(args[0], "note", () => createNoteUntracked(...args));
+}
+
+export function updateNote(...args: Args<typeof updateNoteUntracked>): NoteWriteResult {
+  return tracked(args[0], "note", args[1], "update", () => updateNoteUntracked(...args));
+}
+
+export function setNoteArchived(...args: Args<typeof setNoteArchivedUntracked>): NoteWriteResult {
+  return tracked(args[0], "note", args[1], args[3] ? "archive" : "unarchive", () =>
+    setNoteArchivedUntracked(...args),
+  );
+}
+
+/** Permanently remove (judge power). History keeps the full document. */
+export function deleteNote(
+  ...args: Args<typeof deleteNoteUntracked>
+): ReturnType<typeof deleteNoteUntracked> {
+  return tracked(args[0], "note", args[1], "delete", () => deleteNoteUntracked(...args));
+}
+
+export function setNoteOwner(...args: Args<typeof setNoteOwnerUntracked>): NoteWriteResult {
+  return tracked(args[0], "note", args[1], "owner", () => setNoteOwnerUntracked(...args));
 }

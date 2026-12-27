@@ -73,7 +73,7 @@ function boardResponse(
   };
 }
 
-function summaryForBroadcast(board: WhiteboardRow, includeDocument: boolean) {
+export function summaryForBroadcast(board: WhiteboardRow, includeDocument: boolean) {
   const summary = toWhiteboardSummary(board);
   if (!includeDocument) return summary;
   if (board.visibility === "private") return summary;

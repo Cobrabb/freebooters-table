@@ -2,6 +2,7 @@ import { createTableShell } from "./table.js";
 import { connectTableSocket } from "./realtime.js";
 import { createChargenWizard } from "./chargen.js";
 import { createTablesPane } from "./tables.js";
+import { createHistoryViewer } from "./history.js";
 
 const gate = document.getElementById("gate");
 const tableApp = document.getElementById("table-app");
@@ -998,6 +999,29 @@ async function upvoteSuggestion(id) {
   }
 }
 
+const editHistory = createHistoryViewer({
+  async onReverted({ type, id }) {
+    if (type === "character") {
+      await refreshCharacters();
+      return;
+    }
+    if (type === "shop") {
+      await refreshShops();
+      return;
+    }
+    const route = type === "note" ? "notes" : "whiteboards";
+    const res = await fetch(`/api/${route}/${id}`, { credentials: "same-origin" });
+    const data = await res.json().catch(() => ({}));
+    if (type === "note") {
+      if (data.note) table.applyNoteUpdate?.(data.note);
+      await refreshNotes();
+    } else {
+      if (data.board) table.applyWhiteboardUpdate?.(data.board);
+      await refreshWhiteboards();
+    }
+  },
+});
+
 const table = createTableShell({
   root: tableApp,
   getDisplayName,
@@ -1021,6 +1045,8 @@ const table = createTableShell({
   onPatchWhiteboard: patchWhiteboard,
   onArchiveWhiteboard: archiveWhiteboard,
   onDeleteWhiteboard: deleteWhiteboard,
+  onShowHistory: (type, id, name) => editHistory.openForDocument({ type, id, name }),
+  onShowDeleted: () => editHistory.openDeleted(),
   onTakeoverSeat: takeoverSeat,
   onEditPlayer: editPlayer,
   onSetOfferable: setOfferable,

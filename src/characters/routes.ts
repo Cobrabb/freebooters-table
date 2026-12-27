@@ -52,7 +52,7 @@ export type CharacterEventSink = {
   broadcastOffer?: (payload: unknown) => void;
 };
 
-function summaryPayload(character: {
+export function summaryPayload(character: {
   id: string;
   ownerId: string;
   ownerName: string;

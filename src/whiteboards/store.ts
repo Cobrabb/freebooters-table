@@ -14,6 +14,7 @@ import {
   type WhiteboardDocument,
   type WhiteboardVisibility,
 } from "./document.js";
+import { tracked, trackedCreate, type Args } from "../history/log.js";
 
 export type WhiteboardRow = {
   id: string;
@@ -185,7 +186,7 @@ export function getWhiteboard(db: AppDatabase, id: string): WhiteboardRow | null
   return row ? parseRow(row) : null;
 }
 
-export function createWhiteboard(
+function createWhiteboardUntracked(
   db: AppDatabase,
   ownerId: string,
   name?: string,
@@ -214,7 +215,7 @@ export function createWhiteboard(
   return getWhiteboard(db, id)!;
 }
 
-export function updateWhiteboard(
+function updateWhiteboardUntracked(
   db: AppDatabase,
   id: string,
   actorId: string,
@@ -299,7 +300,7 @@ export function updateWhiteboard(
   return { ok: true, board: getWhiteboard(db, id)! };
 }
 
-export function setWhiteboardArchived(
+function setWhiteboardArchivedUntracked(
   db: AppDatabase,
   id: string,
   actorId: string,
@@ -338,7 +339,7 @@ export function setWhiteboardArchived(
   return { ok: true, board: getWhiteboard(db, id)! };
 }
 
-export function deleteWhiteboard(
+function deleteWhiteboardUntracked(
   db: AppDatabase,
   id: string,
 ): { ok: true; id: string } | { ok: false; error: string } {
@@ -349,7 +350,7 @@ export function deleteWhiteboard(
 }
 
 /** Judge: move one whiteboard to a new owner. */
-export function setWhiteboardOwner(
+function setWhiteboardOwnerUntracked(
   db: AppDatabase,
   id: string,
   ownerId: string,
@@ -379,4 +380,29 @@ export function touchWhiteboardOwnerName(
     label,
     ownerId,
   );
+}
+
+export function createWhiteboard(...args: Args<typeof createWhiteboardUntracked>): WhiteboardRow {
+  return trackedCreate(args[0], "whiteboard", () => createWhiteboardUntracked(...args));
+}
+
+export function updateWhiteboard(...args: Args<typeof updateWhiteboardUntracked>): WhiteboardWriteResult {
+  return tracked(args[0], "whiteboard", args[1], "update", () => updateWhiteboardUntracked(...args));
+}
+
+export function setWhiteboardArchived(...args: Args<typeof setWhiteboardArchivedUntracked>): WhiteboardWriteResult {
+  return tracked(args[0], "whiteboard", args[1], args[3] ? "archive" : "unarchive", () =>
+    setWhiteboardArchivedUntracked(...args),
+  );
+}
+
+/** Permanently remove (judge power). History keeps the full document. */
+export function deleteWhiteboard(
+  ...args: Args<typeof deleteWhiteboardUntracked>
+): ReturnType<typeof deleteWhiteboardUntracked> {
+  return tracked(args[0], "whiteboard", args[1], "delete", () => deleteWhiteboardUntracked(...args));
+}
+
+export function setWhiteboardOwner(...args: Args<typeof setWhiteboardOwnerUntracked>): WhiteboardWriteResult {
+  return tracked(args[0], "whiteboard", args[1], "owner", () => setWhiteboardOwnerUntracked(...args));
 }

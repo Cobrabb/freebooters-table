@@ -33,7 +33,7 @@ const db = openDatabase(env);
 const schema = db
   .prepare("SELECT value FROM meta WHERE key = ?")
   .get("schema_version") as { value: string };
-assert.equal(schema.value, "16");
+assert.equal(schema.value, "17");
 
 const ownerA = "player_aaaaaaaaaaaaaaaa";
 const ownerB = "player_bbbbbbbbbbbbbbbb";

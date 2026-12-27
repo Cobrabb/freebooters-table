@@ -6,6 +6,7 @@ import type { AppEnv } from "../config/env.js";
 import { readSessionFromRequest, type SessionRecord } from "../auth/session.js";
 import { requestActor, type RequestActor } from "../auth/actor.js";
 import { actorLogFields } from "../http/requestLog.js";
+import { recordRoll } from "../history/log.js";
 import { readPlayerId } from "../auth/player.js";
 import { touchOwnerName } from "../characters/store.js";
 import { touchNoteOwnerName } from "../notes/store.js";
@@ -131,6 +132,27 @@ export function attachTableRealtime(
       done(true);
     },
   });
+
+  /** HTTP rolls take the caller from the request context; socket rolls pass it. */
+  function logRoll(event: RollEvent, actor?: RequestActor): void {
+    try {
+      recordRoll(
+        db,
+        {
+          id: event.id,
+          roller: event.roller,
+          formula: event.formula,
+          results: event.results,
+          total: event.total,
+          context: event.context,
+          parts: event.parts,
+        },
+        actor,
+      );
+    } catch (err) {
+      console.error("roll history write failed", err);
+    }
+  }
 
   function presenceSnapshot(): PresencePerson[] {
     return [...clients.values()].map((c) => ({
@@ -367,6 +389,7 @@ export function attachTableRealtime(
           "roll",
           `formula=${JSON.stringify(event.formula)} total=${event.total}`,
         );
+        logRoll(event, { ...client.actor, displayName: client.displayName });
         return;
       }
 
@@ -434,6 +457,7 @@ export function attachTableRealtime(
         recentRolls.length = ROLL_FEED_LIMIT;
       }
       broadcast({ type: "roll", ...event });
+      logRoll(event);
     },
     setPlayerDisplayName(playerId: string, displayName: string) {
       const name = cleanName(displayName);

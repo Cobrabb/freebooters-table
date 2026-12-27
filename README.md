@@ -150,6 +150,14 @@ npm run feedback:complete -- <issue#>                     # close + DELETE every
 - Routes: `GET/POST /api/whiteboards`, `GET/PATCH/DELETE /api/whiteboards/:id`
 
 
+### Edit history (schema_version 17)
+
+- `edit_log` — append-only (a trigger rejects `DELETE`). Each save of a character, note, whiteboard or shop writes a row in the same transaction: who (role, display name, player id, session id prefix, IP, user agent), when, the request (`source`), revisions, and a forward and inverse JSON patch. A delete keeps the full document in `snapshot_json`. Dice rolls (socket and judge tools) are rows with `entity_type = 'roll'`.
+- Saves from the same session on the same document within 60 s fold into the newest row (`save_count`), so autosave doesn't flood the table. Failed (409) and no-op saves leave no row.
+- Judge UI: **Manage → History** on a sheet, note or whiteboard (clock icon on shops) lists the entries with **Revert**; **Deleted** under Characters lists deleted documents with **View** and **Restore**. A revert applies the inverse patch as a new revision and is itself logged.
+- Routes (judge only): `GET /api/history?type=&id=`, `GET /api/history/deleted`, `GET /api/history/rolls`, `GET /api/history/entry/:id`, `POST /api/history/entry/:id/revert`.
+- Data migrations in `scripts/migrations` and the shop seed run outside a request and are not logged.
+
 ## Environment
 
 | Variable | Default | Notes |
