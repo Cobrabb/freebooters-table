@@ -17,7 +17,6 @@ const ACTION_ICONS = {
   trash: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2zm1 6h2v9h-2V9zm4 0h2v9h-2V9zM7 9h2v9H7V9zm-1 12h12a1 1 0 0 0 1-1V8H5v12a1 1 0 0 0 1 1z"/></svg>`,
   up: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 4l-7 7h4v9h6v-9h4l-7-7z"/></svg>`,
   x: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.7 5.3 5.3 6.7 10.6 12l-5.3 5.3 1.4 1.4L12 13.4l5.3 5.3 1.4-1.4L13.4 12l5.3-5.3-1.4-1.4L12 10.6 6.7 5.3z"/></svg>`,
-  clock: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm1-13h-2v6l5 3 1-1.7-4-2.3V7z"/></svg>`,
   pencil: `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>`,
 };
 
@@ -68,8 +67,6 @@ export function createTableShell({
   onPatchWhiteboard,
   onArchiveWhiteboard,
   onDeleteWhiteboard,
-  onShowHistory,
-  onShowDeleted,
   onClearSuggestions,
   onRemoveSuggestion,
   onTakeoverSeat,
@@ -92,7 +89,6 @@ export function createTableShell({
   const tabList = root.querySelector("#tab-list");
   const tabBudget = root.querySelector("#tab-budget");
   const createBtn = root.querySelector("#create-character");
-  const deletedBtn = root.querySelector("#open-deleted");
   const feedbackBtn = root.querySelector("#open-feedback");
   const surfaceEmpty = root.querySelector("#surface-empty");
   const surfaceDoc = root.querySelector("#surface-doc");
@@ -215,16 +211,6 @@ export function createTableShell({
         }),
       );
     }
-    menu.append(
-      namedActionButton({
-        label: "History",
-        onClick: () => {
-          closeManageMenu();
-          renderCharacters();
-          onShowHistory?.(kind, doc.id, doc.name);
-        },
-      }),
-    );
     if (!doc.judgeOwned) {
       menu.append(
         namedActionButton({
@@ -562,7 +548,6 @@ export function createTableShell({
   }
 
   function renderCharacters() {
-    if (deletedBtn) deletedBtn.hidden = !isJudge;
     if (!characterList) return;
     const groups = buildPlayerGroups();
     characterList.replaceChildren(
@@ -1094,11 +1079,6 @@ export function createTableShell({
       );
       if (isJudge) {
         actions.append(
-          iconActionButton({
-            icon: "clock",
-            label: "History",
-            onClick: () => onShowHistory?.("shop", s.id, s.name),
-          }),
           iconActionButton({
             icon: "x",
             label: "Delete",
@@ -2223,7 +2203,6 @@ export function createTableShell({
 
   createBtn?.addEventListener("click", () => onCreateCharacter?.());
   createShopBtn?.addEventListener("click", () => onCreateShop?.());
-  deletedBtn?.addEventListener("click", () => onShowDeleted?.());
   feedbackBtn?.addEventListener("click", () => openFeedbackTab());
 
   document.addEventListener("click", (event) => {

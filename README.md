@@ -150,18 +150,19 @@ npm run feedback:complete -- <issue#>                     # close + DELETE every
 - Routes: `GET/POST /api/whiteboards`, `GET/PATCH/DELETE /api/whiteboards/:id`
 
 
-### Edit history (schema_version 17)
+### Diagnostic edit log (schema_version 19)
 
-- `edit_log` — append-only (a trigger rejects `DELETE`). Each save of a character, note, whiteboard or shop writes a row in the same transaction: who (role, display name, player id, session id prefix, IP, user agent), when, the request (`source`), revisions, and a forward and inverse JSON patch. A delete keeps the full document in `snapshot_json`. Dice rolls (socket and judge tools) are rows with `entity_type = 'roll'`.
-- Saves from the same session on the same document within 60 s fold into the newest row (`save_count`), so autosave doesn't flood the table. Failed (409) and no-op saves leave no row.
-- Judge UI: **Manage → History** on a sheet, note or whiteboard (clock icon on shops) lists the entries with **Revert**; **Deleted** under Characters lists deleted documents with **View** and **Restore**. A revert applies the inverse patch as a new revision and is itself logged.
-- Routes (judge only): `GET /api/history?type=&id=`, `GET /api/history/deleted`, `GET /api/history/rolls`, `GET /api/history/entry/:id`, `POST /api/history/entry/:id/revert`.
-- Data migrations in `scripts/migrations` and the shop seed run outside a request and are not logged.
+**Upgrade warning** ? the first boot replaces the entire old undo log and drops IP and user agent columns from sessions. Back up before deployment. Rolling back to v18 requires restoring the pre-upgrade database. Later boots keep diagnostic entries indefinitely.
+
+- Each meaningful character, note or shop write records one row in the same transaction. Failed saves and unchanged state leave no entry. Dice, whiteboards, data migrations and shop seeding are excluded.
+- Use `id` for ordering and `datetime(at / 1000, 'unixepoch')` for UTC. Actor, short session ID, request source, entity ID and revisions link an incident to operational logs. IP and user agent stay in those logs only.
+- Updates store field paths and before/after values in `changes_json`. Missing values indicate additions or removals. An omitted marker records a change to a note body, character appearance or traits without retaining the text. Gear descriptions, spells and class features remain available. Calculated modifiers, capacity, carried weight and armor are excluded.
+- `snapshot_json` holds the initial structured state on creation and a full snapshot on deletion, including prose. Only the final deleted version of prose can be recovered from this table. There is no history API or undo action. Inspect later edits before writing a targeted repair migration.
 
 ### Death Log (schema_version 18)
 
 - `death_log` — one row per death with a snapshot of the sheet (name, owner, class, level) plus optional `location` (where) and `cause` (how), each up to 200 characters. Renaming or deleting the sheet keeps the row. The first boot with the table backfills sheets that were already dead, with where/how blank.
-- **Dead** on a sheet asks for where and how (both optional) before marking the freebooter dead. Judge **Restore** (or a History revert that un-deads a sheet) removes that death's row.
+- **Dead** on a sheet asks for where and how (both optional) before marking the freebooter dead. Judge **Restore** removes that death's row.
 - **Death Log 🪦** after **Leave** in the table's top bar and on the mobile judge page opens the log for everyone; judges get **Edit** on each row.
 - Routes: `GET /api/death-log` (any session), `PATCH /api/death-log/:id` (judge; `{ location?, cause? }`).
 
@@ -280,7 +281,7 @@ Also: `fly releases --app freebooters-table` / `fly releases rollback`.
 
 ## SQLite schema / merge
 
-In-app migrate in `src/db/client.ts` (`CREATE TABLE IF NOT EXISTS`, `schema_version`). Whiteboards are **schema_version 10** on this mondo branch (shops is 9; notes is 8). Additive; no data rewrite.
+The app applies schema changes on startup in `src/db/client.ts`. See the schema 19 upgrade warning above before deployment.
 
 **Merge-time backup (Jacob asks for merge; not at PR-open):**
 

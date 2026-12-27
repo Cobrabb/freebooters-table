@@ -15,9 +15,7 @@ const session: SessionRecord = {
   createdAt: "",
   expiresAt: "",
   lastSeenAt: "",
-  ip: null,
   role: "player",
-  userAgent: null,
   playerId: "player_ABCDEFGHIJKLMNOP",
 };
 

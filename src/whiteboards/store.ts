@@ -14,7 +14,6 @@ import {
   type WhiteboardDocument,
   type WhiteboardVisibility,
 } from "./document.js";
-import { tracked, trackedCreate, type Args } from "../history/log.js";
 
 export type WhiteboardRow = {
   id: string;
@@ -186,11 +185,16 @@ export function getWhiteboard(db: AppDatabase, id: string): WhiteboardRow | null
   return row ? parseRow(row) : null;
 }
 
-function createWhiteboardUntracked(
+// Keep each read/check/write atomic even though boards have no diagnostic log.
+function atomic<A extends unknown[], R>(write: (db: AppDatabase, ...args: A) => R) {
+  return (db: AppDatabase, ...args: A): R => db.transaction(() => write(db, ...args))();
+}
+
+export const createWhiteboard = atomic(function (
   db: AppDatabase,
   ownerId: string,
   name?: string,
-  ownerName = "Player",
+  ownerName: string = "Player",
   visibility: WhiteboardVisibility = "private",
 ): WhiteboardRow {
   const id = randomUUID();
@@ -213,9 +217,9 @@ function createWhiteboardUntracked(
     now,
   );
   return getWhiteboard(db, id)!;
-}
+});
 
-function updateWhiteboardUntracked(
+export const updateWhiteboard = atomic(function (
   db: AppDatabase,
   id: string,
   actorId: string,
@@ -298,9 +302,9 @@ function updateWhiteboardUntracked(
     return again ? conflictResult(again) : { ok: false, error: "not_found" };
   }
   return { ok: true, board: getWhiteboard(db, id)! };
-}
+});
 
-function setWhiteboardArchivedUntracked(
+export const setWhiteboardArchived = atomic(function (
   db: AppDatabase,
   id: string,
   actorId: string,
@@ -337,9 +341,9 @@ function setWhiteboardArchivedUntracked(
     return again ? conflictResult(again) : { ok: false, error: "not_found" };
   }
   return { ok: true, board: getWhiteboard(db, id)! };
-}
+});
 
-function deleteWhiteboardUntracked(
+export const deleteWhiteboard = atomic(function (
   db: AppDatabase,
   id: string,
 ): { ok: true; id: string } | { ok: false; error: string } {
@@ -347,10 +351,10 @@ function deleteWhiteboardUntracked(
   if (!existing) return { ok: false, error: "not_found" };
   db.prepare(`DELETE FROM whiteboards WHERE id = ?`).run(id);
   return { ok: true, id };
-}
+});
 
 /** Judge: move one whiteboard to a new owner. */
-function setWhiteboardOwnerUntracked(
+export const setWhiteboardOwner = atomic(function (
   db: AppDatabase,
   id: string,
   ownerId: string,
@@ -368,7 +372,7 @@ function setWhiteboardOwnerUntracked(
      WHERE id = ?`,
   ).run(target, label, now, nextRevision(existing.revision), id);
   return { ok: true, board: getWhiteboard(db, id)! };
-}
+});
 
 export function touchWhiteboardOwnerName(
   db: AppDatabase,
@@ -380,29 +384,4 @@ export function touchWhiteboardOwnerName(
     label,
     ownerId,
   );
-}
-
-export function createWhiteboard(...args: Args<typeof createWhiteboardUntracked>): WhiteboardRow {
-  return trackedCreate(args[0], "whiteboard", () => createWhiteboardUntracked(...args));
-}
-
-export function updateWhiteboard(...args: Args<typeof updateWhiteboardUntracked>): WhiteboardWriteResult {
-  return tracked(args[0], "whiteboard", args[1], "update", () => updateWhiteboardUntracked(...args));
-}
-
-export function setWhiteboardArchived(...args: Args<typeof setWhiteboardArchivedUntracked>): WhiteboardWriteResult {
-  return tracked(args[0], "whiteboard", args[1], args[3] ? "archive" : "unarchive", () =>
-    setWhiteboardArchivedUntracked(...args),
-  );
-}
-
-/** Permanently remove (judge power). History keeps the full document. */
-export function deleteWhiteboard(
-  ...args: Args<typeof deleteWhiteboardUntracked>
-): ReturnType<typeof deleteWhiteboardUntracked> {
-  return tracked(args[0], "whiteboard", args[1], "delete", () => deleteWhiteboardUntracked(...args));
-}
-
-export function setWhiteboardOwner(...args: Args<typeof setWhiteboardOwnerUntracked>): WhiteboardWriteResult {
-  return tracked(args[0], "whiteboard", args[1], "owner", () => setWhiteboardOwnerUntracked(...args));
 }

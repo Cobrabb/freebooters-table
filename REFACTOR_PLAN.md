@@ -37,12 +37,20 @@ Example from the Magic-User playbook, PDF page 2, Power and Thaumaturge ? a cast
 
 - Character creation, inheritance and session completion now commit together. Regression tests cover rollback, retry and competing claims.
 - Shared ability modifiers, resource maxima, spell limits and cap logic. Casting bonuses do not persist on the sheet.
-- The release baseline has 35 Node results and 5 Edge scenarios. Start the next approved cycle with equipment.
+- The release baseline has 35 Node results and 5 Edge scenarios. The maintainer moved edit auditing ahead of equipment.
+
+## Diagnostic edit log - local review
+
+- The maintainer approved discarding the old audit table. Schema 19 replaces the legacy log once and removes session IP and user agent columns. Back up before deployment. See README for rollback and retained fields. No live database work or deployment.
+- One diagnostic entry per meaningful character, note or shop change. No history interface, generic undo, dice persistence or whiteboard tracking. Normal Judge Restore and Death Log remain. No gameplay rules changed or disputed in this infrastructure cycle.
+- Contract tests passed before and after the change. Full check passed with 36 Node results and 6 Edge scenarios. Upgrade tests cover legacy rows, session preservation and restart.
+- Disposable SQLite benchmark with 500 silver edits, 250 edits to a 4 KiB note body, 250 inventory updates, two creates and one deletion. Sessions changed every ten saves. SQLite dbstat measured 948 KiB including 20 KiB of indexes before and 236 KiB without secondary indexes after. Workloads dominated by rapid small changes can grow faster than the old grouped history.
+- Await review before starting equipment.
 
 ## Next cycles in suggested order
 
 1. Equipment, armor and load. Compare src/gear/armor.ts, src/characters/document.ts, public/sheet.js and public/notes.js with the relevant playbook and Basic Rules. Test representative armor tags, class load, temporary STR, manual modifiers and gear weight. Start with just armor if the rules diverge. Preserve note-specific behavior. Verify saving and reopening in Edge.
-2. Death, restoration and history. Ensure Death Log and character state stay consistent after revert and broadcast only after commit.
+2. Death and restoration. Ensure Death Log and character state stay consistent after ordinary Judge Restore and broadcast only after commit.
 3. Autosave and revisions. Use two browser contexts to cover simultaneous changes, focus, stale writes, pending saves and reconnects. Keep polling until recovery is proven.
 4. Extract one sheet responsibility at a time, then tab navigation, dice and feature-specific API clients. Share mechanics only when behavior actually matches.
 5. Separate ownership and judge administration, then WebSocket visibility and presence. Cover permissions in HTTP and multiplayer tests.
