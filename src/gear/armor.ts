@@ -19,29 +19,7 @@ export const ARMOR_GEAR_TAGS: Readonly<Record<string, string>> = {
   "battered shield": "+1 armor",
 };
 
-/** Parse armor bonus numbers from a tags string (e.g. "awkward, 3 armor" → 3). */
-export function armorBonusFromTags(tags: string): number {
-  const text = String(tags || "");
-  let total = 0;
-  const re = /([+-]?\d+)\s+armor\b/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    const n = Number(m[1]);
-    if (Number.isFinite(n)) total += n;
-  }
-  return total;
-}
-
-/** Sum armor statistics across gear rows. */
-export function armorFromGear(
-  gear: ReadonlyArray<{ tags?: string | null }>,
-): number {
-  if (!Array.isArray(gear)) return 0;
-  return gear.reduce(
-    (sum, g) => sum + armorBonusFromTags(String(g?.tags ?? "")),
-    0,
-  );
-}
+export { armorBonusFromTags, armorFromGear, tagsHaveArmorStat } from "../../public/armor.js";
 
 /** Look up FotF/seed armor tags by item description (case-insensitive). */
 export function catalogArmorTags(description: string): string | null {
@@ -50,9 +28,4 @@ export function catalogArmorTags(description: string): string | null {
     .toLowerCase();
   if (!key) return null;
   return ARMOR_GEAR_TAGS[key] ?? null;
-}
-
-/** True when tags already encode a numeric armor statistic. */
-export function tagsHaveArmorStat(tags: string): boolean {
-  return /([+-]?\d+)\s+armor\b/i.test(String(tags || ""));
 }

@@ -1,3 +1,4 @@
+import { armorFromGear } from "./armor.js";
 import { abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent } from "./class-resources.js";
 
 // The editor can have new scores before the saved derived modifiers update.
@@ -361,27 +362,6 @@ export function renderCharacterSheet({
     saveTimer = window.setTimeout(
       () => onChange?.(collect(), { expectedRevision: currentRevision() }),
       350,
-    );
-  }
-
-  /** Armor bonus from item tags (e.g. "1 armor", "+1 armor") — mirrors server. */
-  function armorBonusFromTags(tags) {
-    const text = String(tags || "");
-    let total = 0;
-    const re = /([+-]?\d+)\s+armor\b/gi;
-    let m;
-    while ((m = re.exec(text)) !== null) {
-      const n = Number(m[1]);
-      if (Number.isFinite(n)) total += n;
-    }
-    return total;
-  }
-
-  function armorFromGear(gear) {
-    if (!Array.isArray(gear)) return 0;
-    return gear.reduce(
-      (sum, g) => sum + armorBonusFromTags(String(g?.tags ?? "")),
-      0,
     );
   }
 

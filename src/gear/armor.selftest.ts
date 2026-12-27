@@ -28,4 +28,13 @@ assert.equal(
   2,
 );
 
+assert.equal(armorBonusFromTags("4 ARMOR, worn, unwieldy, rare"), 4);
+assert.equal(armorBonusFromTags("+1 armor, hands 1, small"), 1);
+assert.equal(armorBonusFromTags("2 armor, -1 armor, 5 armory"), 1);
+assert.equal(armorBonusFromTags("-2 armor"), -2);
+// Characterize inventory totals, without assuming these items can be worn together.
+assert.equal(armorFromGear([
+  { tags: "1 armor" }, { tags: "2 armor" }, { tags: null }, {},
+]), 3);
+
 console.log("armor.selftest: ok");
