@@ -193,6 +193,14 @@ function recomputeMods(
   return doc;
 }
 
+function refillClassResources(doc: CharacterDocument): void {
+  const max = classResourceMaxes(doc);
+  doc.favor = max.favor;
+  doc.cunning = max.cunning;
+  doc.mettle = max.mettle;
+  doc.power = max.power;
+}
+
 /** Heal burned Luck toward max (Lucky Dog: 1d6 instead of 1). */
 export function regainBurnedLuck(
   doc: CharacterDocument,
@@ -352,6 +360,8 @@ function validateOddChoice(
  * 3) regain burned Luck (1, or 1d6 with Lucky Dog)
  * 4) even: mark 2 different abilities (not Luck); max HP += HD + CON (min 1)
  * 5) odd: choose a new Advanced Move (or retake Favor Weapon / Tricks)
+ * 6) refill class resources (Favor, Cunning, mettle, power) to their new
+ *    maxima — Level Up only happens in the safety of town
  */
 export function applyLevelUp(
   doc: CharacterDocument,
@@ -375,7 +385,6 @@ export function applyLevelUp(
   if (!Array.isArray(next.favored_weapons)) next.favored_weapons = [];
   if (!Array.isArray(next.expertise)) next.expertise = [];
   recomputeMods(next);
-  const prevMax = classResourceMaxes(next);
 
   const xpSpent = xpThreshold(fromLevel);
   next.xp = Math.max(0, Math.floor(Number(next.xp) || 0) - xpSpent);
@@ -446,7 +455,8 @@ export function applyLevelUp(
     summary.moveId = choices.moveId;
   }
 
-  next = recomputeMods(next, prevMax);
+  next = recomputeMods(next);
+  refillClassResources(next);
   return { ok: true, result: { document: next, summary } };
 }
 
