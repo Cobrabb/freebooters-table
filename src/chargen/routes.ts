@@ -3,14 +3,9 @@ import type { AppDatabase } from "../db/client.js";
 import type { AppEnv } from "../config/env.js";
 import { requireSession, type AuthedRequest } from "../auth/middleware.js";
 import { resolvePlayerId } from "../auth/player.js";
+import { findInheritanceOffer } from "../characters/store.js";
+import { FinalizationError, finalizeCharacterCreation } from "./finalize.js";
 import {
-  claimInheritance,
-  createCharacter,
-  findInheritanceOffer,
-  updateCharacter,
-} from "../characters/store.js";
-import {
-  buildCharacterDocument,
   chooseStep,
   decisionHistory,
   emptyChargenState,
@@ -175,67 +170,40 @@ export function createChargenRouter(
   router.post("/:id/commit", (req: AuthedRequest, res) => {
     const playerId = resolvePlayerId(req, res, env);
     const id = String(req.params.id);
-    const session = getChargenSession(db, id);
-    if (!session || session.ownerId !== playerId) {
-      res.status(404).json({ ok: false, error: "not_found" });
-      return;
-    }
-    if (session.characterId) {
-      res.status(409).json({ ok: false, error: "already_committed" });
-      return;
-    }
-    if (session.state.current !== "done" || !session.state.name) {
-      res.status(400).json({ ok: false, error: "incomplete" });
-      return;
-    }
+    const ownerName = typeof req.body?.ownerName === "string" ? req.body.ownerName : "Player";
+    let character;
     try {
-      const document = buildCharacterDocument(session.state);
-      const ownerName =
-        typeof (req.body as { ownerName?: unknown })?.ownerName === "string"
-          ? String((req.body as { ownerName: string }).ownerName)
-          : "Player";
-      const character = createCharacter(
-        db,
-        playerId,
-        document.character_name,
-        ownerName,
-      );
-      const updated = updateCharacter(db, character.id, playerId, document, {
-        expectedRevision: character.revision,
-      });
-      if (!updated.ok) {
-        res.status(500).json({ ok: false, error: "commit_failed" });
-        return;
-      }
-      if (session.state.inheritance?.characterId) {
-        claimInheritance(db, session.state.inheritance.characterId, playerId);
-      }
-      saveChargenSession(db, id, playerId, session.state, character.id);
-      events.broadcastCharacter?.({
-        type: "character.created",
-        character: {
-          id: updated.character.id,
-          ownerId: updated.character.ownerId,
-          ownerName: updated.character.ownerName,
-          name: updated.character.name,
-          class: updated.character.document.class,
-          level: updated.character.document.level,
-          archived: updated.character.archived,
-          revision: updated.character.revision,
-          updatedAt: updated.character.updatedAt,
-        },
-      });
-      res.status(201).json({
-        ok: true,
-        character: { ...updated.character, ownedByMe: true },
-        sessionId: id,
-      });
+      character = finalizeCharacterCreation(db, id, playerId, ownerName);
     } catch (err) {
-      res.status(400).json({
-        ok: false,
-        error: err instanceof Error ? err.message : "commit_failed",
-      });
+      if (err instanceof FinalizationError) {
+        const status = err.message === "not_found" ? 404 : err.message === "incomplete" ? 400 : 409;
+        res.status(status).json({ ok: false, error: err.message });
+      } else {
+        console.error("Character creation failed", err);
+        res.status(500).json({ ok: false, error: "commit_failed" });
+      }
+      return;
     }
+
+    events.broadcastCharacter?.({
+      type: "character.created",
+      character: {
+        id: character.id,
+        ownerId: character.ownerId,
+        ownerName: character.ownerName,
+        name: character.name,
+        class: character.document.class,
+        level: character.document.level,
+        archived: character.archived,
+        revision: character.revision,
+        updatedAt: character.updatedAt,
+      },
+    });
+    res.status(201).json({
+      ok: true,
+      character: { ...character, ownedByMe: true },
+      sessionId: id,
+    });
   });
 
   return router;

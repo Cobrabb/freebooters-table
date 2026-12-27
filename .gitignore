@@ -11,3 +11,5 @@ data/backups/
 .DS_Store
 npm-debug.log*
 *.log
+test-results/
+playwright-report/
