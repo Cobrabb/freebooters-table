@@ -6,6 +6,34 @@ Stack: **Node.js + TypeScript**, HTTP (Express), native **WebSocket**, **SQLite*
 
 **Local-first:** develop and validate on localhost. **Production:** [https://freebooters-table.fly.dev/](https://freebooters-table.fly.dev/) (Fly.io `iad`; see `fly.toml`).
 
+## Sync the Obsidian map
+
+Run these commands from this checkout with development dependencies installed. The script reads
+`D:\Synced Files\Notes\newer\Booters\Booty\Places\Map\Map.excalidraw.md`.
+
+- `npm run map:sync -- --dry-run` parses the drawing and lists published locations without uploading.
+- `npm run map:sync` replaces the local map on port 3000.
+- `npm run map:sync -- --demo` also adds Old Stone Bridge for local selection tests. A normal sync removes it.
+- `npm run map:sync -- --prod` replaces the map at https://freebooters-table.fly.dev.
+
+Before starting a new local server, run `npm run map:setup` to create separate random
+tokens in `.env.map-local` and `.env.map-prod`. Existing files are preserved. Keep both
+private. They are excluded from Git and Docker builds. Tokens authorize only map uploads.
+To configure production, sign in with `flyctl auth login`, then run
+`npm run map:setup -- --stage` to stage the production token's SHA-256 hash on Fly.
+Deploy the feature once to activate it. Subsequent syncs need no deploy or PIN.
+To rotate a token, move its file to a secure backup, rerun setup and restart the local
+server or stage and apply the new production hash as appropriate.
+
+Save the drawing in Obsidian before syncing. Reopen Map to see the latest drawing.
+All visible drawing content, including drawn text, is public to players. For a clickable location,
+link a transparent rectangle to `[[Places/Map/Descriptions/Trefhalen]]` or another note in
+`Descriptions`. Use plain or fenced YAML front matter with `publish: true`, a stable string
+`poi_id`, `name`, `type`, optional `status: visited` and a `tags` list. Put public text under
+`## Description:` and private material under `## GM Notes:`. The panel displays the description
+as plain text. Setting `publish: false` removes the target and hides its notes on the next sync.
+Reuse the same ID to restore them. Shared notes refresh every five seconds while the map is open.
+
 ## Status
 
 **Done:** `scaffold-local`, `pin-session`, `table-shell`, `realtime-presence-dice`, `sheet-adapt`, `chargen-flow`, `feedback-cards`

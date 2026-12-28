@@ -8,6 +8,7 @@ data/backups/
 *.db-*
 .env
 .env.local
+.env.map-*
 .DS_Store
 npm-debug.log*
 *.log

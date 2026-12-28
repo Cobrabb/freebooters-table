@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { once } from "node:events";
+import { compile } from "../../scripts/map-sync.mjs";
+import { createApp } from "../app.ts";
+import { env } from "../config/env.ts";
+import { hashPin } from "../auth/pin.ts";
+import { openDatabase } from "../db/client.ts";
+
+const element = {
+  type: "rectangle", x: 10, y: 20, width: 50, height: 50, angle: 0,
+  strokeColor: "transparent", backgroundColor: "transparent", strokeWidth: 1,
+  seed: 1, roughness: 1, opacity: 100, fillStyle: "solid",
+  link: "[[Places/Map/Descriptions/Trefhalen]]", customData: "private",
+};
+const drawing = "```json\n" + JSON.stringify({
+  appState: { viewBackgroundColor: "#ffffff" },
+  elements: [element, { ...element, isDeleted: true }],
+}) + "\n```";
+const source = [
+  "```", "---", "publish: true", "poi_id: town", "name: Trefhalen", "type: Town",
+  "status: visited", "tags: [market, inn]", "secret: private", "---", "```",
+  "## Description:", "A town.", "## GM Notes:", "private",
+].join("\r\n");
+const map = compile(drawing, () => source);
+assert.equal(map.elements.length, 1);
+assert.equal(map.places[0].description, "A town.");
+assert.doesNotMatch(JSON.stringify(map), /private|Places\//);
+const hidden = compile(drawing, () => source.replace("true", "false"));
+assert.deepEqual(hidden.places, []);
+
+const dir = mkdtempSync(join(tmpdir(), "map-test-"));
+const token = randomBytes(32).toString("hex");
+const config = { ...env, dataDir: dir, databasePath: join(dir, "test.db"),
+  mapSyncHash: createHash("sha256").update(token).digest("hex"),
+  sitePinHash: hashPin("123123"), judgePinHash: hashPin("123456") };
+const db = openDatabase(config);
+const server = createApp(config, db).listen(0, "127.0.0.1");
+try {
+  await once(server, "listening");
+  const base = "http://127.0.0.1:" + server.address().port;
+  const call = (url, cookie = "", body) => fetch(base + url, {
+    method: body ? url === "/auth/pin" ? "POST" : "PUT" : "GET",
+    headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  async function login(pin) {
+    const res = await call("/auth/pin", "", { pin });
+    return res.headers.getSetCookie().map(c => c.split(";")[0]).join("; ");
+  }
+  const judge = await login("123456"), player = await login("123123");
+  const upload = (data, key = token, path = "/api/map") => fetch(base + path, {
+    method: "PUT", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  const publish = async data => assert.equal((await upload(data)).status, 200);
+  assert.equal((await call("/api/map")).status, 401);
+  assert.equal((await call("/api/map", player, map)).status, 401);
+  assert.equal((await call("/api/map", judge, map)).status, 401);
+  assert.equal((await upload(map, "a".repeat(64))).status, 401);
+  await publish(map);
+  const edit = { id: "town", revision: 0, body: "Rumours" };
+  assert.equal((await upload(edit, token, "/api/map/notes")).status, 401);
+  assert.equal((await fetch(base + "/api/map/notes?id=town", {
+    headers: { Authorization: "Bearer " + token },
+  })).status, 401);
+  assert.equal((await call("/api/map/notes", player, edit)).status, 200);
+  assert.equal((await call("/api/map/notes", judge, edit)).status, 409);
+  const read = () => call("/api/map/notes?id=town", judge);
+  await publish(hidden);
+  assert.equal((await read()).status, 404);
+  map.places[0].x += 100;
+  await publish(map);
+  assert.equal((await (await read()).json()).body, "Rumours");
+} finally {
+  server.close();
+  db.close();
+  rmSync(dir, { recursive: true });
+}

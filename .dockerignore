@@ -3,6 +3,8 @@ data-backup-*/
 .git/
 .env
 .env.*
+scripts/map-sync.mjs
+scripts/map-setup.mjs
 node_modules/
 dist/
 test-results/

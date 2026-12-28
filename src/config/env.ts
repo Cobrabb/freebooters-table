@@ -76,6 +76,8 @@ function resolvePinHash(
 }
 
 export const env = {
+  mapSyncHash: production ? process.env.MAP_SYNC_SHA256 :
+    loadDotenv({ path: ".env.map-local", processEnv: {} }).parsed?.MAP_SYNC_SHA256,
   port: parsePort(requireEnv("PORT", "3000")),
   host: requireEnv("HOST", "127.0.0.1"),
   dataDir,

@@ -4,6 +4,7 @@
 
 import { renderCharacterSheet } from "./sheet.js";
 import { renderFeedbackBoard } from "./feedback.js";
+import { mountMap, closeMap } from "./map.js";
 import { renderNoteSheet } from "./notes.js";
 import { pickShoppingCharacter, renderShopSheet } from "./shops.js";
 import { renderWhiteboardSheet } from "./whiteboard.js";
@@ -96,7 +97,7 @@ export function createTableShell({
   const rollFeed = root.querySelector("#roll-feed");
   const diceTray = root.querySelector("#dice-tray");
 
-  /** @type {{ id: string; kind: "character" | "feedback" | "note" | "shop" | "whiteboard"; title: string; characterId?: string; noteId?: string; shopId?: string; boardId?: string; ownedByMe?: boolean; canEdit?: boolean; character?: any; note?: any; shop?: any; board?: any }[]} */
+  /** @type {{ id: string; kind: "map" | "character" | "feedback" | "note" | "shop" | "whiteboard"; title: string; characterId?: string; noteId?: string; shopId?: string; boardId?: string; ownedByMe?: boolean; canEdit?: boolean; character?: any; note?: any; shop?: any; board?: any }[]} */
   let openTabs = [];
   /** @type {string | null} */
   let activeId = null;
@@ -1188,6 +1189,13 @@ export function createTableShell({
       return;
     }
 
+    if (doc.kind === "map") {
+      surfaceEmpty.hidden = true;
+      surfaceDoc.hidden = false;
+      mountMap(surfaceDoc);
+      return;
+    }
+
     if (doc.kind === "feedback") {
       surfaceEmpty.hidden = true;
       surfaceDoc.hidden = false;
@@ -1404,6 +1412,7 @@ export function createTableShell({
   function closeTab(id) {
     const idx = openTabs.findIndex((t) => t.id === id);
     if (idx < 0) return;
+    if (openTabs[idx].kind === "map" && !closeMap()) return;
     openTabs = openTabs.filter((t) => t.id !== id);
     if (activeId === id) {
       activeId = openTabs[Math.max(0, idx - 1)]?.id ?? null;
@@ -2053,7 +2062,8 @@ export function createTableShell({
     }
     const others = openTabs.filter((t) => t.id !== activeId);
     const room = Math.max(0, max - (active ? 1 : 0));
-    const keptOthers = others.slice(-room);
+    const keptOthers = room ? others.slice(-room) : [];
+    if (others.some(t => t.kind === "map" && !keptOthers.includes(t)) && !closeMap()) return;
     openTabs = active ? [...keptOthers, active] : keptOthers;
     if (!openTabs.some((t) => t.id === activeId)) {
       activeId = openTabs.at(-1)?.id ?? null;
@@ -2206,6 +2216,18 @@ export function createTableShell({
   createBtn?.addEventListener("click", () => onCreateCharacter?.());
   createShopBtn?.addEventListener("click", () => onCreateShop?.());
   feedbackBtn?.addEventListener("click", () => openFeedbackTab());
+  root.querySelector("#open-map")?.addEventListener("click", () => {
+    const id = "tab-map";
+    if (!openTabs.some(t => t.id === id)) {
+      const max = tabCapacity();
+      if (openTabs.length >= max) {
+        tabBudget.textContent = `Tab limit ${max} for this screen width — close a tab first`;
+        return;
+      }
+      openTabs.push({ id, kind: "map", title: "Map" });
+    }
+    activateTab(id);
+  });
 
   document.addEventListener("click", (event) => {
     if (!playerEditOwnerId) return;
