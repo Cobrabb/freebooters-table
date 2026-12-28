@@ -56,7 +56,10 @@ test("gear properties survive conflicting tags and reopening", async ({ page }) 
   await expect(tags).toHaveValue("99 armor");
   await expect(armor).toHaveValue("3");
 
-  const equip = name => page.getByRole("checkbox", { name: "Equipped? " + name, exact: true });
+  const equip = name => page.getByRole("checkbox", { name: "Equipped " + name, exact: true });
+  for (const name of ["Scale armor", "Shield"]) {
+    await expect(page.locator(".ft-equipped").filter({ has: equip(name) })).toHaveText("Equipped");
+  }
   await expect(equip("Scale armor")).toBeChecked();
   await expect(equip("Shield")).toBeChecked();
   await expect(equip("Rope")).toHaveCount(0);

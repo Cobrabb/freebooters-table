@@ -1,6 +1,6 @@
 import { applyCarryCapacity, carriedWeight, normalizeWeight, readWeightInput } from "./load.js";
 import { editEquipment } from "./gear-settings.js";
-import { armorFromGear, armorSlot, normalizeEquipment, itemArmor } from "./armor.js";
+import { armorFromGear, armorSlot, normalizeEquipment } from "./armor.js";
 import { abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent } from "./class-resources.js";
 
 // The editor can have new scores before the saved derived modifiers update.
@@ -2032,12 +2032,8 @@ export function renderCharacterSheet({
       const box = label?.querySelector("input") ?? el("input", { type: "checkbox" });
       box.checked = item.equipped;
       box.disabled = readOnly;
-      box.setAttribute("aria-label", "Equipped? " + (item.description || slot));
-      const summary = "Equipped? ? " + (slot === "shield" ? "Shield" : "Armor") + " (" + itemArmor(item) + ")";
-      if (label) {
-        label.lastChild.textContent = summary;
-        return;
-      }
+      box.setAttribute("aria-label", "Equipped " + (item.description || slot));
+      if (label) return;
       box.addEventListener("change", () => {
         const current = doc.gear[index];
         if (box.checked) {
@@ -2051,7 +2047,7 @@ export function renderCharacterSheet({
         refreshDerived();
         scheduleSave();
       });
-      row.append(el("label", { className: "ft-equipped" }, [box, summary]));
+      row.append(el("label", { className: "ft-equipped" }, [box, "Equipped"]));
     });
   }
 
