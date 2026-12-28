@@ -1,9 +1,33 @@
-/**
- * Armor as an item statistic (FotF Marketplace tags), summed into sheet armor.
- *
- * Seed shop examples: "1 armor", "2 armor", "awkward, 3 armor", "+1 armor".
- * Same pattern as weapon stats in tags ("damage 1d6", "1 pierce").
- */
+import type { Equipment } from "../../public/armor.js";
+
+// 2019 Marketplace values. Tags remain display text on newly created possessions.
+const catalog = new Map<string, Equipment>([
+  ["leather armor", { slot: "armor", value: 1 }],
+  ["fine leather armor", { slot: "armor", value: 1 }],
+  ["scale armor", { slot: "armor", value: 2 }],
+  ["chainmail", { slot: "armor", value: 2 }],
+  ["splint armor", { slot: "armor", value: 3 }],
+  ["plate armor", { slot: "armor", value: 4 }],
+  ["buckler", { slot: "shield", value: 1 }],
+  ["shield", { slot: "shield", value: 1 }],
+  ["battered shield", { slot: "shield", value: 1 }],
+  ["heirloom shield", { slot: "shield", value: 1 }],
+]);
+
+export function catalogEquipment(description: string): Equipment {
+  const match = catalog.get(description.trim().toLowerCase());
+  return match ? { ...match } : { slot: "none" };
+}
+
+export function newEquipment(raw: unknown): Equipment {
+  if (raw && typeof raw === "object") {
+    const { slot, value } = raw as Record<string, unknown>;
+    if (slot === "armor" || slot === "shield") {
+      return { slot, value: typeof value === "number" && Number.isSafeInteger(value) ? value : 0 };
+    }
+  }
+  return { slot: "none" };
+}
 
 /** Canonical tags for known armor/shield gear (lowercase description keys). */
 export const ARMOR_GEAR_TAGS: Readonly<Record<string, string>> = {
@@ -17,31 +41,10 @@ export const ARMOR_GEAR_TAGS: Readonly<Record<string, string>> = {
   // Chargen random-item names (same armor as marketplace equivalents).
   "fine leather armor": "1 armor",
   "battered shield": "+1 armor",
+  "heirloom shield": "+1 armor",
 };
 
-/** Parse armor bonus numbers from a tags string (e.g. "awkward, 3 armor" → 3). */
-export function armorBonusFromTags(tags: string): number {
-  const text = String(tags || "");
-  let total = 0;
-  const re = /([+-]?\d+)\s+armor\b/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    const n = Number(m[1]);
-    if (Number.isFinite(n)) total += n;
-  }
-  return total;
-}
-
-/** Sum armor statistics across gear rows. */
-export function armorFromGear(
-  gear: ReadonlyArray<{ tags?: string | null }>,
-): number {
-  if (!Array.isArray(gear)) return 0;
-  return gear.reduce(
-    (sum, g) => sum + armorBonusFromTags(String(g?.tags ?? "")),
-    0,
-  );
-}
+export { armorBonusFromTags, armorFromGear, tagsHaveArmorStat } from "../../public/armor.js";
 
 /** Look up FotF/seed armor tags by item description (case-insensitive). */
 export function catalogArmorTags(description: string): string | null {
@@ -50,9 +53,4 @@ export function catalogArmorTags(description: string): string | null {
     .toLowerCase();
   if (!key) return null;
   return ARMOR_GEAR_TAGS[key] ?? null;
-}
-
-/** True when tags already encode a numeric armor statistic. */
-export function tagsHaveArmorStat(tags: string): boolean {
-  return /([+-]?\d+)\s+armor\b/i.test(String(tags || ""));
 }

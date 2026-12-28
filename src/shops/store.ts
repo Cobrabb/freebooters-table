@@ -193,6 +193,7 @@ export function seedDefaultShops(db: AppDatabase): number {
       const items: ShopItem[] = seed.items.map((row, index) => ({
         id: `${seed.id}-item-${String(index + 1).padStart(2, "0")}`,
         description: row.description,
+        equipment: row.equipment,
         weight: row.weight,
         tags: row.tags,
         uses: row.uses,
@@ -355,6 +356,7 @@ export function buyShopItem(
     },
     {
       asJudge: opts.asJudge,
+      serverCreatedGear: true,
       expectedRevision: opts.expectedRevision,
       requireRevision: true,
     },

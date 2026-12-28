@@ -1,3 +1,4 @@
+import { catalogEquipment } from "../gear/armor.js";
 /**
  * Default marketplace shops from FotF2e Basic Rules (3-13-2019) Marketplace.
  * One shop per item type. Seeded when the shops table is empty.
@@ -21,7 +22,7 @@ function item(
   tags: string,
   uses: number | null = null,
 ): Omit<ShopItem, "id"> {
-  return { description, silver, weight, tags, uses };
+  return { description, silver, weight, tags, uses, equipment: catalogEquipment(description) };
 }
 
 /** FotF Marketplace catalog, split by type. */

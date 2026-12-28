@@ -1,3 +1,5 @@
+import { normalizeWeight, readWeightInput } from "./load.js";
+import { editEquipment } from "./gear-settings.js";
 /**
  * Shop surface — judge edit catalog; players buy listed (priced) items.
  */
@@ -41,8 +43,9 @@ function normalizeItem(raw, index = 0) {
   return {
     id: String(raw?.id || `tmp-${index}`),
     description: String(raw?.description ?? ""),
-    weight: Number(raw?.weight) || 0,
+    weight: normalizeWeight(raw?.weight),
     tags: String(raw?.tags ?? ""),
+    equipment: { ...(raw?.equipment ?? { slot: "none" }) },
     uses,
     silver,
   };
@@ -173,20 +176,11 @@ export function renderShopSheet({
   }
 
   function patchItem(index, key, input) {
-    if (key === "weight" || key === "uses") {
+    if (key === "weight") {
+      doc.items[index].weight = readWeightInput(input);
+    } else if (key === "uses") {
       const raw = input.value.trim();
-      if (key === "uses" && raw === "") {
-        doc.items[index].uses = null;
-      } else {
-        const n = Number(raw);
-        doc.items[index][key] = Number.isFinite(n)
-          ? key === "uses"
-            ? Math.floor(n)
-            : n
-          : key === "uses"
-            ? null
-            : 0;
-      }
+      doc.items[index].uses = raw && Number.isFinite(Number(raw)) ? Math.floor(Number(raw)) : null;
     } else if (key === "silver") {
       const raw = input.value.trim();
       if (raw === "") doc.items[index].silver = null;
@@ -224,6 +218,7 @@ export function renderShopSheet({
           el("span", { className: "ft-gear-unit", text: "wt" }),
           el("input", {
             className: "ft-input ft-shop-wt",
+            min: "0",
             type: "number",
             step: "any",
             value: String(item.weight ?? 0),
@@ -266,7 +261,8 @@ export function renderShopSheet({
         rowChildren.push(
           el("span", {
             className: "ft-shop-meta",
-            text: `wt ${item.weight ?? 0}${item.tags ? ` · ${item.tags}` : ""}`,
+            text: [`wt ${item.weight ?? 0}`, item.equipment.slot === "none" ? "" :
+              `${item.equipment.slot} (${item.equipment.value})`, item.tags].filter(Boolean).join(" \u00b7 "),
           }),
           el("span", { className: "ft-shop-price", text: priceLabel }),
         );
@@ -289,6 +285,19 @@ export function renderShopSheet({
         },
         rowChildren,
       );
+      if (isJudge && !readOnly) {
+        row.classList.add("ft-judge-gear");
+        row.prepend(el("button", {
+          type: "button", text: "*", title: "Item settings",
+          className: "ft-gear-settings" + (item.equipment.slot === "none" ? "" : " has-settings"),
+          "aria-label": "Item settings for " + (item.description || "item " + (index + 1)),
+          "aria-haspopup": "dialog",
+          onClick: () => editEquipment(root, () => doc.items[index], () => {
+            renderItems();
+            scheduleSave();
+          }),
+        }));
+      }
       itemList.append(row);
     });
   }
@@ -345,6 +354,7 @@ export function renderShopSheet({
             description: "",
             weight: 0,
             tags: "",
+            equipment: { slot: "none" },
             uses: null,
             silver: null,
           });

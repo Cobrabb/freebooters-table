@@ -1,3 +1,4 @@
+import { carriedWeight, normalizeWeight, readWeightInput } from "./load.js";
 /**
  * Player note surface — freetext + optional carry section (sheet-sized).
  */
@@ -48,7 +49,7 @@ function normalizeDoc(raw) {
   const gear = Array.isArray(raw.gear)
     ? raw.gear.map((item) => ({
         description: String(item?.description ?? ""),
-        weight: Number(item?.weight) || 0,
+        weight: normalizeWeight(item?.weight),
         tags: String(item?.tags ?? ""),
         uses:
           item?.uses === null || item?.uses === undefined || item?.uses === ""
@@ -64,7 +65,7 @@ function normalizeDoc(raw) {
     showCarry: !!raw.showCarry,
     capacity_mod,
     capacity: capacity_mod,
-    carried: gear.reduce((sum, g) => sum + (Number(g.weight) || 0), 0),
+    carried: carriedWeight(gear),
     gear,
   };
 }
@@ -123,10 +124,7 @@ export function renderNoteSheet({
   }
 
   function collect() {
-    doc.carried = (doc.gear || []).reduce(
-      (sum, g) => sum + (Number(g.weight) || 0),
-      0,
-    );
+    doc.carried = carriedWeight(doc.gear);
     doc.capacity = Number(doc.capacity_mod) || 0;
     /** @type {Record<string, unknown>} */
     const payload = {
@@ -150,10 +148,7 @@ export function renderNoteSheet({
   }
 
   function syncCarryTotals() {
-    doc.carried = (doc.gear || []).reduce(
-      (sum, g) => sum + (Number(g.weight) || 0),
-      0,
-    );
+    doc.carried = carriedWeight(doc.gear);
     doc.capacity = Number(doc.capacity_mod) || 0;
     if (carriedInput) carriedInput.value = String(doc.carried);
     if (capacityInput) capacityInput.value = String(doc.capacity);
@@ -174,7 +169,7 @@ export function renderNoteSheet({
     input.addEventListener("input", () => {
       if (readOnly) return;
       if (key === "weight") {
-        doc.gear[index][key] = Number(input.value) || 0;
+        doc.gear[index][key] = readWeightInput(input);
         syncCarryTotals();
       } else if (key === "uses") {
         const raw = input.value.trim();
@@ -208,6 +203,8 @@ export function renderNoteSheet({
           "weight",
           el("input", {
             type: "number",
+            min: "0",
+            step: "any",
             className: "ft-input ft-input-num",
             "aria-label": "Weight",
           }),

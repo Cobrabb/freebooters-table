@@ -31,6 +31,7 @@ export function finalizeCharacterCreation(
     const sheet = createCharacter(db, playerId, document.character_name, ownerName);
     const updated = updateCharacter(db, sheet.id, playerId, document, {
       expectedRevision: sheet.revision,
+      serverCreatedGear: true,
     });
     if (!updated.ok) throw new Error("Could not populate generated sheet");
     const saved = saveChargenSession(db, sessionId, playerId, state, sheet.id);

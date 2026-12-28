@@ -145,6 +145,28 @@ const armored = mergeDocument(emptyDocument("Armored"), {
 });
 assert.equal(armored.armor, 2);
 
+// A client cannot stack slots by sending multiple equipped flags.
+const duplicates = mergeDocument(armored, { gear: [
+  { description: "Leather armor", tags: "+1 armor", equipped: true },
+  { description: "Plate", tags: "4 armor", equipped: true },
+  { description: "Shield", tags: "1 armor", equipped: true },
+  { description: "Buckler", tags: "+1 armor", equipped: true },
+  { description: "Rope", equipped: true },
+] });
+assert.equal(duplicates.armor, 2);
+assert.deepEqual(duplicates.gear.map(g => g.equipped), [true, false, true, false, undefined]);
+const spares = mergeDocument(duplicates, { gear: duplicates.gear.filter(g => !g.equipped) });
+assert.equal(spares.armor, 0);
+const custom = mergeDocument(armored, { gear: [
+  { description: "Cloak", equipment: { slot: "armor", value: 2 } },
+  { description: "Ward", tags: "3 armor", equipment: { slot: "shield" } },
+  { description: "Broken shield", tags: "+1 armor", equipment: { slot: "none" } },
+] });
+assert.equal(custom.armor, 5);
+assert.equal(custom.gear[2]?.equipped, undefined);
+assert.equal(mergeDocument(custom, {}).armor, 5);
+assert.equal(mergeDocument(spares, { armor: 99 }).armor, 0);
+
 // Prod Charles Disciple gear → class feature fields (not a possession).
 const prodDisciple =
   "Disciple of Zimvance (Light/Life): Can't Stop Won't Stop Healing";

@@ -1,4 +1,5 @@
-import { armorFromGear } from "../gear/armor.js";
+import { applyCarryCapacity, carriedWeight, normalizeWeight } from "../../public/load.js";
+import { armorFromGear, normalizeEquipment, type Equipment } from "../../public/armor.js";
 import {
   abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent,
 } from "../../public/class-resources.js";
@@ -7,6 +8,9 @@ export {
 } from "../../public/class-resources.js";
 
 export type GearItem = {
+  equipped?: boolean;
+  gearId?: string;
+  equipment?: Equipment;
   description: string;
   weight: number;
   tags: string;
@@ -205,28 +209,7 @@ export function clampClassResourcesAfterMaxChange(
   }
 }
 
-/**
- * Class Load (carry base). Capacity = this + STR modifier.
- * Cleric 8, Fighter 10, Thief 6, Magic-User 4.
- * Null when the class is not one of those four.
- */
-export function classLoadBase(className: string): number | null {
-  const n = String(className || "").trim().toLowerCase();
-  if (n.startsWith("fight")) return 10;
-  if (n.startsWith("cler")) return 8;
-  if (n.startsWith("thief")) return 6;
-  if (n.startsWith("magic")) return 4;
-  return null;
-}
-
-/** Set Load from class (when recognized) and Capacity from STR + Load. */
-export function applyCarryCapacity(doc: CharacterDocument): void {
-  const load = classLoadBase(doc.class);
-  if (load != null) doc.capacity_mod = load;
-  else if (!Number.isFinite(doc.capacity_mod)) doc.capacity_mod = 0;
-  const str = Number(doc.STR);
-  doc.capacity = (Number.isFinite(str) ? str : 0) + doc.capacity_mod;
-}
+export { classLoadBase, applyCarryCapacity } from "../../public/load.js";
 
 export function isMagicUserClass(className: string): boolean {
   return /^magic/i.test(String(className || "").trim());
@@ -475,6 +458,20 @@ function isLegacyFeatureGear(description: string): boolean {
   );
 }
 
+function equipmentSettings(row: Record<string, unknown>): Partial<GearItem> {
+  if (!row.equipment || typeof row.equipment !== "object") return {};
+  const { slot, value } = row.equipment as Record<string, unknown>;
+  if (slot !== "armor" && slot !== "shield" && slot !== "none") return {};
+  const equipment: Equipment = { slot };
+  if (slot !== "none" && typeof value === "number" && Number.isSafeInteger(value)) {
+    equipment.value = value;
+  }
+  return {
+    equipment,
+    ...(typeof row.gearId === "string" ? { gearId: row.gearId } : {}),
+  };
+}
+
 function normalizeGear(raw: unknown): GearItem[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -486,8 +483,10 @@ function normalizeGear(raw: unknown): GearItem[] {
       >;
       return {
         description: asString(row.description).slice(0, 200),
-        weight: asNumber(row.weight, 0),
+        weight: normalizeWeight(row.weight),
         tags: asString(row.tags).slice(0, 120),
+        ...equipmentSettings(row),
+        ...(typeof row.equipped === "boolean" ? { equipped: row.equipped } : {}),
         uses:
           row.uses === null || row.uses === undefined || row.uses === ""
             ? null
@@ -674,10 +673,8 @@ export function mergeDocument(
   next.LUC = abilityMod(next.luck);
   // Load and capacity follow class + current STR. Patched numbers do not stick.
   applyCarryCapacity(next);
-  next.carried = next.gear.reduce((sum, g) => sum + (Number(g.weight) || 0), 0);
-  next.gear = normalizeGear(next.gear);
-  // Armor is derived from gear tag statistics (e.g. "1 armor", "+1 armor"),
-  // same way carried is derived from gear weights.
+  next.carried = carriedWeight(next.gear);
+  normalizeEquipment(next.gear);
   next.armor = armorFromGear(next.gear);
 
   applyClassResourceCurrents(next, base, patch);

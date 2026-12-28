@@ -1,3 +1,6 @@
+import { applyCarryCapacity, carriedWeight, normalizeWeight, readWeightInput } from "./load.js";
+import { editEquipment } from "./gear-settings.js";
+import { armorFromGear, armorSlot, normalizeEquipment, itemArmor } from "./armor.js";
 import { abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent } from "./class-resources.js";
 
 // The editor can have new scores before the saved derived modifiers update.
@@ -147,24 +150,6 @@ function parseJudgeHpPair(raw) {
   const m = /^(\d+)\/(\d+)$/.exec(String(raw ?? "").trim());
   if (!m) return null;
   return { hp: Number(m[1]), hp_max: Number(m[2]) };
-}
-
-/** Class Load. Capacity = this + STR. Matches src/characters/document.ts. */
-function classLoadBase(className) {
-  const n = String(className || "").trim().toLowerCase();
-  if (n.startsWith("fight")) return 10;
-  if (n.startsWith("cler")) return 8;
-  if (n.startsWith("thief")) return 6;
-  if (n.startsWith("magic")) return 4;
-  return null;
-}
-
-function applyCarry(doc) {
-  const load = classLoadBase(doc.class);
-  if (load != null) doc.capacity_mod = load;
-  else if (!Number.isFinite(Number(doc.capacity_mod))) doc.capacity_mod = 0;
-  const str = Number(doc.STR);
-  doc.capacity = (Number.isFinite(str) ? str : 0) + Number(doc.capacity_mod || 0);
 }
 
 /** Heritage field stores "name — ability"; sheet shows name only (abilities → Slice I). */
@@ -364,27 +349,6 @@ export function renderCharacterSheet({
     );
   }
 
-  /** Armor bonus from item tags (e.g. "1 armor", "+1 armor") — mirrors server. */
-  function armorBonusFromTags(tags) {
-    const text = String(tags || "");
-    let total = 0;
-    const re = /([+-]?\d+)\s+armor\b/gi;
-    let m;
-    while ((m = re.exec(text)) !== null) {
-      const n = Number(m[1]);
-      if (Number.isFinite(n)) total += n;
-    }
-    return total;
-  }
-
-  function armorFromGear(gear) {
-    if (!Array.isArray(gear)) return 0;
-    return gear.reduce(
-      (sum, g) => sum + armorBonusFromTags(String(g?.tags ?? "")),
-      0,
-    );
-  }
-
   /** Current HP never exceeds max; manual max edits do not auto-raise current. */
   function clampHpFields() {
     const max = Math.max(0, Math.floor(Number(doc.hp_max) || 0));
@@ -397,10 +361,7 @@ export function renderCharacterSheet({
   function collect() {
     ensureLevelingFields(doc);
     clampHpFields();
-    doc.carried = (doc.gear || []).reduce(
-      (sum, g) => sum + (Number(g.weight) || 0),
-      0,
-    );
+    doc.carried = carriedWeight(doc.gear);
     doc.armor = armorFromGear(doc.gear);
     doc.STR = abilityMod(doc.strength);
     doc.CON = abilityMod(doc.constitution);
@@ -409,7 +370,8 @@ export function renderCharacterSheet({
     doc.WIS = abilityMod(doc.wisdom);
     doc.CHA = abilityMod(doc.charisma);
     doc.LUC = abilityMod(doc.luck);
-    applyCarry(doc);
+    doc.capacity_mod = Number(doc.capacity_mod);
+    applyCarryCapacity(doc);
     refreshDerived();
     clampDocMemorizedSpells(doc);
     return doc;
@@ -542,7 +504,8 @@ export function renderCharacterSheet({
     if (Array.isArray(nextDoc.gear)) {
       const gearFocused = gearList.contains?.(active);
       doc.gear = structuredClone(nextDoc.gear);
-      if (!gearFocused) renderGear();
+      if (!gearFocused || gearList.children.length !== doc.gear.length) renderGear();
+      else syncEquipment();
     }
 
     if (Array.isArray(nextDoc.advanced_moves)) {
@@ -641,11 +604,8 @@ export function renderCharacterSheet({
       doc[modKey] = mod;
       if (modSpans[modKey]) modSpans[modKey].textContent = String(mod);
     }
-    applyCarry(doc);
-    doc.carried = (doc.gear || []).reduce(
-      (sum, g) => sum + (Number(g.weight) || 0),
-      0,
-    );
+    applyCarryCapacity(doc);
+    doc.carried = carriedWeight(doc.gear);
     doc.armor = armorFromGear(doc.gear);
     const maxima = classResourceMaxes(doc);
     for (const key of ["favor", "cunning", "mettle", "power"]) {
@@ -2054,18 +2014,61 @@ export function renderCharacterSheet({
 
   const gearList = el("div", { className: "ft-gear-list" });
 
+  function syncEquipment() {
+    normalizeEquipment(doc.gear);
+    doc.gear.forEach((item, index) => {
+      const row = gearList.children[index];
+      const settings = row.querySelector(".ft-gear-settings");
+      if (settings) {
+        settings.setAttribute("aria-label", "Item settings for " + (item.description || "item " + (index + 1)));
+        settings.classList.toggle("has-settings", !!item.equipment && item.equipment.slot !== "none");
+      }
+      const label = row.querySelector(".ft-equipped");
+      const slot = armorSlot(item);
+      if (!slot) {
+        label?.remove();
+        return;
+      }
+      const box = label?.querySelector("input") ?? el("input", { type: "checkbox" });
+      box.checked = item.equipped;
+      box.disabled = readOnly;
+      box.setAttribute("aria-label", "Equipped? " + (item.description || slot));
+      const summary = "Equipped? ? " + (slot === "shield" ? "Shield" : "Armor") + " (" + itemArmor(item) + ")";
+      if (label) {
+        label.lastChild.textContent = summary;
+        return;
+      }
+      box.addEventListener("change", () => {
+        const current = doc.gear[index];
+        if (box.checked) {
+          const target = armorSlot(current);
+          for (const other of doc.gear) {
+            if (armorSlot(other) === target) other.equipped = false;
+          }
+        }
+        current.equipped = box.checked;
+        syncEquipment();
+        refreshDerived();
+        scheduleSave();
+      });
+      row.append(el("label", { className: "ft-equipped" }, [box, summary]));
+    });
+  }
+
   function bindGearField(index, key, input) {
     const item = doc.gear[index];
+    if (key === "weight") item.weight = normalizeWeight(item.weight);
     input.value =
       item[key] === null || item[key] === undefined ? "" : String(item[key]);
     input.disabled = readOnly;
     input.addEventListener("input", () => {
-      if (key === "weight" || key === "uses") {
-        const n =
-          input.value === "" ? (key === "uses" ? null : 0) : Number(input.value);
-        doc.gear[index][key] = n;
+      if (key === "weight") {
+        doc.gear[index].weight = readWeightInput(input);
+      } else if (key === "uses") {
+        doc.gear[index].uses = input.value === "" ? null : Number(input.value);
       } else {
         doc.gear[index][key] = input.value;
+        syncEquipment();
       }
       refreshDerived();
       scheduleSave();
@@ -2092,6 +2095,9 @@ export function renderCharacterSheet({
           "weight",
           el("input", {
             type: "number",
+            min: "0",
+            step: "any",
+            "aria-label": "Weight",
             className: "ft-input ft-input-num",
           }),
         ),
@@ -2130,8 +2136,21 @@ export function renderCharacterSheet({
           }),
         );
       }
+      if (isJudge && !readOnly) {
+        row.classList.add("ft-judge-gear");
+        row.prepend(el("button", {
+          type: "button", className: "ft-gear-settings", text: "*",
+          title: "Item settings", "aria-haspopup": "dialog",
+          onClick: () => editEquipment(root, () => doc.gear[index], () => {
+            syncEquipment();
+            refreshDerived();
+            scheduleSave();
+          }),
+        }));
+      }
       gearList.append(row);
     });
+    syncEquipment();
   }
 
   renderGear();
@@ -2142,7 +2161,7 @@ export function renderCharacterSheet({
     text: "Add gear",
     onClick: () => {
       if (readOnly) return;
-      doc.gear.push({ description: "", weight: 0, tags: "", uses: null });
+      doc.gear.push({ description: "", weight: 0, tags: "", uses: null, equipment: { slot: "none" } });
       renderGear();
       scheduleSave();
     },
