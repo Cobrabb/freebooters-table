@@ -43,7 +43,7 @@ export function requestActor(
 ): RequestActor {
   return {
     role: session ? session.role : "anon",
-    playerId: readPlayerId(req) ?? session?.playerId ?? null,
+    playerId: session?.playerId ?? readPlayerId(req) ?? null,
     displayName: readDisplayName(req),
     sessionId: shortSessionId(session?.id),
     ip: clientIp(req),

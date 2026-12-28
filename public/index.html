@@ -19,6 +19,11 @@
           Enter the 6-digit player PIN or judge PIN to reach the game table.
         </p>
 
+        <div id="google-login" hidden>
+          <div id="google-button"></div>
+          <p role="status" id="google-status"></p>
+        </div>
+        <script type="module" src="/google-login.js"></script>
         <form id="pin-form" class="pin-form" autocomplete="one-time-code">
           <label for="pin">Table PIN</label>
           <div class="pin-row">

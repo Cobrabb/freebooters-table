@@ -2,7 +2,7 @@ import { config as loadDotenv } from "dotenv";
 import path from "node:path";
 import { hashPin } from "../auth/pin.js";
 
-loadDotenv();
+if (process.env.NODE_ENV !== "production") loadDotenv();
 
 function requireEnv(name: string, fallback?: string): string {
   const value = process.env[name] ?? fallback;
@@ -41,10 +41,15 @@ const databasePath = path.resolve(
 );
 
 const nodeEnv = process.env.NODE_ENV ?? "development";
+const production = nodeEnv === "production";
 const sessionSecret = requireEnv(
   "SESSION_SECRET",
   "dev-only-change-me-before-any-real-use",
 );
+
+if (production && (sessionSecret.length < 32 || sessionSecret === "dev-only-change-me-before-any-real-use")) {
+  throw new Error("Set a unique SESSION_SECRET of at least 32 characters");
+}
 
 /**
  * Prefer SITE_PIN_HASH / JUDGE_PIN_HASH (scrypt$…) in longer-lived envs.
@@ -65,7 +70,8 @@ function resolvePinHash(
     }
     return preexisting;
   }
-  const pin = parseSitePin(requireEnv(pinEnvName, defaultPin));
+  const pin = parseSitePin(requireEnv(pinEnvName, production ? undefined : defaultPin));
+  if (production && ["665544", "787878"].includes(pin)) throw new Error("Development PIN in production");
   return hashPin(pin);
 }
 

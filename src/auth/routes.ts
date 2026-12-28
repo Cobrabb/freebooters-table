@@ -1,4 +1,6 @@
-import { Router } from "express";
+import { createHash } from "node:crypto";
+import { OAuth2Client } from "google-auth-library";
+import { Router, type Response } from "express";
 import type { AppDatabase } from "../db/client.js";
 import type { AppEnv } from "../config/env.js";
 import { isSixDigitPin, verifyPin } from "./pin.js";
@@ -25,7 +27,39 @@ export function createAuthRouter(
 ): Router {
   const router = Router();
 
+  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  const judge = process.env.GOOGLE_JUDGE_EMAIL?.trim().toLowerCase();
+  const players = new Set(process.env.GOOGLE_PLAYER_EMAILS?.toLowerCase().split(",").map(s => s.trim()));
+  const google = clientId && judge ? new OAuth2Client(clientId) : null;
+  const pinEnabled = process.env.PIN_ENABLED !== "false";
+  if (!pinEnabled && !google) throw new Error("Configure Google before disabling PIN access");
+
+  router.get("/config", (_req, res) => {
+    res.set("Cache-Control", "no-store").json({ clientId: google ? clientId : null, pinEnabled });
+  });
+
+  router.post("/google", async (req, res) => {
+    if (!google || !clientId) return res.sendStatus(404);
+    // Require a same-origin fetch, never a cross-site form POST.
+    if (!req.is("application/json") || req.get("X-Table-Login") !== "google") return res.sendStatus(403);
+    const credential = req.body?.credential;
+    if (typeof credential !== "string" || credential.length > 8192) return res.sendStatus(400);
+    let payload;
+    try {
+      payload = (await google.verifyIdToken({ idToken: credential, audience: clientId })).getPayload();
+    } catch {
+      return res.sendStatus(401);
+    }
+    const email = payload?.email?.toLowerCase();
+    if (!payload?.sub || !payload.email_verified || !email ||
+        (!email.endsWith("@gmail.com") && !payload.hd) ||
+        (email !== judge && !players.has(email))) return res.sendStatus(403);
+    const playerId = "google_" + createHash("sha256").update(payload.sub).digest("base64url");
+    login(req, res, email === judge ? "judge" : "player", playerId);
+  });
+
   router.post("/pin", (req, res) => {
+    if (!pinEnabled) return res.sendStatus(403);
     const ip = clientIp(req);
     const limited = limiter.check(ip);
     if (!limited.ok) {
@@ -75,6 +109,10 @@ export function createAuthRouter(
     const role: SessionRole = judgeOk ? "judge" : "player";
     limiter.recordSuccess(ip);
     const playerId = resolvePlayerId(req, res, env);
+    login(req, res, role, playerId);
+  });
+
+  function login(req: AuthedRequest, res: Response, role: SessionRole, playerId: string) {
     const { token, record } = createSession(db, env, role, {
       playerId,
     });
@@ -91,7 +129,7 @@ export function createAuthRouter(
         role: record.role,
       },
     });
-  });
+  }
 
   router.post("/logout", (req: AuthedRequest, res) => {
     req.session = readSessionFromRequest(db, env, req) ?? undefined;
