@@ -1,3 +1,4 @@
+import { carriedWeight } from "../../public/load.js";
 /**
  * Player note document — freetext body plus optional carry/gear section
  * matching the character sheet load UI.
@@ -95,10 +96,7 @@ export function mergeNoteDocument(
   }
   if ("gear" in patch) next.gear = normalizeGear(patch.gear);
 
-  next.carried = next.gear.reduce(
-    (sum, g) => sum + (Number(g.weight) || 0),
-    0,
-  );
+  next.carried = carriedWeight(next.gear);
   // Capacity is load-mod driven for notes (no STR score); keep capacity field in sync.
   next.capacity = Number(next.capacity_mod) || 0;
 

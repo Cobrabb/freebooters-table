@@ -1,3 +1,4 @@
+import { carriedWeight } from "../../public/load.js";
 import { randomInt } from "node:crypto";
 import {
   abilityMod,
@@ -1402,7 +1403,7 @@ export function buildCharacterDocument(state: ChargenState): CharacterDocument {
   doc.gear = (state.gear?.items ?? []).map(item => ({
     ...item, equipment: item.equipment ?? catalogEquipment(item.description),
   }));
-  doc.carried = doc.gear.reduce((s, g) => s + (Number(g.weight) || 0), 0);
+  doc.carried = carriedWeight(doc.gear);
   doc.armor = armorFromGear(doc.gear);
   doc.silver_on_hand = state.silver?.total ?? 0;
   doc.favored_weapons = [];

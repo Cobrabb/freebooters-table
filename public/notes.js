@@ -1,3 +1,4 @@
+import { carriedWeight } from "./load.js";
 /**
  * Player note surface — freetext + optional carry section (sheet-sized).
  */
@@ -64,7 +65,7 @@ function normalizeDoc(raw) {
     showCarry: !!raw.showCarry,
     capacity_mod,
     capacity: capacity_mod,
-    carried: gear.reduce((sum, g) => sum + (Number(g.weight) || 0), 0),
+    carried: carriedWeight(gear),
     gear,
   };
 }
@@ -123,10 +124,7 @@ export function renderNoteSheet({
   }
 
   function collect() {
-    doc.carried = (doc.gear || []).reduce(
-      (sum, g) => sum + (Number(g.weight) || 0),
-      0,
-    );
+    doc.carried = carriedWeight(doc.gear);
     doc.capacity = Number(doc.capacity_mod) || 0;
     /** @type {Record<string, unknown>} */
     const payload = {
@@ -150,10 +148,7 @@ export function renderNoteSheet({
   }
 
   function syncCarryTotals() {
-    doc.carried = (doc.gear || []).reduce(
-      (sum, g) => sum + (Number(g.weight) || 0),
-      0,
-    );
+    doc.carried = carriedWeight(doc.gear);
     doc.capacity = Number(doc.capacity_mod) || 0;
     if (carriedInput) carriedInput.value = String(doc.carried);
     if (capacityInput) capacityInput.value = String(doc.capacity);

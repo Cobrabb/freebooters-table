@@ -80,9 +80,15 @@ Example from the Magic-User playbook, PDF page 2, Power and Thaumaturge ? a cast
 - New manual rows default to not equippable. The Judge can set character or shop properties. Blank values on new equipment count as zero. Tags remain descriptive. Existing character possessions retain tag fallback where previously applicable. No migration.
 - Only legacy armor uses character gear tags for gameplay. Creature quantity tags are independent. No new rules discrepancy. Full check passed with 36 Node results and 9 Edge scenarios, including conflicting tags, editing listings, player purchases and legacy saves.
 
+## Equipment and load - local review
+
+- Supported by Fighter, Cleric, Thief and Magic-User playbooks (undated, PDF 1, Capacity) and Basic Rules (2019-03-13, PDF 4 and 6, creation steps 6 and 12-13). public/load.js classLoadBase and applyCarryCapacity use 10/8/6/4 respectively plus current STR modifier. The sheet and mergeDocument recalculate after temporary score changes. carriedWeight counts each listed row once, including unequipped gear, independent of uses.
+- Existing app conventions, unverified as game rules. Unknown classes retain a numeric manual base. Notes use only manual capacity in mergeNoteDocument and public/notes.js. No migration.
+- Rules discrepancies. Shoulder Burden in Basic Rules PDF 15 and Play Reference (2023-08-28, PDF 6, printed 4) prohibits more than twice capacity. All four playbooks instead describe slow, clumsy movement. Both approaches impose -1 ongoing above capacity through twice capacity. The app displays totals and leaves penalties and limits to the table. Decide how to handle excess before automating anything.
+- Baseline and refactored checks covered temporary STR, reopening, manual capacity, gear and notes. Full check passed with 37 Node results and 9 Edge scenarios.
+
 ## Next cycles in suggested order
 
-1. After armor approval, continue equipment and load. Compare src/characters/document.ts, public/sheet.js and public/notes.js with the relevant playbook and Basic Rules. Test class load, temporary STR, manual modifiers and gear weight. Preserve note-specific behavior. Verify saving and reopening in Edge.
 2. Death and restoration. Ensure Death Log and character state stay consistent after ordinary Judge Restore and broadcast only after commit.
 3. Autosave and revisions. Use two browser contexts to cover simultaneous changes, focus, stale writes, pending saves and reconnects. Keep polling until recovery is proven.
 4. Extract one sheet responsibility at a time, then tab navigation, dice and feature-specific API clients. Share mechanics only when behavior actually matches.

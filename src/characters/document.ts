@@ -1,3 +1,4 @@
+import { applyCarryCapacity, carriedWeight } from "../../public/load.js";
 import { armorFromGear, normalizeEquipment, type Equipment } from "../../public/armor.js";
 import {
   abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent,
@@ -208,28 +209,7 @@ export function clampClassResourcesAfterMaxChange(
   }
 }
 
-/**
- * Class Load (carry base). Capacity = this + STR modifier.
- * Cleric 8, Fighter 10, Thief 6, Magic-User 4.
- * Null when the class is not one of those four.
- */
-export function classLoadBase(className: string): number | null {
-  const n = String(className || "").trim().toLowerCase();
-  if (n.startsWith("fight")) return 10;
-  if (n.startsWith("cler")) return 8;
-  if (n.startsWith("thief")) return 6;
-  if (n.startsWith("magic")) return 4;
-  return null;
-}
-
-/** Set Load from class (when recognized) and Capacity from STR + Load. */
-export function applyCarryCapacity(doc: CharacterDocument): void {
-  const load = classLoadBase(doc.class);
-  if (load != null) doc.capacity_mod = load;
-  else if (!Number.isFinite(doc.capacity_mod)) doc.capacity_mod = 0;
-  const str = Number(doc.STR);
-  doc.capacity = (Number.isFinite(str) ? str : 0) + doc.capacity_mod;
-}
+export { classLoadBase, applyCarryCapacity } from "../../public/load.js";
 
 export function isMagicUserClass(className: string): boolean {
   return /^magic/i.test(String(className || "").trim());
@@ -693,7 +673,7 @@ export function mergeDocument(
   next.LUC = abilityMod(next.luck);
   // Load and capacity follow class + current STR. Patched numbers do not stick.
   applyCarryCapacity(next);
-  next.carried = next.gear.reduce((sum, g) => sum + (Number(g.weight) || 0), 0);
+  next.carried = carriedWeight(next.gear);
   normalizeEquipment(next.gear);
   next.armor = armorFromGear(next.gear);
 

@@ -1,3 +1,4 @@
+import { applyCarryCapacity, carriedWeight } from "./load.js";
 import { editEquipment } from "./gear-settings.js";
 import { armorFromGear, armorSlot, normalizeEquipment, itemArmor } from "./armor.js";
 import { abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent } from "./class-resources.js";
@@ -149,24 +150,6 @@ function parseJudgeHpPair(raw) {
   const m = /^(\d+)\/(\d+)$/.exec(String(raw ?? "").trim());
   if (!m) return null;
   return { hp: Number(m[1]), hp_max: Number(m[2]) };
-}
-
-/** Class Load. Capacity = this + STR. Matches src/characters/document.ts. */
-function classLoadBase(className) {
-  const n = String(className || "").trim().toLowerCase();
-  if (n.startsWith("fight")) return 10;
-  if (n.startsWith("cler")) return 8;
-  if (n.startsWith("thief")) return 6;
-  if (n.startsWith("magic")) return 4;
-  return null;
-}
-
-function applyCarry(doc) {
-  const load = classLoadBase(doc.class);
-  if (load != null) doc.capacity_mod = load;
-  else if (!Number.isFinite(Number(doc.capacity_mod))) doc.capacity_mod = 0;
-  const str = Number(doc.STR);
-  doc.capacity = (Number.isFinite(str) ? str : 0) + Number(doc.capacity_mod || 0);
 }
 
 /** Heritage field stores "name — ability"; sheet shows name only (abilities → Slice I). */
@@ -378,10 +361,7 @@ export function renderCharacterSheet({
   function collect() {
     ensureLevelingFields(doc);
     clampHpFields();
-    doc.carried = (doc.gear || []).reduce(
-      (sum, g) => sum + (Number(g.weight) || 0),
-      0,
-    );
+    doc.carried = carriedWeight(doc.gear);
     doc.armor = armorFromGear(doc.gear);
     doc.STR = abilityMod(doc.strength);
     doc.CON = abilityMod(doc.constitution);
@@ -390,7 +370,8 @@ export function renderCharacterSheet({
     doc.WIS = abilityMod(doc.wisdom);
     doc.CHA = abilityMod(doc.charisma);
     doc.LUC = abilityMod(doc.luck);
-    applyCarry(doc);
+    doc.capacity_mod = Number(doc.capacity_mod);
+    applyCarryCapacity(doc);
     refreshDerived();
     clampDocMemorizedSpells(doc);
     return doc;
@@ -623,11 +604,8 @@ export function renderCharacterSheet({
       doc[modKey] = mod;
       if (modSpans[modKey]) modSpans[modKey].textContent = String(mod);
     }
-    applyCarry(doc);
-    doc.carried = (doc.gear || []).reduce(
-      (sum, g) => sum + (Number(g.weight) || 0),
-      0,
-    );
+    applyCarryCapacity(doc);
+    doc.carried = carriedWeight(doc.gear);
     doc.armor = armorFromGear(doc.gear);
     const maxima = classResourceMaxes(doc);
     for (const key of ["favor", "cunning", "mettle", "power"]) {

@@ -10,7 +10,7 @@ test("gear properties survive conflicting tags and reopening", async ({ page }) 
   const path = "/api/characters/" + character.id;
   const setup = await api.patch(path, { data: {
     expectedRevision: character.revision,
-    document: { armor: 99, gear: [
+    document: { class: "Fighter", strength: 16, strength_max: 16, armor: 99, gear: [
       { description: "Scale armor", equipment: { slot: "armor", value: 2 }, weight: 3, tags: "2 armor", uses: null },
       { description: "Shield", equipment: { slot: "shield", value: 1 }, weight: 2, tags: "", uses: null },
       { description: "Plate", equipment: { slot: "armor", value: 4 }, weight: 6, tags: "awkward, rare, 4 armor" },
@@ -35,6 +35,16 @@ test("gear properties survive conflicting tags and reopening", async ({ page }) 
   await openSheet();
   const armor = page.getByLabel("Armor", { exact: true });
   await expect(armor).toHaveValue("3");
+  const load = page.locator(".ft-section-gear .ft-load-row input");
+  await expect(load.nth(0)).toHaveValue("10");
+  await expect(load.nth(1)).toHaveValue("12");
+  await expect(load.nth(2)).toHaveValue("13");
+  await page.getByLabel("STR temporary").fill("8");
+  await expect(load.nth(1)).toHaveValue("9");
+  await expect.poll(async () => (await (await api.get(path)).json()).character.document.capacity).toBe(9);
+  await openSheet();
+  await expect(load.nth(1)).toHaveValue("9");
+  await expect(load.nth(2)).toHaveValue("13");
   const tags = page.locator(".ft-gear-tags").nth(1);
   const write = page.waitForResponse(r => r.url().endsWith(path) && r.request().method() === "PATCH");
   await tags.fill("99 armor");
