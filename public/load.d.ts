@@ -5,4 +5,6 @@ export function applyCarryCapacity(doc: {
   capacity_mod: number;
   capacity: number;
 }): void;
+export function normalizeWeight(value: unknown): number;
+export function readWeightInput(input: { value: string }): number;
 export function carriedWeight(gear: readonly { weight: number }[]): number;

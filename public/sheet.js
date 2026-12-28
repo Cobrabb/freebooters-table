@@ -1,4 +1,4 @@
-import { applyCarryCapacity, carriedWeight } from "./load.js";
+import { applyCarryCapacity, carriedWeight, normalizeWeight, readWeightInput } from "./load.js";
 import { editEquipment } from "./gear-settings.js";
 import { armorFromGear, armorSlot, normalizeEquipment, itemArmor } from "./armor.js";
 import { abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent } from "./class-resources.js";
@@ -2057,14 +2057,15 @@ export function renderCharacterSheet({
 
   function bindGearField(index, key, input) {
     const item = doc.gear[index];
+    if (key === "weight") item.weight = normalizeWeight(item.weight);
     input.value =
       item[key] === null || item[key] === undefined ? "" : String(item[key]);
     input.disabled = readOnly;
     input.addEventListener("input", () => {
-      if (key === "weight" || key === "uses") {
-        const n =
-          input.value === "" ? (key === "uses" ? null : 0) : Number(input.value);
-        doc.gear[index][key] = n;
+      if (key === "weight") {
+        doc.gear[index].weight = readWeightInput(input);
+      } else if (key === "uses") {
+        doc.gear[index].uses = input.value === "" ? null : Number(input.value);
       } else {
         doc.gear[index][key] = input.value;
         syncEquipment();
@@ -2094,6 +2095,9 @@ export function renderCharacterSheet({
           "weight",
           el("input", {
             type: "number",
+            min: "0",
+            step: "any",
+            "aria-label": "Weight",
             className: "ft-input ft-input-num",
           }),
         ),

@@ -1,3 +1,4 @@
+import { normalizeWeight } from "../../public/load.js";
 import { catalogEquipment, newEquipment } from "../gear/armor.js";
 import type { Equipment } from "../../public/armor.js";
 
@@ -30,11 +31,6 @@ export function emptyShopDocument(): ShopDocument {
 
 function asString(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value : fallback;
-}
-
-function asNumber(value: unknown, fallback: number): number {
-  const n = typeof value === "number" ? value : Number(value);
-  return Number.isFinite(n) ? n : fallback;
 }
 
 function newItemId(): string {
@@ -70,7 +66,7 @@ export function normalizeShopItem(
     id,
     description,
     equipment: row.equipment == null ? catalogEquipment(description) : newEquipment(row.equipment),
-    weight: asNumber(row.weight, 0),
+    weight: normalizeWeight(row.weight),
     tags: asString(row.tags).slice(0, 200),
     uses,
     silver: parseSilver(row.silver),
@@ -116,7 +112,7 @@ export function shopItemToGear(item: ShopItem): {
   return {
     description: item.description,
     equipment: item.equipment ? newEquipment(item.equipment) : catalogEquipment(item.description),
-    weight: item.weight,
+    weight: normalizeWeight(item.weight),
     tags: item.tags,
     uses: item.uses,
   };

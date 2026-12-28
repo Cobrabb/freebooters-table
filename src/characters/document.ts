@@ -1,4 +1,4 @@
-import { applyCarryCapacity, carriedWeight } from "../../public/load.js";
+import { applyCarryCapacity, carriedWeight, normalizeWeight } from "../../public/load.js";
 import { armorFromGear, normalizeEquipment, type Equipment } from "../../public/armor.js";
 import {
   abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent,
@@ -483,7 +483,7 @@ function normalizeGear(raw: unknown): GearItem[] {
       >;
       return {
         description: asString(row.description).slice(0, 200),
-        weight: asNumber(row.weight, 0),
+        weight: normalizeWeight(row.weight),
         tags: asString(row.tags).slice(0, 120),
         ...equipmentSettings(row),
         ...(typeof row.equipped === "boolean" ? { equipped: row.equipped } : {}),

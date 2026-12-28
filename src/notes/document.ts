@@ -1,4 +1,4 @@
-import { carriedWeight } from "../../public/load.js";
+import { carriedWeight, normalizeWeight } from "../../public/load.js";
 /**
  * Player note document — freetext body plus optional carry/gear section
  * matching the character sheet load UI.
@@ -64,7 +64,7 @@ function normalizeGear(raw: unknown): NoteGearItem[] {
     }
     return {
       description: typeof row.description === "string" ? row.description : "",
-      weight: Number.isFinite(Number(row.weight)) ? Number(row.weight) : 0,
+      weight: normalizeWeight(row.weight),
       tags: typeof row.tags === "string" ? row.tags : "",
       uses,
     };
@@ -85,7 +85,7 @@ export function mergeNoteDocument(
 ): NoteDocument {
   const next: NoteDocument = {
     ...base,
-    gear: base.gear.map((g) => ({ ...g })),
+    gear: base.gear.map((g) => ({ ...g, weight: normalizeWeight(g.weight) })),
   };
 
   if ("body" in patch) next.body = clampBody(patch.body);

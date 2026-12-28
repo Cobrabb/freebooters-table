@@ -1,3 +1,4 @@
+import { normalizeWeight, readWeightInput } from "./load.js";
 import { editEquipment } from "./gear-settings.js";
 /**
  * Shop surface — judge edit catalog; players buy listed (priced) items.
@@ -42,7 +43,7 @@ function normalizeItem(raw, index = 0) {
   return {
     id: String(raw?.id || `tmp-${index}`),
     description: String(raw?.description ?? ""),
-    weight: Number(raw?.weight) || 0,
+    weight: normalizeWeight(raw?.weight),
     tags: String(raw?.tags ?? ""),
     equipment: { ...(raw?.equipment ?? { slot: "none" }) },
     uses,
@@ -175,20 +176,11 @@ export function renderShopSheet({
   }
 
   function patchItem(index, key, input) {
-    if (key === "weight" || key === "uses") {
+    if (key === "weight") {
+      doc.items[index].weight = readWeightInput(input);
+    } else if (key === "uses") {
       const raw = input.value.trim();
-      if (key === "uses" && raw === "") {
-        doc.items[index].uses = null;
-      } else {
-        const n = Number(raw);
-        doc.items[index][key] = Number.isFinite(n)
-          ? key === "uses"
-            ? Math.floor(n)
-            : n
-          : key === "uses"
-            ? null
-            : 0;
-      }
+      doc.items[index].uses = raw && Number.isFinite(Number(raw)) ? Math.floor(Number(raw)) : null;
     } else if (key === "silver") {
       const raw = input.value.trim();
       if (raw === "") doc.items[index].silver = null;
@@ -226,6 +218,7 @@ export function renderShopSheet({
           el("span", { className: "ft-gear-unit", text: "wt" }),
           el("input", {
             className: "ft-input ft-shop-wt",
+            min: "0",
             type: "number",
             step: "any",
             value: String(item.weight ?? 0),

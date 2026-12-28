@@ -113,6 +113,15 @@ test("gear properties survive conflicting tags and reopening", async ({ page }) 
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(armor).toHaveValue("0");
   await expect.poll(async () => (await (await api.get(path)).json()).character.document.gear[4].equipment).toEqual({ slot: "none" });
+
+  const weight = page.locator(".ft-section-gear .ft-gear-row").nth(4).getByLabel("Weight");
+  await weight.fill("-4");
+  await expect(weight).toHaveValue("0");
+  await expect(load.nth(2)).toHaveValue("12");
+  await expect.poll(async () => (await (await api.get(path)).json()).character.document.gear[4].weight).toBe(0);
+  await openSheet();
+  await expect(weight).toHaveValue("0");
+  await expect(load.nth(2)).toHaveValue("12");
 });
 
 test("players can equip gear but cannot set Judge overrides", async ({ page, playwright, baseURL }) => {

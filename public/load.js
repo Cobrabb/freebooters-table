@@ -21,7 +21,18 @@ export function applyCarryCapacity(doc) {
   doc.capacity = (Number.isFinite(str) ? str : 0) + doc.capacity_mod;
 }
 
+export function normalizeWeight(value) {
+  const weight = Number(value);
+  return Number.isFinite(weight) ? Math.max(0, weight) : 0;
+}
+
+export function readWeightInput(input) {
+  const weight = normalizeWeight(input.value);
+  if (Number(input.value) < 0) input.value = "0";
+  return weight;
+}
+
 /** Each gear row contributes its weight once, independent of uses or equipment. */
 export function carriedWeight(gear) {
-  return (gear || []).reduce((sum, item) => sum + (Number(item.weight) || 0), 0);
+  return (gear || []).reduce((sum, item) => sum + normalizeWeight(item.weight), 0);
 }

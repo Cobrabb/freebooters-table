@@ -80,11 +80,11 @@ Example from the Magic-User playbook, PDF page 2, Power and Thaumaturge ? a cast
 - New manual rows default to not equippable. The Judge can set character or shop properties. Blank values on new equipment count as zero. Tags remain descriptive. Existing character possessions retain tag fallback where previously applicable. No migration.
 - Only legacy armor uses character gear tags for gameplay. Creature quantity tags are independent. No new rules discrepancy. Full check passed with 36 Node results and 9 Edge scenarios, including conflicting tags, editing listings, player purchases and legacy saves.
 
-## Equipment and load - local review
+## Equipment and load - approved and merged locally
 
 - Supported by Fighter, Cleric, Thief and Magic-User playbooks (undated, PDF 1, Capacity) and Basic Rules (2019-03-13, PDF 4 and 6, creation steps 6 and 12-13). public/load.js classLoadBase and applyCarryCapacity use 10/8/6/4 respectively plus current STR modifier. The sheet and mergeDocument recalculate after temporary score changes. carriedWeight counts each listed row once, including unequipped gear, independent of uses.
 - Existing app conventions, unverified as game rules. Unknown classes retain a numeric manual base. Notes use only manual capacity in mergeNoteDocument and public/notes.js. No migration.
-- Rules discrepancies. Shoulder Burden in Basic Rules PDF 15 and Play Reference (2023-08-28, PDF 6, printed 4) prohibits more than twice capacity. All four playbooks instead describe slow, clumsy movement. Both approaches impose -1 ongoing above capacity through twice capacity. The app displays totals and leaves penalties and limits to the table. Decide how to handle excess before automating anything.
+- Rules discrepancies. Shoulder Burden in Basic Rules PDF 15 and Play Reference (2023-08-28, PDF 6, printed 4) prohibits more than twice capacity. All four playbooks instead describe slow, clumsy movement. Both approaches impose -1 ongoing above capacity through twice capacity. The app displays totals and leaves penalties and limits to the table. Maintainer ruling: do not enforce a capacity cap. Item weights have a minimum of zero across characters, notes and shops. Fractional weights remain valid. Existing negatives count as zero without a bulk migration.
 - Baseline and refactored checks covered temporary STR, reopening, manual capacity, gear and notes. Full check passed with 37 Node results and 9 Edge scenarios.
 
 ## Next cycles in suggested order

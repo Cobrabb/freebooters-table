@@ -1,4 +1,4 @@
-import { carriedWeight } from "./load.js";
+import { carriedWeight, normalizeWeight, readWeightInput } from "./load.js";
 /**
  * Player note surface — freetext + optional carry section (sheet-sized).
  */
@@ -49,7 +49,7 @@ function normalizeDoc(raw) {
   const gear = Array.isArray(raw.gear)
     ? raw.gear.map((item) => ({
         description: String(item?.description ?? ""),
-        weight: Number(item?.weight) || 0,
+        weight: normalizeWeight(item?.weight),
         tags: String(item?.tags ?? ""),
         uses:
           item?.uses === null || item?.uses === undefined || item?.uses === ""
@@ -169,7 +169,7 @@ export function renderNoteSheet({
     input.addEventListener("input", () => {
       if (readOnly) return;
       if (key === "weight") {
-        doc.gear[index][key] = Number(input.value) || 0;
+        doc.gear[index][key] = readWeightInput(input);
         syncCarryTotals();
       } else if (key === "uses") {
         const raw = input.value.trim();
@@ -203,6 +203,8 @@ export function renderNoteSheet({
           "weight",
           el("input", {
             type: "number",
+            min: "0",
+            step: "any",
             className: "ft-input ft-input-num",
             "aria-label": "Weight",
           }),
