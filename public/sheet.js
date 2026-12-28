@@ -1,4 +1,4 @@
-import { armorFromGear, armorSlot, normalizeEquipment } from "./armor.js";
+import { armorFromGear, armorSlot, normalizeEquipment, itemArmor, armorBonusFromTags } from "./armor.js";
 import { abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent } from "./class-resources.js";
 
 // The editor can have new scores before the saved derived modifiers update.
@@ -2035,10 +2035,78 @@ export function renderCharacterSheet({
 
   const gearList = el("div", { className: "ft-gear-list" });
 
+  function editEquipment(index) {
+    const item = doc.gear[index];
+    const original = JSON.stringify(item);
+    const previousSlot = armorSlot(item);
+    const automatic = armorSlot({ ...item, equipment: undefined });
+    const choice = el("select", { className: "ft-input" }, [
+      el("option", { value: "auto", text: "Automatic (" + (automatic || "not equippable") + ")" }),
+      el("option", { value: "none", text: "Not equippable" }),
+      el("option", { value: "armor", text: "Armor" }),
+      el("option", { value: "shield", text: "Shield" }),
+    ]);
+    choice.value = item.equipment?.slot ?? "auto";
+    const value = el("input", {
+      type: "number", step: "1", className: "ft-input",
+      placeholder: "From tags (" + armorBonusFromTags(item.tags) + ")",
+      value: item.equipment?.value ?? "",
+    });
+    const hint = el("small");
+    function preview() {
+      value.disabled = !["armor", "shield"].includes(choice.value);
+      hint.textContent = value.disabled
+        ? "Choose Armor or Shield to set a custom value."
+        : "Leave blank to use the tags. A custom value replaces the tagged armor.";
+    }
+    choice.addEventListener("change", preview);
+    preview();
+    const dialog = el("dialog", { className: "ft-gear-dialog", "aria-label": "Item settings" });
+    const form = el("form", { className: "ft-modal" }, [
+      el("h2", { className: "ft-modal-title", text: item.description || "Unnamed item" }),
+      field("Equipment type", choice),
+      field("Armor value", value),
+      hint,
+      el("div", { className: "ft-dead-modal-actions" }, [
+        el("button", { type: "button", className: "ghost-btn", text: "Cancel", onClick: () => dialog.close() }),
+        el("button", { type: "submit", text: "Apply" }),
+      ]),
+    ]);
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const current = doc.gear[index];
+      if (JSON.stringify(current) !== original) {
+        hint.textContent = "This item changed. Close and reopen its settings.";
+        return;
+      }
+      if (choice.value === "auto") {
+        delete current.equipment;
+        delete current.gearId;
+      } else {
+        current.equipment = { slot: choice.value };
+        if (!value.disabled && value.value !== "") current.equipment.value = value.valueAsNumber;
+      }
+      if (previousSlot !== armorSlot(current)) delete current.equipped;
+      dialog.close();
+      syncEquipment();
+      refreshDerived();
+      scheduleSave();
+    });
+    dialog.append(form);
+    dialog.addEventListener("close", () => dialog.remove());
+    root.append(dialog);
+    dialog.showModal();
+  }
+
   function syncEquipment() {
     normalizeEquipment(doc.gear);
     doc.gear.forEach((item, index) => {
       const row = gearList.children[index];
+      const settings = row.querySelector(".ft-gear-settings");
+      if (settings) {
+        settings.setAttribute("aria-label", "Item settings for " + (item.description || "item " + (index + 1)));
+        settings.classList.toggle("has-settings", !!item.equipment);
+      }
       const label = row.querySelector(".ft-equipped");
       const slot = armorSlot(item);
       if (!slot) {
@@ -2049,7 +2117,11 @@ export function renderCharacterSheet({
       box.checked = item.equipped;
       box.disabled = readOnly;
       box.setAttribute("aria-label", "Equipped? " + (item.description || slot));
-      if (label) return;
+      const summary = "Equipped? ? " + (slot === "shield" ? "Shield" : "Armor") + " (" + itemArmor(item) + ")";
+      if (label) {
+        label.lastChild.textContent = summary;
+        return;
+      }
       box.addEventListener("change", () => {
         const current = doc.gear[index];
         if (box.checked) {
@@ -2063,7 +2135,7 @@ export function renderCharacterSheet({
         refreshDerived();
         scheduleSave();
       });
-      row.append(el("label", { className: "ft-equipped" }, [box, "Equipped?"]));
+      row.append(el("label", { className: "ft-equipped" }, [box, summary]));
     });
   }
 
@@ -2143,6 +2215,14 @@ export function renderCharacterSheet({
             },
           }),
         );
+      }
+      if (isJudge && !readOnly) {
+        row.classList.add("ft-judge-gear");
+        row.prepend(el("button", {
+          type: "button", className: "ft-gear-settings", text: "*",
+          title: "Item settings", "aria-haspopup": "dialog",
+          onClick: () => editEquipment(index),
+        }));
       }
       gearList.append(row);
     });

@@ -18,6 +18,9 @@ export function armorBonusFromTags(tags) {
 
 // Marketplace shields use a leading +. Also recognize named shields with custom stats.
 export function armorSlot(item) {
+  const slot = item?.equipment?.slot;
+  if (slot === "none") return null;
+  if (slot === "armor" || slot === "shield") return slot;
   const stat = armorStats(item?.tags).next().value;
   if (!stat) return null;
   if (/\b(shield|buckler)\b/i.test(item.description)) return "shield";
@@ -48,9 +51,13 @@ export function normalizeEquipment(gear) {
   }
 }
 
+export function itemArmor(item) {
+  return item.equipment?.value ?? armorBonusFromTags(item.tags);
+}
+
 export function armorFromGear(gear) {
   if (!Array.isArray(gear)) return 0;
   let total = 0;
-  for (const item of selectedArmor(gear).values()) total += armorBonusFromTags(item.tags);
+  for (const item of selectedArmor(gear).values()) total += itemArmor(item);
   return total;
 }

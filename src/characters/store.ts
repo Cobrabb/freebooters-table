@@ -196,6 +196,24 @@ function createCharacterUntracked(
   return getCharacter(db, id)!;
 }
 
+// Gear rows can be deleted or reordered. Bind Judge settings to the saved
+// item ID, never to an array index or a player-editable name.
+function authorizeGear(base: CharacterDocument, gear: unknown[], asJudge: boolean) {
+  const saved = new Map(base.gear.flatMap(item =>
+    item.gearId && item.equipment ? [[item.gearId, item.equipment] as const] : [],
+  ));
+  return gear.slice(0, 40).map(item => {
+    if (!item || typeof item !== "object") return item;
+    const { gearId: id, equipment, ...fields } = item as Record<string, unknown>;
+    const gearId = typeof id === "string" ? id : "";
+    const previous = saved.get(gearId);
+    saved.delete(gearId);
+    const settings = asJudge ? equipment : previous;
+    if (!settings) return fields;
+    return { ...fields, gearId: previous ? gearId : randomUUID(), equipment: settings };
+  });
+}
+
 function updateCharacterUntracked(
   db: AppDatabase,
   id: string,
@@ -208,6 +226,9 @@ function updateCharacterUntracked(
   const gated = gateWrite(existing, ownerId, opts);
   if (gated) return gated;
 
+  if (Array.isArray(patch.gear)) {
+    patch = { ...patch, gear: authorizeGear(existing.document, patch.gear, !!opts.asJudge) };
+  }
   const document = mergeDocument(existing.document, patch);
   const now = new Date().toISOString();
   const revision = nextRevision(existing.revision);

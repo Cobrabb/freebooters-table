@@ -69,4 +69,71 @@ test("gear tags update armor and survive reopening", async ({ page }) => {
   await openSheet();
   await expect(equip("Buckler")).toBeChecked();
   await expect(armor).toHaveValue("1");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const settings = page.getByRole("button", { name: "Item settings for Rope" });
+  await settings.click();
+  const slot = page.getByLabel("Equipment type");
+  await slot.selectOption("armor");
+  await page.getByLabel("Armor value").fill("3");
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(equip("Rope")).toBeChecked();
+  await expect(armor).toHaveValue("4");
+  await expect.poll(async () => (await (await api.get(path)).json()).character.document.armor).toBe(4);
+  await openSheet();
+  await settings.click();
+  await expect(slot).toHaveValue("armor");
+  await expect(page.getByLabel("Armor value")).toHaveValue("3");
+  await slot.selectOption("none");
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(equip("Rope")).toHaveCount(0);
+  await expect(armor).toHaveValue("1");
+  await expect.poll(async () => (await (await api.get(path)).json()).character.document.gear[4].equipment.slot).toBe("none");
+  await settings.click();
+  await slot.selectOption("shield");
+  await page.getByLabel("Armor value").fill("2");
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await equip("Rope").check();
+  await expect(equip("Buckler")).not.toBeChecked();
+  await expect(armor).toHaveValue("2");
+  await expect.poll(async () => (await (await api.get(path)).json()).character.document.armor).toBe(2);
+  await settings.click();
+  await slot.selectOption("auto");
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(armor).toHaveValue("0");
+  await expect.poll(async () => (await (await api.get(path)).json()).character.document.gear[4].equipment).toBeUndefined();
+});
+
+test("players can equip gear but cannot set Judge overrides", async ({ page, playwright, baseURL }) => {
+  const player = page.request;
+  const judge = await playwright.request.newContext({ baseURL });
+  let path;
+  try {
+    await player.post("/auth/pin", { data: { pin: "665544" } });
+    await judge.post("/auth/pin", { data: { pin: "787878" } });
+    const { character } = await (await player.post("/api/characters", { data: { name: "Warden" } })).json();
+    path = "/api/characters/" + character.id;
+    let revision = character.revision;
+    async function save(api, gear) {
+      const response = await api.patch(path, { data: { expectedRevision: revision, document: { gear } } });
+      expect(response.ok()).toBeTruthy();
+      const { character: saved } = await (await player.get(path)).json();
+      revision = saved.revision;
+      return saved.document;
+    }
+    const ring = { description: "Ring", equipment: { slot: "shield", value: 2 } };
+    const doc = await save(judge, [{ description: "Rope" }, ring]);
+    expect(doc.armor).toBe(2);
+    const item = doc.gear[1];
+    const forged = { ...item, equipment: { ...item.equipment, slot: "armor", value: 90 } };
+    const edited = await save(player, [{ ...forged, equipped: false }, forged, ring]);
+    expect(edited.armor).toBe(0);
+    expect(edited.gear[0].equipment).toEqual(item.equipment);
+    expect(edited.gear[1].equipment).toBeUndefined();
+    expect(edited.gear[2].equipment).toBeUndefined();
+    expect((await save(player, [{ ...edited.gear[0], equipped: true }])).armor).toBe(2);
+  } finally {
+    if (path) await judge.delete(path);
+    await judge.dispose();
+  }
 });

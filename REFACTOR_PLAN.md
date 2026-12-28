@@ -60,12 +60,19 @@ Example from the Magic-User playbook, PDF page 2, Power and Thaumaturge ? a cast
 - The previous inventory total stacked spare items. The maintainer resolved this with the equipment ruling below.
 - Fighter playbook PDF 2 supports Second Skin (+1 while wearing armor), No Guts, No Glory (optional temporary +1 until incapacitated) and Shieldbearer (spend 1 mettle to replace shield protection with 1d6 for one attack). The gear total omits these effects and can understate active protection. Decide whether to keep manual adjudication or automate conditional bonuses separately. Move effects remain manual.
 
-## Equipped armor - local review
+## Equipped armor - approved and merged locally (47a6b1b)
 
 - Confirmed table ruling. Only one armor and one shield contribute at once. Gear weight still counts every row. Character mergeDocument and the sheet share public/armor.js. Notes are unchanged.
 - Numeric armor tags enable Equipped? on a row. A shield or buckler name indicates a shield, armor or chainmail indicates body armor, otherwise a leading plus on the first armor stat indicates a shield. These are application conventions based on the 2019 Marketplace, not extra game rules.
 - Legacy and new rows default to the first eligible item per vacant slot. Explicit choices win, including saved unchecked rows. Removing an equipped item leaves existing spares unchecked. No migration. Changing viewport size keeps the character sheet mounted to preserve pending saves.
 - Full check passed with 36 Node results and 7 Edge scenarios. Covered conflicting flags, switching both slots, clearing armor, unchanged weight, resizing during autosave and reopening from disposable SQLite.
+
+## Judge item settings - local review
+
+- The Judge can override automatic classification on any character possession using the star beside it. Choose Not equippable, Armor or Shield. A blank value uses numeric tag totals. An explicit integer replaces the tag total, including zero. Automatic removes the override.
+- This is a table control for custom gear. The 2019 Marketplace defaults, one-per-slot ruling, manual Fighter effects, weight, notes and shop catalog are unchanged. No new rules discrepancies. The override is not a printed item value.
+- Character store authorizeGear keeps saved settings by item ID across player edits and row removal. Players still control ordinary inventory, tags and equipping. Deleting and recreating a row creates a new item.
+- Full check passed with 36 Node results and 8 Edge scenarios including mobile-width settings, reopen, reset, duplicate IDs and player permissions. No schema change.
 
 ## Next cycles in suggested order
 

@@ -1,4 +1,4 @@
-import { armorFromGear, normalizeEquipment } from "../../public/armor.js";
+import { armorFromGear, normalizeEquipment, type Equipment } from "../../public/armor.js";
 import {
   abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent,
 } from "../../public/class-resources.js";
@@ -8,6 +8,8 @@ export {
 
 export type GearItem = {
   equipped?: boolean;
+  gearId?: string;
+  equipment?: Equipment;
   description: string;
   weight: number;
   tags: string;
@@ -476,6 +478,20 @@ function isLegacyFeatureGear(description: string): boolean {
   );
 }
 
+function equipmentSettings(row: Record<string, unknown>): Partial<GearItem> {
+  if (!row.equipment || typeof row.equipment !== "object") return {};
+  const { slot, value } = row.equipment as Record<string, unknown>;
+  if (slot !== "armor" && slot !== "shield" && slot !== "none") return {};
+  const equipment: Equipment = { slot };
+  if (slot !== "none" && typeof value === "number" && Number.isSafeInteger(value)) {
+    equipment.value = value;
+  }
+  return {
+    equipment,
+    ...(typeof row.gearId === "string" ? { gearId: row.gearId } : {}),
+  };
+}
+
 function normalizeGear(raw: unknown): GearItem[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -489,6 +505,7 @@ function normalizeGear(raw: unknown): GearItem[] {
         description: asString(row.description).slice(0, 200),
         weight: asNumber(row.weight, 0),
         tags: asString(row.tags).slice(0, 120),
+        ...equipmentSettings(row),
         ...(typeof row.equipped === "boolean" ? { equipped: row.equipped } : {}),
         uses:
           row.uses === null || row.uses === undefined || row.uses === ""
