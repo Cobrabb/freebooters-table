@@ -19,9 +19,11 @@ export function resolvePlayerId(
   res: Response,
   env: AppEnv,
 ): string {
+  const authenticated = (req as IncomingMessage & { session?: { playerId?: string | null } }).session?.playerId;
+  if (authenticated) return authenticated;
   const cookies = parseCookies(req.headers.cookie);
   const existing = cookies[PLAYER_COOKIE]?.trim();
-  if (existing && /^[A-Za-z0-9_-]{16,64}$/.test(existing)) {
+  if (existing && !existing.startsWith("google_") && /^[A-Za-z0-9_-]{16,64}$/.test(existing)) {
     return existing;
   }
   const id = randomBytes(18).toString("base64url");
@@ -37,6 +39,6 @@ export function resolvePlayerId(
 export function readPlayerId(req: IncomingMessage): string | null {
   const cookies = parseCookies(req.headers.cookie);
   const existing = cookies[PLAYER_COOKIE]?.trim();
-  if (existing && /^[A-Za-z0-9_-]{16,64}$/.test(existing)) return existing;
+  if (existing && !existing.startsWith("google_") && /^[A-Za-z0-9_-]{16,64}$/.test(existing)) return existing;
   return null;
 }

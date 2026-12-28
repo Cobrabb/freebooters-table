@@ -95,7 +95,7 @@ export function clientUserAgent(req: IncomingMessage): string | null {
 function clientPlayerId(req: IncomingMessage): string | null {
   const cookies = parseCookies(req.headers.cookie);
   const existing = cookies[PLAYER_COOKIE]?.trim();
-  if (existing && PLAYER_ID_RE.test(existing)) return existing;
+  if (existing && !existing.startsWith("google_") && PLAYER_ID_RE.test(existing)) return existing;
   return null;
 }
 
@@ -171,7 +171,7 @@ export function readSessionFromRequest(
     return null;
   }
   const lastSeenAt = new Date().toISOString();
-  const playerId = clientPlayerId(req) ?? normalizeOptionalText(row.playerId);
+  const playerId = normalizeOptionalText(row.playerId) ?? clientPlayerId(req);
   db.prepare(
     `UPDATE sessions
      SET last_seen_at = ?, player_id = ?

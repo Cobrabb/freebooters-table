@@ -240,7 +240,7 @@ export function attachTableRealtime(
     const client: ClientState = {
       id: randomUUID(),
       sessionId,
-      playerId: readPlayerId(req),
+      playerId: sessionRecord?.playerId ?? readPlayerId(req),
       role: sessionRole,
       displayName: "Player",
       socket,
