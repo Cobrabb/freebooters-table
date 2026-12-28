@@ -7,9 +7,10 @@ import {
   classResourceMaxes,
   powerMax,
   type CharacterDocument,
+  type GearItem,
 } from "../characters/document.js";
 import { splitInheritance } from "../characters/stash.js";
-import { armorFromGear, catalogArmorTags } from "../gear/armor.js";
+import { armorFromGear, catalogArmorTags, catalogEquipment } from "../gear/armor.js";
 import { parseFormula, rollDice } from "../dice/roll.js";
 import { DEFAULT_SHOPS } from "../shops/seed.js";
 import {
@@ -116,7 +117,7 @@ export type ChargenState = {
   };
   classMove?: Record<string, unknown>;
   capacity?: number;
-  gear?: { items: Array<{ description: string; weight: number; tags: string; uses: number | null }>; rolls: LockedRoll[] };
+  gear?: { items: GearItem[]; rolls: LockedRoll[] };
   silver?: { roll: LockedRoll; total: number };
   name?: string;
   /** Present when chargen starts after a dead freebooter with unclaimed stash. */
@@ -1147,7 +1148,7 @@ function gearItem(
   tags = "",
   uses: number | null = null,
 ) {
-  return { description, weight, tags, uses };
+  return { description, weight, tags, uses, equipment: catalogEquipment(description) };
 }
 
 /** Prefer FotF/seed armor tags when the item is known armor/shield gear. */
@@ -1174,12 +1175,7 @@ export function catalogShopItem(description: string) {
 function rollGear(state: ChargenState, broadcasts: LockedRoll[]): RollOutcome {
   if (!state.class) throw new Error("invalid_state");
   const cls = classKey(state.class);
-  const items: Array<{
-    description: string;
-    weight: number;
-    tags: string;
-    uses: number | null;
-  }> = [];
+  const items: GearItem[] = [];
   const rolls: LockedRoll[] = [];
 
   const pushRoll = (formula: string) => {
@@ -1402,7 +1398,10 @@ export function buildCharacterDocument(state: ChargenState): CharacterDocument {
   doc.hp_max = state.hp?.total ?? 1;
   doc.hp = doc.hp_max;
   applyCarryCapacity(doc);
-  doc.gear = state.gear?.items ?? [];
+  // Also handle creation sessions rolled before gear carried explicit properties.
+  doc.gear = (state.gear?.items ?? []).map(item => ({
+    ...item, equipment: item.equipment ?? catalogEquipment(item.description),
+  }));
   doc.carried = doc.gear.reduce((s, g) => s + (Number(g.weight) || 0), 0);
   doc.armor = armorFromGear(doc.gear);
   doc.silver_on_hand = state.silver?.total ?? 0;

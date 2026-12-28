@@ -1,3 +1,6 @@
+import { catalogEquipment, newEquipment } from "../gear/armor.js";
+import type { Equipment } from "../../public/armor.js";
+
 /**
  * Shop document — catalog rows with optional sell prices (silver).
  * Blank / null silver means the item is not listed for sale.
@@ -5,6 +8,7 @@
 
 export type ShopItem = {
   id: string;
+  equipment?: Equipment;
   description: string;
   weight: number;
   tags: string;
@@ -65,6 +69,7 @@ export function normalizeShopItem(
   return {
     id,
     description,
+    equipment: row.equipment == null ? catalogEquipment(description) : newEquipment(row.equipment),
     weight: asNumber(row.weight, 0),
     tags: asString(row.tags).slice(0, 200),
     uses,
@@ -102,6 +107,7 @@ export function mergeShopDocument(
 
 /** Gear-shaped possession from a shop listing (no silver field). */
 export function shopItemToGear(item: ShopItem): {
+  equipment: Equipment;
   description: string;
   weight: number;
   tags: string;
@@ -109,6 +115,7 @@ export function shopItemToGear(item: ShopItem): {
 } {
   return {
     description: item.description,
+    equipment: item.equipment ? newEquipment(item.equipment) : catalogEquipment(item.description),
     weight: item.weight,
     tags: item.tags,
     uses: item.uses,

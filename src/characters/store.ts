@@ -1,3 +1,4 @@
+import { newEquipment } from "../gear/armor.js";
 import { randomUUID } from "node:crypto";
 import type { AppDatabase } from "../db/client.js";
 import {
@@ -51,6 +52,8 @@ export type InheritanceOffer = {
 };
 
 export type CharacterWriteOpts = {
+  /** Server-generated inventory from a shop or character creation only. */
+  serverCreatedGear?: boolean;
   asJudge?: boolean;
   /** Client-held revision; stale or missing → conflict. */
   expectedRevision?: number;
@@ -85,6 +88,8 @@ function parseRow(row: CharacterDbRow): CharacterRow {
     parsed = {};
   }
   const document = mergeDocument(emptyDocument(row.name), parsed);
+  // Identify pre-property rows in the revision returned to the editor.
+  document.gear.forEach((item, i) => { item.gearId ??= "legacy-" + i; });
   return {
     id: row.id,
     ownerId: row.owner_id,
@@ -198,19 +203,24 @@ function createCharacterUntracked(
 
 // Gear rows can be deleted or reordered. Bind Judge settings to the saved
 // item ID, never to an array index or a player-editable name.
-function authorizeGear(base: CharacterDocument, gear: unknown[], asJudge: boolean) {
-  const saved = new Map(base.gear.flatMap(item =>
-    item.gearId && item.equipment ? [[item.gearId, item.equipment] as const] : [],
-  ));
+function authorizeGear(base: CharacterDocument, gear: unknown[], opts: CharacterWriteOpts) {
+  const saved = new Map(base.gear.map(item => [item.gearId, item]));
   return gear.slice(0, 40).map(item => {
     if (!item || typeof item !== "object") return item;
     const { gearId: id, equipment, ...fields } = item as Record<string, unknown>;
     const gearId = typeof id === "string" ? id : "";
     const previous = saved.get(gearId);
     saved.delete(gearId);
-    const settings = asJudge ? equipment : previous;
-    if (!settings) return fields;
-    return { ...fields, gearId: previous ? gearId : randomUUID(), equipment: settings };
+    if (!previous) {
+      const settings = opts.asJudge || opts.serverCreatedGear ? equipment : undefined;
+      return { ...fields, gearId: randomUUID(), equipment: newEquipment(settings) };
+    }
+    if (!opts.asJudge) return { ...fields, gearId, equipment: previous.equipment };
+    const old = previous.equipment;
+    const legacy = !old || (old.slot !== "none" && old.value == null);
+    // A previously untracked item needs a permanent ID when its settings are saved.
+    const permanentId = gearId.startsWith("legacy-") && equipment ? randomUUID() : gearId;
+    return { ...fields, gearId: permanentId, equipment: legacy ? equipment : newEquipment(equipment) };
   });
 }
 
@@ -227,7 +237,7 @@ function updateCharacterUntracked(
   if (gated) return gated;
 
   if (Array.isArray(patch.gear)) {
-    patch = { ...patch, gear: authorizeGear(existing.document, patch.gear, !!opts.asJudge) };
+    patch = { ...patch, gear: authorizeGear(existing.document, patch.gear, opts) };
   }
   const document = mergeDocument(existing.document, patch);
   const now = new Date().toISOString();

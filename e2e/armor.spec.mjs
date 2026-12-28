@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test("gear tags update armor and survive reopening", async ({ page }) => {
+test("gear properties survive conflicting tags and reopening", async ({ page }) => {
   const api = page.request;
   const login = await api.post("/auth/pin", { data: { pin: "787878" } });
   expect(login.ok()).toBeTruthy();
@@ -11,10 +11,10 @@ test("gear tags update armor and survive reopening", async ({ page }) => {
   const setup = await api.patch(path, { data: {
     expectedRevision: character.revision,
     document: { armor: 99, gear: [
-      { description: "Scale armor", weight: 3, tags: "2 armor", uses: null },
-      { description: "Shield", weight: 2, tags: "", uses: null },
-      { description: "Plate", weight: 6, tags: "awkward, rare, 4 armor" },
-      { description: "Buckler", weight: 1, tags: "+1 armor", equipped: false },
+      { description: "Scale armor", equipment: { slot: "armor", value: 2 }, weight: 3, tags: "2 armor", uses: null },
+      { description: "Shield", equipment: { slot: "shield", value: 1 }, weight: 2, tags: "", uses: null },
+      { description: "Plate", equipment: { slot: "armor", value: 4 }, weight: 6, tags: "awkward, rare, 4 armor" },
+      { description: "Buckler", equipment: { slot: "shield", value: 1 }, weight: 1, tags: "+1 armor", equipped: false },
       { description: "Rope", weight: 1, tags: "" },
     ] },
   } });
@@ -34,16 +34,16 @@ test("gear tags update armor and survive reopening", async ({ page }) => {
   }
   await openSheet();
   const armor = page.getByLabel("Armor", { exact: true });
-  await expect(armor).toHaveValue("2");
+  await expect(armor).toHaveValue("3");
   const tags = page.locator(".ft-gear-tags").nth(1);
   const write = page.waitForResponse(r => r.url().endsWith(path) && r.request().method() === "PATCH");
-  await tags.fill("+1 ARMOR, hands 1");
+  await tags.fill("99 armor");
   await expect(armor).toHaveValue("3");
   expect((await write).ok()).toBeTruthy();
   const { character: saved } = await (await api.get(path)).json();
   expect(saved.document.armor).toBe(3);
   await openSheet();
-  await expect(tags).toHaveValue("+1 ARMOR, hands 1");
+  await expect(tags).toHaveValue("99 armor");
   await expect(armor).toHaveValue("3");
 
   const equip = name => page.getByRole("checkbox", { name: "Equipped? " + name, exact: true });
@@ -98,10 +98,11 @@ test("gear tags update armor and survive reopening", async ({ page }) => {
   await expect(armor).toHaveValue("2");
   await expect.poll(async () => (await (await api.get(path)).json()).character.document.armor).toBe(2);
   await settings.click();
-  await slot.selectOption("auto");
+  await expect(slot.locator('option[value="auto"]')).toHaveCount(0);
+  await slot.selectOption("none");
   await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(armor).toHaveValue("0");
-  await expect.poll(async () => (await (await api.get(path)).json()).character.document.gear[4].equipment).toBeUndefined();
+  await expect.poll(async () => (await (await api.get(path)).json()).character.document.gear[4].equipment).toEqual({ slot: "none" });
 });
 
 test("players can equip gear but cannot set Judge overrides", async ({ page, playwright, baseURL }) => {
@@ -129,11 +130,39 @@ test("players can equip gear but cannot set Judge overrides", async ({ page, pla
     const edited = await save(player, [{ ...forged, equipped: false }, forged, ring]);
     expect(edited.armor).toBe(0);
     expect(edited.gear[0].equipment).toEqual(item.equipment);
-    expect(edited.gear[1].equipment).toBeUndefined();
-    expect(edited.gear[2].equipment).toBeUndefined();
+    expect(edited.gear[1].equipment).toEqual({ slot: "none" });
+    expect(edited.gear[2].equipment).toEqual({ slot: "none" });
     expect((await save(player, [{ ...edited.gear[0], equipped: true }])).armor).toBe(2);
   } finally {
     if (path) await judge.delete(path);
     await judge.dispose();
+  }
+});
+
+test("Judge sets shop equipment independently of tags", async ({ page }) => {
+  const api = page.request;
+  await api.post("/auth/pin", { data: { pin: "787878" } });
+  const { shop } = await (await api.post("/api/shops", { data: {
+    name: "Armor fixture", items: [{ description: "Parasol", tags: "99 armor", silver: 1 }],
+  } })).json();
+  const path = "/api/shops/" + shop.id;
+  try {
+    await page.goto("/");
+    await page.locator("#table-app").waitFor();
+    if (!(await page.locator("#create-shop").isVisible())) {
+      await page.getByText("Shops", { exact: true }).first().click();
+    }
+    await page.locator(".shop-item").filter({ hasText: shop.name })
+      .getByRole("button", { name: "Open", exact: true }).click();
+    await page.getByRole("button", { name: "Item settings for Parasol" }).click();
+    const slot = page.getByLabel("Equipment type");
+    await expect(slot).toHaveValue("none");
+    await slot.selectOption("shield");
+    await page.getByLabel("Armor value").fill("2");
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect.poll(async () => (await (await api.get(path)).json()).shop.document.items[0].equipment)
+      .toEqual({ slot: "shield", value: 2 });
+  } finally {
+    await api.delete(path);
   }
 });

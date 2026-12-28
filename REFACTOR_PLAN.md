@@ -69,10 +69,16 @@ Example from the Magic-User playbook, PDF page 2, Power and Thaumaturge ? a cast
 
 ## Judge item settings - local review
 
-- The Judge can override automatic classification on any character possession using the star beside it. Choose Not equippable, Armor or Shield. A blank value uses numeric tag totals. An explicit integer replaces the tag total, including zero. Automatic removes the override.
+- For older possessions, the Judge can override automatic classification using the star beside it. Choose Not equippable, Armor or Shield. A blank value uses numeric tag totals. An explicit integer replaces the tag total, including zero. Automatic removes the override.
 - This is a table control for custom gear. The 2019 Marketplace defaults, one-per-slot ruling, manual Fighter effects, weight, notes and shop catalog are unchanged. No new rules discrepancies. The override is not a printed item value.
 - Character store authorizeGear keeps saved settings by item ID across player edits and row removal. Players still control ordinary inventory, tags and equipping. Deleting and recreating a row creates a new item.
 - Full check passed with 36 Node results and 8 Edge scenarios including mobile-width settings, reopen, reset, duplicate IDs and player permissions. No schema change.
+
+## Property-based armor for new items - local review
+
+- New possessions use explicit equipment type and value. Generated gear and seeded shops use the 2019 Marketplace catalog. Fine leather and battered or heirloom shields use the corresponding standard base values by convention. Old shop listings without settings use the catalog name, otherwise default to not equippable. Check custom listings with the Judge star before purchase.
+- New manual rows default to not equippable. The Judge can set character or shop properties. Blank values on new equipment count as zero. Tags remain descriptive. Existing character possessions retain tag fallback where previously applicable. No migration.
+- Only legacy armor uses character gear tags for gameplay. Creature quantity tags are independent. No new rules discrepancy. Full check passed with 36 Node results and 9 Edge scenarios, including conflicting tags, editing listings, player purchases and legacy saves.
 
 ## Next cycles in suggested order
 

@@ -183,7 +183,8 @@ if (doc.class === "Cleric") {
     );
   }
 }
-// Known armor/shield gear carries numeric armor tags; sheet armor sums them.
+// Display tags cannot change the generated properties.
+assert.equal(armorFromGear(doc.gear.map(g => ({ ...g, tags: "99 armor" }))), doc.armor);
 {
   for (const g of doc.gear) {
     const catalog = catalogArmorTags(g.description);

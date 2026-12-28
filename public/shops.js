@@ -1,3 +1,4 @@
+import { editEquipment } from "./gear-settings.js";
 /**
  * Shop surface — judge edit catalog; players buy listed (priced) items.
  */
@@ -43,6 +44,7 @@ function normalizeItem(raw, index = 0) {
     description: String(raw?.description ?? ""),
     weight: Number(raw?.weight) || 0,
     tags: String(raw?.tags ?? ""),
+    equipment: { ...(raw?.equipment ?? { slot: "none" }) },
     uses,
     silver,
   };
@@ -266,7 +268,8 @@ export function renderShopSheet({
         rowChildren.push(
           el("span", {
             className: "ft-shop-meta",
-            text: `wt ${item.weight ?? 0}${item.tags ? ` · ${item.tags}` : ""}`,
+            text: [`wt ${item.weight ?? 0}`, item.equipment.slot === "none" ? "" :
+              `${item.equipment.slot} (${item.equipment.value})`, item.tags].filter(Boolean).join(" \u00b7 "),
           }),
           el("span", { className: "ft-shop-price", text: priceLabel }),
         );
@@ -289,6 +292,19 @@ export function renderShopSheet({
         },
         rowChildren,
       );
+      if (isJudge && !readOnly) {
+        row.classList.add("ft-judge-gear");
+        row.prepend(el("button", {
+          type: "button", text: "*", title: "Item settings",
+          className: "ft-gear-settings" + (item.equipment.slot === "none" ? "" : " has-settings"),
+          "aria-label": "Item settings for " + (item.description || "item " + (index + 1)),
+          "aria-haspopup": "dialog",
+          onClick: () => editEquipment(root, () => doc.items[index], () => {
+            renderItems();
+            scheduleSave();
+          }),
+        }));
+      }
       itemList.append(row);
     });
   }
@@ -345,6 +361,7 @@ export function renderShopSheet({
             description: "",
             weight: 0,
             tags: "",
+            equipment: { slot: "none" },
             uses: null,
             silver: null,
           });
