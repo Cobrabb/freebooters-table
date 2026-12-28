@@ -87,9 +87,14 @@ Example from the Magic-User playbook, PDF page 2, Power and Thaumaturge ? a cast
 - Rules discrepancies. Shoulder Burden in Basic Rules PDF 15 and Play Reference (2023-08-28, PDF 6, printed 4) prohibits more than twice capacity. All four playbooks instead describe slow, clumsy movement. Both approaches impose -1 ongoing above capacity through twice capacity. The app displays totals and leaves penalties and limits to the table. Maintainer ruling: do not enforce a capacity cap. Item weights have a minimum of zero across characters, notes and shops. Fractional weights remain valid. Existing negatives count as zero without a bulk migration.
 - Baseline and refactored checks covered temporary STR, reopening, manual capacity, gear and notes. Full check passed with 37 Node results and 9 Edge scenarios.
 
+## Death and restoration - local review
+
+- Character store markCharacterDead and restoreDeadCharacter now include the log write in the tracked SQLite transaction. Routes broadcast after commit. Stale revisions still conflict. A repeated death with no revision used to advance the revision and duplicate the log. It now returns 400 dead. Restore still removes only the latest entry. No historical cleanup or migration.
+- Rules discrepancies. None in scope. Judge mistake correction, retry handling and log consistency are app operations. No printed move, death trigger, stash formula or inheritance eligibility changed.
+- Edge reproduced the duplicate before the fix. Afterward 37 Node results and 10 Edge scenarios passed, including forced insert/delete failures, reopen, stale Restore and realtime log refresh.
+
 ## Next cycles in suggested order
 
-2. Death and restoration. Ensure Death Log and character state stay consistent after ordinary Judge Restore and broadcast only after commit.
 3. Autosave and revisions. Use two browser contexts to cover simultaneous changes, focus, stale writes, pending saves and reconnects. Keep polling until recovery is proven.
 4. Extract one sheet responsibility at a time, then tab navigation, dice and feature-specific API clients. Share mechanics only when behavior actually matches.
 5. Separate ownership and judge administration, then WebSocket visibility and presence. Cover permissions in HTTP and multiplayer tests.

@@ -46,7 +46,6 @@ import {
   type CharacterRow,
   type CharacterWriteResult,
 } from "./store.js";
-import { recordDeath, removeLatestDeath } from "../deathLog/store.js";
 import {
   publicDeathLogEntry,
   type DeathLogEventSink,
@@ -431,22 +430,12 @@ export function createCharacterRouter(
     const asJudge = isJudgeSession(req.session);
     const id = String(req.params.id);
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const { result, death } = db.transaction(() => {
-      const marked = markCharacterDead(db, id, playerId, {
-        asJudge,
-        expectedRevision: readExpectedRevision(body),
-        requireRevision: false,
-      });
-      return {
-        result: marked,
-        death: marked.ok
-          ? recordDeath(db, marked.character, {
-              location: body.location,
-              cause: body.cause,
-            })
-          : null,
-      };
-    })();
+    const result = markCharacterDead(db, id, playerId, {
+      asJudge,
+      expectedRevision: readExpectedRevision(body),
+      location: body.location,
+      cause: body.cause,
+    });
     if (!result.ok) {
       const status = writeStatus(result);
       res
@@ -466,12 +455,10 @@ export function createCharacterRouter(
         document: result.character.document,
       },
     });
-    if (death) {
-      events.broadcastDeathLog?.({
-        type: "deathlog.updated",
-        entry: publicDeathLogEntry(death),
-      });
-    }
+    events.broadcastDeathLog?.({
+      type: "deathlog.updated",
+      entry: publicDeathLogEntry(result.death),
+    });
 
     res.json({
       ok: true,
@@ -489,15 +476,10 @@ export function createCharacterRouter(
     }
     const id = String(req.params.id);
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const result = db.transaction(() => {
-      const restored = restoreDeadCharacter(db, id, {
-        asJudge: true,
-        expectedRevision: readExpectedRevision(body),
-        requireRevision: false,
-      });
-      if (restored.ok) removeLatestDeath(db, id);
-      return restored;
-    })();
+    const result = restoreDeadCharacter(db, id, {
+      asJudge,
+      expectedRevision: readExpectedRevision(body),
+    });
     if (!result.ok) {
       const status = writeStatus(result);
       res

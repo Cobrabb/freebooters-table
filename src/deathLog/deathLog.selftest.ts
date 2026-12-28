@@ -8,12 +8,12 @@ import {
   createCharacter,
   getCharacter,
   markCharacterDead,
+  restoreDeadCharacter,
   updateCharacter,
 } from "../characters/store.js";
 import {
   DEATH_TEXT_MAX,
   listDeathLog,
-  recordDeath,
   removeLatestDeath,
   updateDeathLogEntry,
 } from "./store.js";
@@ -44,13 +44,12 @@ const leveled = updateCharacter(
 );
 assert.equal(leveled.ok, true);
 
-const dead = markCharacterDead(db, doomed.id, ownerId);
-assert.equal(dead.ok, true);
-if (!dead.ok) throw new Error("mark dead failed");
-const entry = recordDeath(db, dead.character, {
+const dead = markCharacterDead(db, doomed.id, ownerId, {
   location: "  The Drowned   Crypt ",
   cause: "Eaten by a ghoul",
 });
+assert.equal(dead.ok, true);
+const entry = dead.death;
 assert.equal(entry.characterId, doomed.id);
 assert.equal(entry.characterName, "Brannoc");
 assert.equal(entry.ownerName, "Jacob");
@@ -63,7 +62,7 @@ assert.equal(entry.cause, "Eaten by a ghoul");
 const quiet = createCharacter(db, ownerId, "Silent Sal", "Jacob");
 const quietDead = markCharacterDead(db, quiet.id, ownerId);
 if (!quietDead.ok) throw new Error("mark dead failed");
-const quietEntry = recordDeath(db, quietDead.character);
+const quietEntry = quietDead.death;
 assert.equal(quietEntry.location, "");
 assert.equal(quietEntry.cause, "");
 assert.equal(listDeathLog(db).length, 2);
@@ -89,6 +88,25 @@ assert.deepEqual(
   listDeathLog(db).map((e) => e.characterId),
   [doomed.id],
 );
+
+const sailor = createCharacter(db, ownerId, "Sailor", "Jacob");
+db.exec("CREATE TEMP TRIGGER fail_insert BEFORE INSERT ON death_log BEGIN SELECT RAISE(ABORT, 'insert failed'); END");
+assert.throws(() => markCharacterDead(db, sailor.id, ownerId), /insert failed/);
+assert.deepEqual(getCharacter(db, sailor.id), sailor);
+db.exec("DROP TRIGGER fail_insert");
+const fallen = markCharacterDead(db, sailor.id, ownerId);
+assert.equal(fallen.ok, true);
+db.exec("CREATE TEMP TRIGGER fail_delete BEFORE DELETE ON death_log BEGIN SELECT RAISE(ABORT, 'delete failed'); END");
+const restore = () => restoreDeadCharacter(db, sailor.id, { asJudge: true });
+assert.throws(restore, /delete failed/);
+assert.deepEqual(getCharacter(db, sailor.id), fallen.character);
+assert.ok(listDeathLog(db).some(e => e.id === fallen.death.id));
+db.exec("DROP TRIGGER fail_delete");
+assert.equal(restore().ok, true);
+db.close();
+db = openDatabase(env);
+assert.equal(getCharacter(db, sailor.id)?.dead, false);
+assert.ok(!listDeathLog(db).some(e => e.characterId === sailor.id));
 
 // First boot with the table backfills sheets that were already dead.
 const legacy = createCharacter(db, ownerId, "Old Gil", "Jacob");

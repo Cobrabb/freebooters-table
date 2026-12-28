@@ -1,3 +1,4 @@
+import { recordDeath, removeLatestDeath } from "../deathLog/store.js";
 import { newEquipment } from "../gear/armor.js";
 import { randomUUID } from "node:crypto";
 import type { AppDatabase } from "../db/client.js";
@@ -450,6 +451,8 @@ function markCharacterDeadUntracked(
   );
   if (!check.ok) return conflictResult(existing);
 
+  if (existing.dead) return { ok: false, error: "dead" };
+
   const stash = Math.max(
     0,
     Math.min(100, Math.floor(Number(existing.document.silver_in_stash) || 0)),
@@ -633,9 +636,12 @@ export function setCharacterArchived(
 export function restoreDeadCharacter(
   ...args: Args<typeof restoreDeadCharacterUntracked>
 ): CharacterWriteResult {
-  return tracked(args[0], "character", args[1], "restore", () =>
-    restoreDeadCharacterUntracked(...args),
-  );
+  const [db, id] = args;
+  return tracked(db, "character", id, "restore", () => {
+    const result = restoreDeadCharacterUntracked(...args);
+    if (result.ok) removeLatestDeath(db, id);
+    return result;
+  });
 }
 
 export function setInheritanceClaimed(
@@ -646,8 +652,17 @@ export function setInheritanceClaimed(
   );
 }
 
-export function markCharacterDead(...args: Args<typeof markCharacterDeadUntracked>): CharacterWriteResult {
-  return tracked(args[0], "character", args[1], "dead", () => markCharacterDeadUntracked(...args));
+export function markCharacterDead(
+  db: AppDatabase,
+  id: string,
+  ownerId: string,
+  opts: CharacterWriteOpts & { location?: unknown; cause?: unknown } = {},
+) {
+  return tracked(db, "character", id, "dead", () => {
+    const result = markCharacterDeadUntracked(db, id, ownerId, opts);
+    if (!result.ok) return result;
+    return { ...result, death: recordDeath(db, result.character, opts) };
+  });
 }
 
 export function claimInheritance(
