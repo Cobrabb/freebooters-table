@@ -1,4 +1,4 @@
-import { armorFromGear } from "../gear/armor.js";
+import { armorFromGear, normalizeEquipment } from "../../public/armor.js";
 import {
   abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent,
 } from "../../public/class-resources.js";
@@ -7,6 +7,7 @@ export {
 } from "../../public/class-resources.js";
 
 export type GearItem = {
+  equipped?: boolean;
   description: string;
   weight: number;
   tags: string;
@@ -488,6 +489,7 @@ function normalizeGear(raw: unknown): GearItem[] {
         description: asString(row.description).slice(0, 200),
         weight: asNumber(row.weight, 0),
         tags: asString(row.tags).slice(0, 120),
+        ...(typeof row.equipped === "boolean" ? { equipped: row.equipped } : {}),
         uses:
           row.uses === null || row.uses === undefined || row.uses === ""
             ? null
@@ -675,9 +677,7 @@ export function mergeDocument(
   // Load and capacity follow class + current STR. Patched numbers do not stick.
   applyCarryCapacity(next);
   next.carried = next.gear.reduce((sum, g) => sum + (Number(g.weight) || 0), 0);
-  next.gear = normalizeGear(next.gear);
-  // Armor is derived from gear tag statistics (e.g. "1 armor", "+1 armor"),
-  // same way carried is derived from gear weights.
+  normalizeEquipment(next.gear);
   next.armor = armorFromGear(next.gear);
 
   applyClassResourceCurrents(next, base, patch);

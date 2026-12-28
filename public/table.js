@@ -2044,11 +2044,13 @@ export function createTableShell({
 
   function enforceCapacity() {
     const max = tabCapacity();
+    const active = openTabs.find((t) => t.id === activeId) ?? null;
+    // Rebuilding the active character sheet cancels its pending autosave.
+    const refresh = active?.kind === "character" ? renderTabChrome : renderTabs;
     if (openTabs.length <= max) {
-      renderTabs();
+      refresh();
       return;
     }
-    const active = openTabs.find((t) => t.id === activeId) ?? null;
     const others = openTabs.filter((t) => t.id !== activeId);
     const room = Math.max(0, max - (active ? 1 : 0));
     const keptOthers = others.slice(-room);
@@ -2056,7 +2058,7 @@ export function createTableShell({
     if (!openTabs.some((t) => t.id === activeId)) {
       activeId = openTabs.at(-1)?.id ?? null;
     }
-    renderTabs();
+    refresh();
   }
 
   function dieShapeClass(sides) {

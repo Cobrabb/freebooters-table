@@ -13,6 +13,9 @@ test("gear tags update armor and survive reopening", async ({ page }) => {
     document: { armor: 99, gear: [
       { description: "Scale armor", weight: 3, tags: "2 armor", uses: null },
       { description: "Shield", weight: 2, tags: "", uses: null },
+      { description: "Plate", weight: 6, tags: "awkward, rare, 4 armor" },
+      { description: "Buckler", weight: 1, tags: "+1 armor", equipped: false },
+      { description: "Rope", weight: 1, tags: "" },
     ] },
   } });
   expect(setup.ok()).toBeTruthy();
@@ -42,4 +45,28 @@ test("gear tags update armor and survive reopening", async ({ page }) => {
   await openSheet();
   await expect(tags).toHaveValue("+1 ARMOR, hands 1");
   await expect(armor).toHaveValue("3");
+
+  const equip = name => page.getByRole("checkbox", { name: "Equipped? " + name, exact: true });
+  await expect(equip("Scale armor")).toBeChecked();
+  await expect(equip("Shield")).toBeChecked();
+  await expect(equip("Rope")).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await equip("Plate").check();
+  await expect(equip("Scale armor")).not.toBeChecked();
+  await expect(armor).toHaveValue("5");
+  await equip("Buckler").check();
+  await expect(equip("Shield")).not.toBeChecked();
+  await expect(armor).toHaveValue("5");
+  await equip("Plate").uncheck();
+  // A resize during the pending save must preserve the selection.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(armor).toHaveValue("1");
+  await expect.poll(async () => {
+    const { character } = await (await api.get(path)).json();
+    return [character.document.armor, character.document.carried,
+      ...character.document.gear.slice(0, 4).map(item => item.equipped)];
+  }).toEqual([1, 13, false, false, false, true]);
+  await openSheet();
+  await expect(equip("Buckler")).toBeChecked();
+  await expect(armor).toHaveValue("1");
 });

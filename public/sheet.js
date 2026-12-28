@@ -1,4 +1,4 @@
-import { armorFromGear } from "./armor.js";
+import { armorFromGear, armorSlot, normalizeEquipment } from "./armor.js";
 import { abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent } from "./class-resources.js";
 
 // The editor can have new scores before the saved derived modifiers update.
@@ -522,7 +522,8 @@ export function renderCharacterSheet({
     if (Array.isArray(nextDoc.gear)) {
       const gearFocused = gearList.contains?.(active);
       doc.gear = structuredClone(nextDoc.gear);
-      if (!gearFocused) renderGear();
+      if (!gearFocused || gearList.children.length !== doc.gear.length) renderGear();
+      else syncEquipment();
     }
 
     if (Array.isArray(nextDoc.advanced_moves)) {
@@ -2034,6 +2035,38 @@ export function renderCharacterSheet({
 
   const gearList = el("div", { className: "ft-gear-list" });
 
+  function syncEquipment() {
+    normalizeEquipment(doc.gear);
+    doc.gear.forEach((item, index) => {
+      const row = gearList.children[index];
+      const label = row.querySelector(".ft-equipped");
+      const slot = armorSlot(item);
+      if (!slot) {
+        label?.remove();
+        return;
+      }
+      const box = label?.querySelector("input") ?? el("input", { type: "checkbox" });
+      box.checked = item.equipped;
+      box.disabled = readOnly;
+      box.setAttribute("aria-label", "Equipped? " + (item.description || slot));
+      if (label) return;
+      box.addEventListener("change", () => {
+        const current = doc.gear[index];
+        if (box.checked) {
+          const target = armorSlot(current);
+          for (const other of doc.gear) {
+            if (armorSlot(other) === target) other.equipped = false;
+          }
+        }
+        current.equipped = box.checked;
+        syncEquipment();
+        refreshDerived();
+        scheduleSave();
+      });
+      row.append(el("label", { className: "ft-equipped" }, [box, "Equipped?"]));
+    });
+  }
+
   function bindGearField(index, key, input) {
     const item = doc.gear[index];
     input.value =
@@ -2046,6 +2079,7 @@ export function renderCharacterSheet({
         doc.gear[index][key] = n;
       } else {
         doc.gear[index][key] = input.value;
+        syncEquipment();
       }
       refreshDerived();
       scheduleSave();
@@ -2112,6 +2146,7 @@ export function renderCharacterSheet({
       }
       gearList.append(row);
     });
+    syncEquipment();
   }
 
   renderGear();

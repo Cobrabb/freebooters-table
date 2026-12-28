@@ -1084,6 +1084,23 @@ a.ghost-btn {
   align-items: center;
 }
 
+.ft-equipped {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.5rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.ft-equipped input {
+  margin: 0;
+  width: 1rem;
+  height: 1rem;
+}
+
 .ft-gear-unit {
   font-size: 0.68rem;
   letter-spacing: 0.04em;

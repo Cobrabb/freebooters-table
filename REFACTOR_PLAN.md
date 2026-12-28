@@ -13,6 +13,8 @@ Make each gameplay operation easy for the maintainer to locate, understand and t
 
 ## Rules review for every cycle
 
+Maintainer ruling. Use the 2019 rules wherever the 2023 reference conflicts. Consult the later reference for compatible clarifications only.
+
 Before writing tests, trace the behavior being changed through the UI, server, saved data and tests. List the gameplay assumptions in scope, especially exceptions, caps, bonuses and timing. Cross-reference each assumption against the relevant class playbook, Basic Rules and applicable reference or supplement. Search the local Markdown, then verify wording, tables and symbols in the original PDF. Do not commit book text or local paths.
 
 Record each finding in the review report with the following details.
@@ -45,11 +47,29 @@ Example from the Magic-User playbook, PDF page 2, Power and Thaumaturge ? a cast
 - One diagnostic entry per meaningful character, note or shop change. No history interface, generic undo, dice persistence or whiteboard tracking. Normal Judge Restore and Death Log remain. No gameplay rules changed or disputed in this infrastructure cycle.
 - Contract tests passed before and after the change. Full check passed with 36 Node results and 6 Edge scenarios. Upgrade tests cover legacy rows, session preservation and restart.
 - Disposable SQLite benchmark with 500 silver edits, 250 edits to a 4 KiB note body, 250 inventory updates, two creates and one deletion. Sessions changed every ten saves. SQLite dbstat measured 948 KiB including 20 KiB of indexes before and 236 KiB without secondary indexes after. Workloads dominated by rapid small changes can grow faster than the old grouped history.
-- Await review before starting equipment.
+- Approved and merged in PR #98. Equipment is next.
+
+## Armor calculation - approved and merged locally (096e957)
+
+- Shared public/armor.js between sheet refreshDerived and server mergeDocument. Chargen gearItemWithArmor still uses the server catalog. Notes retain their separate inventory and carried weight. New Node and Edge checks passed before extraction, including a tag edit, SQLite save and reopen. Full check passed afterward with 36 Node results and 7 Edge scenarios.
+- Supported values. Basic Rules (2019-03-13), PDF 9 right, Marketplace, Armor & Shields and Play Reference (2023-08-28), PDF 14, printed 12, Armor & Shields agree on leather 1, scale and chain 2, splint 3, plate 4 and either shield +1. All four undated class playbooks show Armor on PDF 1. No printed number identified for the Basic Rules spread or playbooks.
+
+**Rules discrepancies**
+
+- Edition conflict. The catalog keeps Basic Rules tags. The later reference adds worn and hand requirements, uses unwieldy instead of awkward and changes prices. Resolved in favor of 2019.
+- The previous inventory total stacked spare items. The maintainer resolved this with the equipment ruling below.
+- Fighter playbook PDF 2 supports Second Skin (+1 while wearing armor), No Guts, No Glory (optional temporary +1 until incapacitated) and Shieldbearer (spend 1 mettle to replace shield protection with 1d6 for one attack). The gear total omits these effects and can understate active protection. Decide whether to keep manual adjudication or automate conditional bonuses separately. Move effects remain manual.
+
+## Equipped armor - local review
+
+- Confirmed table ruling. Only one armor and one shield contribute at once. Gear weight still counts every row. Character mergeDocument and the sheet share public/armor.js. Notes are unchanged.
+- Numeric armor tags enable Equipped? on a row. A shield or buckler name indicates a shield, armor or chainmail indicates body armor, otherwise a leading plus on the first armor stat indicates a shield. These are application conventions based on the 2019 Marketplace, not extra game rules.
+- Legacy and new rows default to the first eligible item per vacant slot. Explicit choices win, including saved unchecked rows. Removing an equipped item leaves existing spares unchecked. No migration. Changing viewport size keeps the character sheet mounted to preserve pending saves.
+- Full check passed with 36 Node results and 7 Edge scenarios. Covered conflicting flags, switching both slots, clearing armor, unchanged weight, resizing during autosave and reopening from disposable SQLite.
 
 ## Next cycles in suggested order
 
-1. Equipment, armor and load. Compare src/gear/armor.ts, src/characters/document.ts, public/sheet.js and public/notes.js with the relevant playbook and Basic Rules. Test representative armor tags, class load, temporary STR, manual modifiers and gear weight. Start with just armor if the rules diverge. Preserve note-specific behavior. Verify saving and reopening in Edge.
+1. After armor approval, continue equipment and load. Compare src/characters/document.ts, public/sheet.js and public/notes.js with the relevant playbook and Basic Rules. Test class load, temporary STR, manual modifiers and gear weight. Preserve note-specific behavior. Verify saving and reopening in Edge.
 2. Death and restoration. Ensure Death Log and character state stay consistent after ordinary Judge Restore and broadcast only after commit.
 3. Autosave and revisions. Use two browser contexts to cover simultaneous changes, focus, stale writes, pending saves and reconnects. Keep polling until recovery is proven.
 4. Extract one sheet responsibility at a time, then tab navigation, dice and feature-specific API clients. Share mechanics only when behavior actually matches.

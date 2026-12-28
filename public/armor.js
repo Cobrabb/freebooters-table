@@ -16,8 +16,41 @@ export function armorBonusFromTags(tags) {
   return total;
 }
 
-// The sheet counts all inventory rows. Move effects are handled during play.
+// Marketplace shields use a leading +. Also recognize named shields with custom stats.
+export function armorSlot(item) {
+  const stat = armorStats(item?.tags).next().value;
+  if (!stat) return null;
+  if (/\b(shield|buckler)\b/i.test(item.description)) return "shield";
+  if (/\b(armor|armour|chainmail)\b/i.test(item.description)) return "armor";
+  return stat[1].startsWith("+") ? "shield" : "armor";
+}
+
+function selectedArmor(gear) {
+  const selected = new Map();
+  for (const item of gear) {
+    const slot = armorSlot(item);
+    if (!slot || item.equipped === false) continue;
+    // Saved choices take precedence over legacy rows. Break ties in inventory order.
+    if (!selected.has(slot) || (item.equipped && !selected.get(slot).equipped)) {
+      selected.set(slot, item);
+    }
+  }
+  return selected;
+}
+
+// Materialize defaults so removing an equipped item doesn't equip a spare.
+export function normalizeEquipment(gear) {
+  const selected = selectedArmor(gear);
+  for (const item of gear) {
+    const slot = armorSlot(item);
+    if (slot) item.equipped = selected.get(slot) === item;
+    else delete item.equipped;
+  }
+}
+
 export function armorFromGear(gear) {
   if (!Array.isArray(gear)) return 0;
-  return gear.reduce((sum, item) => sum + armorBonusFromTags(item?.tags), 0);
+  let total = 0;
+  for (const item of selectedArmor(gear).values()) total += armorBonusFromTags(item.tags);
+  return total;
 }
