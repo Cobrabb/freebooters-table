@@ -297,7 +297,7 @@ npm run db:migrate -- --list
 
 App name and config: `fly.toml` (`freebooters-table`). Volume `freebooters_data` → `/app/data`.
 
-**Pull requests.** Start a feature branch from the latest `origin/main`, push it to GitHub, and open a pull request targeting `main`. Review the diff and checks before merging on GitHub. Delete the feature branch after the merge.
+**Pull requests.** Start a feature branch from the latest `origin/main`, push it to GitHub, and open a pull request targeting `main`. Review the diff and checks before merging on GitHub. After the merge, verify the Deploy Fly run for the merged commit and delete the local and remote feature branches.
 
 **CI:** pushes to `main` run `.github/workflows/deploy-fly.yml` on free public GitHub Actions runners (`flyctl deploy --remote-only`). Jacob must set repo secret **`FLY_API_TOKEN`** (Settings → Secrets → Actions; `fly tokens create deploy -a freebooters-table`). Manual / rollback deploys: Actions → Deploy Fly → Run workflow → optional `ref`.
 
