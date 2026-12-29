@@ -1,3 +1,4 @@
+import { suggestPlaces } from "./death-places.js";
 /**
  * Death Log modal: every freebooter who died, newest first.
  * Anyone can read; judges edit where/how inline (explicit Save / Cancel).
@@ -121,6 +122,7 @@ export function createDeathLog() {
         "aria-label": "Where",
       });
       where.value = entry.location || "";
+      suggestPlaces(where);
       const how = el("textarea", {
         maxlength: "200",
         rows: "2",

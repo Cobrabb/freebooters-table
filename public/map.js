@@ -18,6 +18,8 @@ dialog.innerHTML = `
         <h2><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Visited">
           <title>Visited</title><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
           <span></span></h2>
+        <small class="common" hidden></small>
+        <button class="rename" type="button">Rename</button>
         <div class="tags"></div>
         <p class="description"></p>
         <label for="map-notes">Shared notes</label>
@@ -97,6 +99,7 @@ async function refresh() {
   try {
     const note = await request("/notes?id=" + selected.id);
     if (token !== generation || notes.readOnly || note.revision < revision) return;
+    if (selected.alias !== note.alias && !rename.disabled) displayName(selected, note.alias);
     if (note.revision !== revision && notes.value !== saved) {
       message.textContent = "Another player saved changes. Copy your edits before reloading.";
       reload.hidden = false;
@@ -136,6 +139,40 @@ save.onclick = async () => {
 };
 reload.onclick = () => select(selected, true);
 
+const rename = find(".rename");
+function displayName(place, alias) {
+  for (const { place: p, button } of markers) {
+    if (p.id !== place.id) continue;
+    p.alias = alias;
+    button.title = alias || p.name;
+    button.setAttribute("aria-label", button.title);
+  }
+  if (selected?.id !== place.id) return;
+  const label = alias || place.name;
+  find("h2 span").textContent = label === place.type ? label : label + " (" + place.type + ")";
+  find(".common").hidden = !alias || place.name === place.type || alias === place.name;
+  find(".common").textContent = "Also known as " + place.name;
+}
+rename.onclick = async () => {
+  const place = selected;
+  const alias = prompt("Name for everyone at the table. Leave blank to restore “" + place.name + "”.", place.alias || "");
+  if (alias === null || (alias.trim() || null) === place.alias) return;
+  if (alias.trim().length > 200) return alert("Use 200 characters or fewer.");
+  rename.disabled = true;
+  try {
+    const result = await request("/name", {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: place.id, alias, previous: place.alias }),
+    });
+    displayName(place, result.alias);
+  } catch (error) {
+    alert(error.message === "409" ? "Someone renamed this place. Check the latest name and retry." : "Could not save the name.");
+    refresh();
+  } finally {
+    rename.disabled = false;
+  }
+};
+
 function select(p, force = false) {
   if ((!force && selected === p) || !canLeave()) return;
   generation++;
@@ -143,7 +180,7 @@ function select(p, force = false) {
   for (const marker of markers) marker.button.setAttribute("aria-pressed", String(marker.place === p));
   find("section").hidden = !p;
   if (!p) return;
-  find("h2 span").textContent = p.name + " (" + p.type + ")";
+  displayName(p, p.alias);
   find("h2 svg").style.display = p.status === "visited" ? "" : "none";
   find(".tags").replaceChildren(...p.tags.map(tag => {
     const span = document.createElement("span");
@@ -221,8 +258,8 @@ async function loadMap() {
     for (const e of map.elements) draw(e, pen);
     markers = map.places.map(place => {
       const button = document.createElement("button");
-      button.title = place.name;
-      button.setAttribute("aria-label", place.name);
+      button.title = place.alias || place.name;
+      button.setAttribute("aria-label", button.title);
       button.onclick = () => select(place);
       viewport.append(button);
       return { place, button };
