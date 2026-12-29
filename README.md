@@ -39,7 +39,8 @@ Reuse the same ID to restore them. Shared notes refresh every five seconds while
 By default, sync publishes `name`. For a private name, add `common_name: Salted Tombs`
 to publish only the common name or leave `common_name:` blank to publish just the type.
 Sync again after editing. Keep secrets out of drawn text, tags and descriptions.
-Anyone at the table can select a location and choose Rename. The shared name survives
+Anyone at the table can select a location and click the pencil beside its name
+to set a shared name of up to 60 characters. The shared name survives
 syncs by `poi_id`. Clear it to restore the published label. To adopt a name permanently,
 copy it into `common_name` and sync. The death form and death log editor suggest current
 map names and accept free text. Saved entries retain their wording after renames.

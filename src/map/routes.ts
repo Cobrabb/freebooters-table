@@ -54,7 +54,7 @@ export function mapRouter(env: AppEnv, db: AppDatabase) {
 
   router.use(requireSession(env, db), json({ limit: "512kb" }));
   router.put("/name", (req, res) => {
-    const parsed = z.object({ id: z.int().positive(), alias: z.string().trim().max(200),
+    const parsed = z.object({ id: z.int().positive(), alias: z.string().trim().max(60),
       previous: z.string().nullable() }).safeParse(req.body);
     if (!parsed.success) return res.sendStatus(400);
     const { id, alias, previous } = parsed.data;

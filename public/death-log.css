@@ -114,6 +114,11 @@
   color: var(--ink);
 }
 
+select.death-log-input {
+  margin-bottom: 0.35rem;
+  max-width: 12rem;
+}
+
 textarea.death-log-input {
   resize: vertical;
 }

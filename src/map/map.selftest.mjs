@@ -85,6 +85,7 @@ try {
   assert.equal((await call("/api/map/notes", judge, edit)).status, 409);
   const read = () => call("/api/map/notes?id=" + id, judge);
   const rename = { id, previous: null, alias: " The Hollow " };
+  assert.equal((await call("/api/map/name", player, { ...rename, alias: "x".repeat(61) })).status, 400);
   const names = async () => (await call("/api/map/places", player)).json();
   assert.equal((await call("/api/map/name", player, rename)).status, 200);
   assert.equal((await call("/api/map/name", judge, rename)).status, 409);

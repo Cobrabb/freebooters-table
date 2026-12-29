@@ -61,6 +61,18 @@
 }
 #world-map .navigation button:nth-child(-n+2) { font-size: 22px; }
 #world-map aside { overflow: auto; padding: 22px; overflow-wrap: anywhere; }
+#world-map aside .rename {
+  display: inline-flex;
+  vertical-align: middle;
+  padding: 5px;
+  margin: 0 0 0 2px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+}
+#world-map aside .rename:hover { background: #19342c18; }
+#world-map .place-type { font: normal 16px Georgia, serif; }
 #world-map h2 { margin: 0 0 12px; font: bold 24px Georgia, serif; }
 #world-map .tags { display: flex; gap: 6px; flex-wrap: wrap; }
 #world-map .tags span { background: #e1e8d8; border-radius: 20px; padding: 4px 11px; font-size: 14px; }

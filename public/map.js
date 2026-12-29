@@ -17,9 +17,12 @@ dialog.innerHTML = `
       <section hidden>
         <h2><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" role="img" aria-label="Visited">
           <title>Visited</title><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
-          <span></span></h2>
+          <span></span><button class="rename" type="button" aria-label="Rename location" title="Rename location">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4"/>
+            </svg>
+          </button><span class="place-type"></span></h2>
         <small class="common" hidden></small>
-        <button class="rename" type="button">Rename</button>
         <div class="tags"></div>
         <p class="description"></p>
         <label for="map-notes">Shared notes</label>
@@ -149,15 +152,16 @@ function displayName(place, alias) {
   }
   if (selected?.id !== place.id) return;
   const label = alias || place.name;
-  find("h2 span").textContent = label === place.type ? label : label + " (" + place.type + ")";
+  find("h2 span").textContent = label;
+  find(".place-type").textContent = label === place.type ? "" : " (" + place.type + ")";
   find(".common").hidden = !alias || place.name === place.type || alias === place.name;
   find(".common").textContent = "Also known as " + place.name;
 }
 rename.onclick = async () => {
   const place = selected;
-  const alias = prompt("Name for everyone at the table. Leave blank to restore “" + place.name + "”.", place.alias || "");
+  const alias = prompt("Shared name (up to 60 characters). Leave blank to restore “" + place.name + "”.", place.alias || "");
   if (alias === null || (alias.trim() || null) === place.alias) return;
-  if (alias.trim().length > 200) return alert("Use 200 characters or fewer.");
+  if (alias.trim().length > 60) return alert("Use 60 characters or fewer.");
   rename.disabled = true;
   try {
     const result = await request("/name", {
