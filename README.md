@@ -38,22 +38,11 @@ Reuse the same ID to restore them. Shared notes refresh every five seconds while
 
 ## Table features
 
-- Node/TS app with SQLite under `./data/app.db` (gitignored)
-- 6-digit PIN auth: scrypt-hashed **player** + **judge** PINs, rate limits, HttpOnly session cookie
-- REST under `/api/*` and WebSocket `/ws` require a valid session
-- Live WebSocket presence + server-authoritative polyhedral dice + roll feed
-- **Custom dice expressions** (e.g. `3d6+1`): any face size 2–1000, numeric modifiers; polyhedral shapes for standard dice, square for weird faces
-- **Character sheets** adapted from the Roll20 Freebooters template: SQLite JSON, owner edit / others read-only, treasure/gear/stash persist, peep opens on *your* table only
-- **Player notes** under each seat’s carrot: private / public / open visibility, optional carry section, archive + judge restore/delete (`/api/notes`)
-- **Whiteboards** under the same carrot: private / public / open, signature_pad strokes, archive + judge restore/delete (`/api/whiteboards`)
-- Guided **chargen** (Basic Rules choose-or-roll, shared roller, no rerolls)
-- **Suggestions** tab: RetroTool-style note cards with +1 votes via `/api/suggestions` + `suggestions` / `suggestion_votes` tables, live WS updates
-- **Judge powers:** edit/archive/delete any sheet, note, or whiteboard, Judge Tools (treasure, dungeon, and monster), remove / mass-clear suggestions
-- **Judge mobile:** phone User-Agent + judge PIN opens Dice Roller, Treasure Generator, Dungeon Generator, and Monster Generator; desktop User-Agent keeps the full table; player PIN does not open the judge mobile view. Treasure, dungeon, and monster results can be downloaded as Markdown on desktop and mobile. Dice rolls appear in the same judge results feed.
-- One-command local run via `npm` or Docker Compose
-- One-off ring puzzle at `/ring-puzzle` (same site PIN; live moves; first Inward locks control; judge reset). Not a reusable puzzle framework.
-
-
+- Create characters with guided rolls (no rerolls) or choices, manage gear and treasure, and browse other players' Roll20-adapted sheets read-only.
+- See who's online, roll custom dice (2–1000 sides) in the shared feed, shop and explore the map.
+- Share notes and whiteboards with private, public or open access. Suggest improvements and vote on cards.
+- Judges can roll dice and generate treasure, dungeons and monsters on desktop or phone. Generator results download as Markdown.
+- At `/ring-puzzle`, the first Inward move locks control. The judge can reset the puzzle.
 ## Quick start (npm)
 
 Requires Node.js 20+.
@@ -140,16 +129,14 @@ WebSocket actions log as `[ws] hello|rename|roll …` with the same identity fie
 
 ### Feedback / suggestions tables
 
-Schema shipped here so judge moderation works even before the feedback UI:
-
 - `suggestions` — `id`, `author_id`, `author_name`, `body`, `plus_count`, `created_at`, `updated_at`
 - `suggestion_votes` — `(suggestion_id, voter_id)` PK, `created_at`
 
 Routes: `GET /api/suggestions`, judge `DELETE /api/suggestions/:id`, judge `DELETE /api/suggestions` (mass-clear).
 
-### Pull feedback → GitHub Issues
+### Feedback and GitHub Issues
 
-Local Node 22 script (reuses existing `/auth/pin` + `/api/suggestions`; no new server routes). **Durable store = GitHub Issues** (bodies list one or more site suggestion uuids). Site cards are **not** deleted on pull — only when you complete the ticket (deletes **all** linked ids).
+Use Node 22, `JUDGE_PIN` and an authenticated `gh` session. GitHub Issues are the durable record. Each issue body lists the linked suggestion IDs. Pulling leaves site cards intact. **Completing an issue deletes every linked card.**
 
 ```bash
 npm run feedback:smoke                                    # classify/report only
@@ -159,7 +146,7 @@ npm run feedback:link -- <issue#> <id> [id…]              # attach more ids on
 npm run feedback:complete -- <issue#>                     # close + DELETE every linked id
 ```
 
-`JUDGE_PIN` (default `787878`) for auth; `gh` auth for Issues. Loose ideas get `[Needs definition]` + `needs-definition`; borderline leans loose. Re-pulls skip ids already on an open `from-feedback` Issue.
+Re-pulls skip IDs on open `from-feedback` issues. Mark loose or borderline ideas with `[Needs definition]` and the `needs-definition` label.
 
 ### Shops
 
@@ -214,29 +201,9 @@ See `.env.example`. Do not commit `.env` or `*.db`.
 
 See [table rulings](docs/RULE_RULINGS.md), [sheet provenance](assets/template/SOURCE.md) and the [refactor backlog](REFACTOR_PLAN.md).
 
-## Layout
+## Architecture
 
-```
-src/
-  auth/              # Player + judge PIN hash, rate limit, sessions, routes, middleware
-  characters/        # Sheets, archive/dead, stash, revision
-  deathLog/          # Death Log entries (where/how), judge edits
-  notes/             # Player notes (private/public/open) + optional carry
-  whiteboards/       # Player whiteboards (private/public/open) + signature_pad strokes
-  judge/             # Judge SQLite backup download
-  suggestions/       # Feedback stubs + judge moderation
-  config/env.ts
-  db/client.ts       # SQLite schema migrate (characters, notes, shops, whiteboards, suggestions, sessions, edit_log, death_log, one-off ring_puzzle)
-  ringPuzzle/        # One-off Turning Vault; not a reusable puzzle module
-  shops/             # Marketplace shops (seed, buy, judge CRUD)
-  app.ts
-  index.ts
-public/              # PIN gate + table shell + sheets + notes + shops + whiteboards + judge mobile dice
-src/dice/roll.ts     # Server-authoritative polyhedral rolls
-src/ws/tableRealtime.ts  # Presence + dice + sheet/note/shop/whiteboard events
-vendor/              # FotF2e Basic Rules PDF
-data/                # SQLite (gitignored contents)
-```
+The desktop and mobile clients in `public/` share one server in `src/`. Feature modules handle HTTP requests and persist state in SQLite. The server rolls dice in `src/dice/roll.ts` and broadcasts rolls, presence and table changes through `src/ws/tableRealtime.ts`. The Turning Vault in `src/ringPuzzle/` is specific to that puzzle.
 
 ## Local regression checks
 
@@ -261,39 +228,35 @@ Run the two-browser checks above for multiplayer changes alongside the automated
 | `npm run build` | Compile to `dist/` |
 | `npm start` | Run compiled server |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm run db:backup` | Snapshot local SQLite → `data/backups/` |
-| `npm run db:backup:prod` | Pull live Fly SQLite onto this machine (agents: use anytime for context) |
-| `npm run db:backup:prod:always-permanent` | Merge-time prod pull that **always** writes a new permanent file |
-| `npm run db:migrate` | Backup-first data migrations against local DB (see below) |
+| [Database commands](#backups-and-migrations) | Snapshots, retention and migration safeguards |
 | `npm run fly:deploy-ref -- <ref>` | Deploy a git ref to Fly (temp worktree; local tree unchanged) |
 | `npm run fly:merge-and-deploy -- <pr#>` | Merge PR onto main (if mergeable), then deploy main |
-| `npm run feedback:smoke` | Pull + classify live suggestions only (no Issues, no deletes) |
-| `npm run feedback:pull` | Create GitHub Issues (+ gitignored local archive); leaves site cards in place |
-| `npm run feedback:create -- [--title T] <id…>` | One Issue covering multiple suggestion uuids |
-| `npm run feedback:link -- <n> <id…>` | Attach more suggestion uuids onto open Issue `#n` |
-| `npm run feedback:complete -- <n>` | Close Issue `#n`, then judge-DELETE **all** linked suggestion ids |
+| [Feedback commands](#feedback-and-github-issues) | Review suggestions and manage linked issues |
 
-### DB backup / migrate
+### Backups and migrations
 
-Keep historical snapshot sets in data/backups/archive/ under a dated or schema-specific folder. Keep SQLite sidecars together with their database. Review after 30 days and retire only with approval and verified recovery coverage.
+Keep all snapshots under `data/backups/`. Never create root backup folders. Use `scratch/` for disposable pulls, `permanent/` for recovery snapshots and dated or schema-specific folders under `archive/` for historical sets. Keep SQLite sidecars with their database.
 
-Use `npm run db:backup` for local snapshots. When a permanent copy is due, the helper reuses the latest standalone local snapshot if it matches byte for byte. Use `--always-permanent` for a distinct checkpoint. Production backups keep their existing cadence.
+Review archives after 30 days. Retire snapshots only with maintainer approval and verified recovery coverage. Never auto-prune permanent or production backups.
 
 ```bash
-npm run db:backup:prod                       # inspect: 24h permanent cadence
-npm run db:backup:prod:always-permanent      # before merging a migration PR
 npm run db:backup                            # local ./data/app.db
+npm run db:backup:prod                       # pull for inspection
 npm run db:migrate                           # local only; backs up first
 npm run db:migrate -- --list
 ```
 
-**Retention:** a new *permanent* file under `data/backups/permanent/` is written only if the last permanent backup is missing or older than 24 hours. Otherwise the pull is scratch (`data/backups/scratch/*-latest.db`). Force with `--permanent`, `--always-permanent`, or `--scratch`. No auto-prune of permanent files.
+**Routine backups.** Keep a permanent copy when none exists or the last is older than 24 hours. Otherwise use scratch. Check for an identical local snapshot before keeping another. The local helper reuses the latest byte-identical standalone snapshot when a permanent copy is due. Use `--permanent`, `--always-permanent` (distinct checkpoint) or `--scratch` to override the default.
 
-**Merge-time exception:** when Jacob asks to merge a PR that includes a SQLite migration, run `db:backup:prod:always-permanent` first (always a new permanent file, even if one is newer than 24h). Inspect/debug pulls keep the 24h cadence. Do this at merge time, not at PR-open.
+**Before merging a migration PR.** When Jacob approves that specific merge, first run `npm run db:backup:prod:always-permanent` for any in-app schema change or migration in `scripts/migrations`. Always create a fresh permanent production snapshot, even within 24 hours. This step is due at merge time, not when opening the PR.
 
-**Prod migrate:** do **not** run against live Fly unless Jacob says so. Merge/CI (deploy on `main`) applies in-app schema. After explicit OK for a local copy: `npm run db:backup:prod` then `npm run db:migrate -- --prod --jacob-ok` (restoring onto Fly is a separate approved step).
+**Deployment.** Merging to main triggers Fly deployment. On startup `src/db/client.ts` applies schema changes. Read the [schema 19 rollback warning](#diagnostic-edit-log-schema_version-19) before deploying. Manual live migrations require Jacob's explicit approval.
+
+**Local production copy.** With explicit approval, run `npm run db:backup:prod` then `npm run db:migrate -- --prod --jacob-ok`. Restoring to Fly requires separate approval.
 
 ## Production (Fly.io)
+
+Check the [migration and backup requirements](#backups-and-migrations) before merging or deploying.
 
 App name and config: `fly.toml` (`freebooters-table`). Volume `freebooters_data` → `/app/data`.
 
@@ -308,13 +271,3 @@ npm run fly:deploy-ref -- <branch|tag|sha>   # rollback without changing your ch
 ```
 
 Also: `fly releases --app freebooters-table` / `fly releases rollback`.
-
-## SQLite schema / merge
-
-The app applies schema changes on startup in `src/db/client.ts`. See the schema 19 upgrade warning above before deployment.
-
-**Merge-time backup (Jacob asks for merge; not at PR-open):**
-
-1. If the PR includes a SQLite migration (in-app schema or `scripts/migrations`), run the prod backup tool first. That pull is **always permanent**, even if a permanent backup is newer than 24h (`npm run db:backup:prod:always-permanent`).
-2. Inspect/debug pulls keep the 24h permanent cadence.
-3. **Merge/CI** (deploy on `main`) applies the migration on Fly. Do not run prod migrate by hand unless Jacob says so.
