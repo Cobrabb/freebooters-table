@@ -34,6 +34,9 @@ const db = openDatabase(env);
 const unusual = normalizeShopItem({
   description: "Lantern", tags: "99 armor", equipment: { slot: "shield", value: 2 },
 })!;
+assert.equal(unusual.tags, "+99 armor");
+assert.equal(normalizeShopItem({ description: "Vest", tags: "rare, 2 armor, +1 armor, -1 armor" })!.tags,
+  "rare, +2 armor, +1 armor, -1 armor");
 assert.deepEqual(shopItemToGear(unusual).equipment, { slot: "shield", value: 2 });
 assert.deepEqual(shopItemToGear(normalizeShopItem({ description: "Plate armor", tags: "" })!).equipment,
   { slot: "armor", value: 4 });
@@ -115,10 +118,10 @@ if (buyArmor.ok) {
   }, { expectedRevision: buyArmor.character.revision });
   assert.ok(retag.ok);
   assert.equal(retag.character.document.armor, 1);
-  assert.equal(retag.character.document.gear[0]?.equipment?.slot, "none");
+  assert.deepEqual(retag.character.document.gear[0]?.equipment, { slot: "weapon", damage: "1d4", hands: 1 });
   assert.ok(
     buyArmor.character.document.gear.some(
-      (g) => g.description === "leather armor" && g.tags === "1 armor",
+      (g) => g.description === "leather armor" && g.tags === "+1 armor",
     ),
   );
 }
@@ -184,18 +187,18 @@ assert.equal(custom.document.items.length, 2);
 assert.equal(custom.document.items[0]?.silver, 2);
 assert.equal(custom.document.items[1]?.silver, null);
 
-// Previously saved possessions still follow their tags on a normal player edit.
+// Previously saved possessions ignore armor tags on a normal player edit.
 const legacy = createCharacter(db, owner, "Legacy", "Ada");
 db.prepare("UPDATE characters SET document_json = ? WHERE id = ?").run(
   JSON.stringify({ gear: [{ description: "Vest", tags: "2 armor" }] }), legacy.id,
 );
 const existing = getCharacter(db, legacy.id)!;
-assert.equal(existing.document.armor, 2);
+assert.equal(existing.document.armor, 0);
 const changed = updateCharacter(db, legacy.id, owner, {
   gear: [{ ...existing.document.gear[0], tags: "3 armor" }, { tags: "+99 armor" }],
 }, { expectedRevision: existing.revision });
 assert.ok(changed.ok);
-assert.equal(changed.character.document.armor, 3);
+assert.equal(changed.character.document.armor, 0);
 assert.deepEqual(changed.character.document.gear[1]?.equipment, { slot: "none" });
 
 const promoted = updateCharacter(db, legacy.id, "judge", {
@@ -213,6 +216,31 @@ assert.equal(reordered.character.document.gear[1]?.equipment?.value, 2);
 const deleted = deleteShop(db, custom.id);
 assert.equal(deleted.ok, true);
 assert.equal(getShop(db, custom.id), null);
+
+const migration = new URL("../../scripts/migrations/007-shop-equipment.mjs", import.meta.url);
+const { up } = await import(migration.href);
+const legacyShop = { items: [
+  { description: "staff", tags: "close, 2h, damage 1d4", silver: 6, equipment: { slot: "none" } },
+  { description: "prybar or shovel", tags: "1d6 damage, close, awkward, 2h" },
+  { description: "knife", tags: "special", equipment: { slot: "weapon", damage: "2d8+1", hands: 1 } },
+  { description: "leather armor", tags: "1 armor" },
+] };
+db.prepare("UPDATE shops SET document_json = ? WHERE id = ?").run(JSON.stringify(legacyShop), melee.id);
+const characters = () => db.prepare("SELECT id, document_json FROM characters ORDER BY id").all();
+const before = characters();
+up(db);
+const migrated = getShop(db, melee.id)!;
+const stock = migrated.document.items;
+assert.deepEqual(stock[0]?.equipment, { slot: "weapon", damage: "1d4", hands: 2 });
+assert.equal(stock[0]?.tags, "close");
+assert.equal(stock[0]?.silver, 6);
+assert.deepEqual(stock[1]?.equipment, { slot: "weapon", damage: "1d6", hands: 2 });
+assert.equal(stock[1]?.tags, "close, awkward");
+assert.deepEqual(stock[2]?.equipment, legacyShop.items[2]?.equipment);
+assert.equal(stock[3]?.tags, "+1 armor");
+up(db);
+assert.equal(getShop(db, melee.id)?.revision, migrated.revision);
+assert.deepEqual(characters(), before);
 
 db.close();
 fs.rmSync(tmpDir, { recursive: true, force: true });

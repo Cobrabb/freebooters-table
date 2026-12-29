@@ -125,6 +125,26 @@ test("gear properties survive conflicting tags and reopening", async ({ page }) 
   await openSheet();
   await expect(weight).toHaveValue("0");
   await expect(load.nth(2)).toHaveValue("12");
+  for (const name of ["Rope", "Plate"]) {
+    await page.getByRole("button", { name: "Item settings for " + name, exact: true }).click();
+    await slot.selectOption("weapon");
+    const damage = page.getByLabel("Damage", { exact: true });
+    await damage.fill("2d");
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(damage).toBeFocused();
+    await damage.fill("2d8+1");
+    await page.getByRole("combobox", { name: "Hands", exact: true }).selectOption("2");
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(equip(name)).not.toBeChecked();
+    await equip(name).check();
+  }
+  await expect.poll(async () => (await (await api.get(path)).json()).character.document.gear
+    .filter(g => g.equipment.slot === "weapon" && g.equipped).length).toBe(2);
+  await openSheet();
+  await expect(equip("Rope")).toBeChecked();
+  await expect(equip("Plate")).toBeChecked();
+  await expect(page.getByText("2d8+1 damage · 2 hands", { exact: true })).toHaveCount(2);
+  await expect(armor).toHaveValue("0");
 });
 
 test("players can equip gear but cannot set Judge overrides", async ({ page, playwright, baseURL }) => {
@@ -155,9 +175,35 @@ test("players can equip gear but cannot set Judge overrides", async ({ page, pla
     expect(edited.gear[1].equipment).toEqual({ slot: "none" });
     expect(edited.gear[2].equipment).toEqual({ slot: "none" });
     expect((await save(player, [{ ...edited.gear[0], equipped: true }])).armor).toBe(2);
+    const weapon = { slot: "weapon", damage: "1d6", hands: 1 };
+    const blade = (await save(judge, [{ description: "Blade", equipment: weapon }])).gear[0];
+    const armed = await save(player, [{ ...blade, equipped: true, equipment: { ...weapon, damage: "9d99" } }]);
+    expect(armed.gear[0].equipment).toEqual(weapon);
+    expect(armed.gear[0].equipped).toBe(true);
   } finally {
     if (path) await judge.delete(path);
     await judge.dispose();
+  }
+});
+
+test("player shop shows full weapon details below the name", async ({ page }) => {
+  await page.request.post("/auth/pin", { data: { pin: "665544" } });
+  await page.goto("/");
+  await page.locator("#table-app").waitFor();
+  const shop = page.locator(".shop-item").filter({ hasText: "Ranged Weapons" });
+  if (!(await shop.isVisible())) await page.getByText("Shops", { exact: true }).first().click();
+  await shop.getByRole("button", { name: "Open", exact: true }).click();
+  const row = page.locator(".ft-shop-row").filter({ hasText: "heavy crossbow" });
+  await expect(row.locator(".ft-shop-meta")).toContainText("1d8 damage · 2 hands · wt 1 · near, far, reload, 2 pierce");
+  for (const width of [1024, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(row.getByRole("button", { name: "Buy" })).toBeVisible();
+    expect(await row.evaluate(node => {
+      const name = node.querySelector(".ft-shop-desc");
+      const meta = node.querySelector(".ft-shop-meta");
+      return meta.getBoundingClientRect().top >= name.getBoundingClientRect().bottom &&
+        meta.scrollWidth <= meta.clientWidth && meta.scrollHeight <= meta.clientHeight;
+    })).toBe(true);
   }
 });
 

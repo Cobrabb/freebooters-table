@@ -1,3 +1,4 @@
+import { newEquipment } from "../gear/armor.js";
 import { applyCarryCapacity, carriedWeight, normalizeWeight } from "../../public/load.js";
 import { armorFromGear, normalizeEquipment, type Equipment } from "../../public/armor.js";
 import {
@@ -460,14 +461,8 @@ function isLegacyFeatureGear(description: string): boolean {
 
 function equipmentSettings(row: Record<string, unknown>): Partial<GearItem> {
   if (!row.equipment || typeof row.equipment !== "object") return {};
-  const { slot, value } = row.equipment as Record<string, unknown>;
-  if (slot !== "armor" && slot !== "shield" && slot !== "none") return {};
-  const equipment: Equipment = { slot };
-  if (slot !== "none" && typeof value === "number" && Number.isSafeInteger(value)) {
-    equipment.value = value;
-  }
   return {
-    equipment,
+    equipment: newEquipment(row.equipment),
     ...(typeof row.gearId === "string" ? { gearId: row.gearId } : {}),
   };
 }

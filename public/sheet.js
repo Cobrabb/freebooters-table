@@ -1,5 +1,5 @@
 import { applyCarryCapacity, carriedWeight, normalizeWeight, readWeightInput } from "./load.js";
-import { editEquipment } from "./gear-settings.js";
+import { editEquipment, equipmentSummary } from "./gear-settings.js";
 import { armorFromGear, armorSlot, normalizeEquipment } from "./armor.js";
 import { abilityMod, classResourceMaxes, memorizedSpellLimit, resourceCurrent } from "./class-resources.js";
 
@@ -919,7 +919,7 @@ export function renderCharacterSheet({
           ? field("Power", powerInput, "ft-field-stat")
           : null;
 
-  // 2. Vitals (combat-facing) — armor is derived from gear tag statistics.
+  // 2. Vitals (combat-facing) — armor comes from equipped item values.
   armorInput.value = String(doc.armor ?? 0);
   const vitalsFields = [
     field("HP", hpInput, "ft-field-stat"),
@@ -2023,21 +2023,24 @@ export function renderCharacterSheet({
         settings.setAttribute("aria-label", "Item settings for " + (item.description || "item " + (index + 1)));
         settings.classList.toggle("has-settings", !!item.equipment && item.equipment.slot !== "none");
       }
-      const label = row.querySelector(".ft-equipped");
-      const slot = armorSlot(item);
-      if (!slot) {
-        label?.remove();
+      const controls = row.querySelector(".ft-equipment-controls");
+      const slot = item.equipment?.slot;
+      if (!slot || slot === "none") {
+        controls?.remove();
         return;
       }
-      const box = label?.querySelector("input") ?? el("input", { type: "checkbox" });
+      const box = controls?.querySelector("input") ?? el("input", { type: "checkbox" });
       box.checked = item.equipped;
       box.disabled = readOnly;
       box.setAttribute("aria-label", "Equipped " + (item.description || slot));
-      if (label) return;
+      if (controls) {
+        controls.querySelector(".ft-equipment-summary").textContent = equipmentSummary(item);
+        return;
+      }
       box.addEventListener("change", () => {
         const current = doc.gear[index];
-        if (box.checked) {
-          const target = armorSlot(current);
+        const target = armorSlot(current);
+        if (box.checked && target) {
           for (const other of doc.gear) {
             if (armorSlot(other) === target) other.equipped = false;
           }
@@ -2047,7 +2050,10 @@ export function renderCharacterSheet({
         refreshDerived();
         scheduleSave();
       });
-      row.append(el("label", { className: "ft-equipped" }, [box, "Equipped"]));
+      row.append(el("div", { className: "ft-equipment-controls" }, [
+        el("label", { className: "ft-equipped" }, [box, "Equipped"]),
+        el("span", { className: "ft-equipment-summary", text: equipmentSummary(item) }),
+      ]));
     });
   }
 

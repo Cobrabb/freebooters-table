@@ -1122,8 +1122,23 @@ a.ghost-btn {
   background: rgba(15, 26, 23, 0.45);
 }
 
-.ft-equipped {
+.ft-gear-dialog [hidden] { display: none; }
+
+.ft-equipment-controls {
   grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.85rem;
+}
+
+.ft-equipment-summary {
+  font-size: 0.82rem;
+  color: var(--moss);
+  font-weight: 600;
+}
+
+.ft-equipped {
   display: inline-flex;
   justify-self: start;
   align-items: center;
@@ -2346,19 +2361,25 @@ a.ghost-btn {
 }
 
 .ft-shop-sheet.ft-readonly .ft-shop-row {
-  grid-template-columns: minmax(8rem, 1.6fr) minmax(6rem, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  row-gap: 0.1rem;
+  padding-block: 0.35rem;
+  border-bottom: 1px solid rgba(80, 80, 60, 0.16);
 }
 
 .ft-shop-desc {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .ft-shop-meta {
-  font-size: 0.78rem;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  font-size: 0.86rem;
   color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .ft-shop-price {
@@ -2443,9 +2464,5 @@ a.ghost-btn {
 @media (max-width: 720px) {
   .ft-shop-row {
     grid-template-columns: 1fr 1fr;
-  }
-
-  .ft-shop-sheet.ft-readonly .ft-shop-row {
-    grid-template-columns: 1fr auto auto;
   }
 }

@@ -5,6 +5,8 @@
   "description": "Shared multiplayer game table for Freebooters on the Frontier",
   "type": "module",
   "scripts": {
+    "map:sync": "tsx scripts/map-sync.mjs",
+    "map:setup": "node scripts/map-setup.mjs",
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json && node -e \"require('node:fs').copyFileSync('src/chargen/tables.json','dist/chargen/tables.json')\"",
     "test": "node --import tsx --test --test-concurrency=3 \"src/**/*.selftest.*\"",
@@ -32,8 +34,10 @@
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "google-auth-library": "^11.4.1",
+    "roughjs": "^4.6.6",
     "signature_pad": "^5.1.9",
-    "ws": "^8.18.0"
+    "ws": "^8.18.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
@@ -41,7 +45,9 @@
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.2",
     "@types/ws": "^8.5.13",
+    "lz-string": "^1.5.0",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "yaml": "^2.9.1"
   }
 }

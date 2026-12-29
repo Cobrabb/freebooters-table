@@ -1,4 +1,15 @@
-import { armorSlot, armorBonusFromTags } from "./armor.js";
+import { itemArmor } from "./armor.js";
+import { catalogWeapon, parseDamage } from "./weapons.js";
+
+export function equipmentSummary(item) {
+  const equipment = item.equipment;
+  if (!equipment || equipment.slot === "none") return "";
+  if (equipment.slot === "weapon") {
+    return `${equipment.damage} damage · ${equipment.hands === 2 ? "2 hands" : "1 hand"}`;
+  }
+  const amount = itemArmor(item);
+  return (amount > 0 ? "+" : "") + amount + " armor";
+}
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -25,30 +36,39 @@ function field(label, input, extraClass = "") {
 
 export function editEquipment(root, getItem, onApply) {
   const item = getItem();
-  const old = item.equipment;
-  const legacy = !old || (old.slot !== "none" && old.value == null);
   const original = JSON.stringify(item);
-  const previousSlot = armorSlot(item);
-  const automatic = legacy && armorSlot({ ...item, equipment: undefined });
+  const previousSlot = item.equipment?.slot ?? "none";
   const choice = el("select", { className: "ft-input" }, [
-    legacy ? el("option", { value: "auto", text: "Automatic (" + (automatic || "not equippable") + ")" }) : null,
     el("option", { value: "none", text: "Not equippable" }),
     el("option", { value: "armor", text: "Armor" }),
     el("option", { value: "shield", text: "Shield" }),
+    el("option", { value: "weapon", text: "Weapon" }),
   ]);
-  choice.value = item.equipment?.slot ?? "auto";
+  choice.value = previousSlot;
   const value = el("input", {
     type: "number", step: "1", className: "ft-input",
-    placeholder: legacy ? "From tags (" + armorBonusFromTags(item.tags) + ")" : "0",
+    placeholder: "0",
     value: item.equipment?.value ?? "",
   });
+  const weapon = previousSlot === "weapon" ? item.equipment : catalogWeapon(item.description || "");
+  const damage = el("input", {
+    className: "ft-input", placeholder: "1d6", maxlength: "32", value: weapon?.damage ?? "",
+  });
+  const hands = el("select", { className: "ft-input" }, [
+    el("option", { value: "1", text: "1 hand" }),
+    el("option", { value: "2", text: "2 hands" }),
+  ]);
+  hands.value = String(weapon?.hands ?? 1);
+  const armorField = field("Armor value", value);
+  const damageField = field("Damage", damage);
+  const handsField = field("Hands", hands);
   const hint = el("small");
   function preview() {
     value.disabled = !["armor", "shield"].includes(choice.value);
-    hint.textContent = !legacy ? "Only the equipment type and value affect armor. Tags are descriptive."
-      : value.disabled
-      ? "Choose Armor or Shield to set a custom value."
-      : "Leave blank to use the tags. A custom value replaces the tagged armor.";
+    armorField.hidden = value.disabled;
+    damageField.hidden = handsField.hidden = choice.value !== "weapon";
+    hint.textContent = choice.value === "weapon" ? "Use dice such as 1d6 or 2d8+1, or a fixed amount."
+      : value.disabled ? "" : "A blank value counts as 0. Tags do not affect armor.";
   }
   choice.addEventListener("change", preview);
   preview();
@@ -56,7 +76,7 @@ export function editEquipment(root, getItem, onApply) {
   const form = el("form", { className: "ft-modal" }, [
     el("h2", { className: "ft-modal-title", text: item.description || "Unnamed item" }),
     field("Equipment type", choice),
-    field("Armor value", value),
+    armorField, damageField, handsField,
     hint,
     el("div", { className: "ft-dead-modal-actions" }, [
       el("button", { type: "button", className: "ghost-btn", text: "Cancel", onClick: () => dialog.close() }),
@@ -70,15 +90,19 @@ export function editEquipment(root, getItem, onApply) {
       hint.textContent = "This item changed. Close and reopen its settings.";
       return;
     }
-    if (choice.value === "auto") {
-      delete current.equipment;
+    if (choice.value === "weapon") {
+      const parsed = parseDamage(damage.value);
+      if (!parsed) {
+        hint.textContent = "Enter damage such as 1d6, 2d8+1 or 1.";
+        damage.focus();
+        return;
+      }
+      current.equipment = { slot: "weapon", damage: parsed, hands: Number(hands.value) };
     } else {
       current.equipment = { slot: choice.value };
-      if (!value.disabled && (!legacy || value.value !== "")) {
-        current.equipment.value = value.value === "" ? 0 : value.valueAsNumber;
-      }
+      if (!value.disabled) current.equipment.value = value.value === "" ? 0 : value.valueAsNumber;
     }
-    if (previousSlot !== armorSlot(current)) delete current.equipped;
+    if (previousSlot !== choice.value) delete current.equipped;
     dialog.close();
     onApply();
   });

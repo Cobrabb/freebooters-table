@@ -1,5 +1,5 @@
 import { recordDeath, removeLatestDeath } from "../deathLog/store.js";
-import { newEquipment } from "../gear/armor.js";
+import { newEquipment, signedArmorTags } from "../gear/armor.js";
 import { randomUUID } from "node:crypto";
 import type { AppDatabase } from "../db/client.js";
 import {
@@ -213,15 +213,14 @@ function authorizeGear(base: CharacterDocument, gear: unknown[], opts: Character
     const previous = saved.get(gearId);
     saved.delete(gearId);
     if (!previous) {
+      if (typeof fields.tags === "string") fields.tags = signedArmorTags(fields.tags);
       const settings = opts.asJudge || opts.serverCreatedGear ? equipment : undefined;
       return { ...fields, gearId: randomUUID(), equipment: newEquipment(settings) };
     }
     if (!opts.asJudge) return { ...fields, gearId, equipment: previous.equipment };
-    const old = previous.equipment;
-    const legacy = !old || (old.slot !== "none" && old.value == null);
     // A previously untracked item needs a permanent ID when its settings are saved.
     const permanentId = gearId.startsWith("legacy-") && equipment ? randomUUID() : gearId;
-    return { ...fields, gearId: permanentId, equipment: legacy ? equipment : newEquipment(equipment) };
+    return { ...fields, gearId: permanentId, equipment: equipment == null && !previous.equipment ? undefined : newEquipment(equipment) };
   });
 }
 

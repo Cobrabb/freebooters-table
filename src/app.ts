@@ -1,4 +1,5 @@
 import express from "express";
+import { mapRouter } from "./map/routes.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AppDatabase } from "./db/client.js";
@@ -79,6 +80,7 @@ export function createApp(
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.use(requestLogger());
+  app.use("/api/map", mapRouter(env, db));
   app.use(express.json({ limit: "512kb" }));
   app.use(editContextMiddleware());
 
@@ -139,6 +141,9 @@ export function createApp(
   app.use("/api", api);
 
   const publicDir = path.resolve(__dirname, "../public");
+  app.get("/rough.js", (_, res) => {
+    res.sendFile(path.resolve(__dirname, "../node_modules/roughjs/bundled/rough.js"));
+  });
 
   function sendPinPage(res: express.Response): void {
     res.setHeader("Cache-Control", "no-store");

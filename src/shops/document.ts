@@ -1,5 +1,5 @@
 import { normalizeWeight } from "../../public/load.js";
-import { catalogEquipment, newEquipment } from "../gear/armor.js";
+import { catalogEquipment, newEquipment, signedArmorTags } from "../gear/armor.js";
 import type { Equipment } from "../../public/armor.js";
 
 /**
@@ -67,7 +67,7 @@ export function normalizeShopItem(
     description,
     equipment: row.equipment == null ? catalogEquipment(description) : newEquipment(row.equipment),
     weight: normalizeWeight(row.weight),
-    tags: asString(row.tags).slice(0, 200),
+    tags: signedArmorTags(asString(row.tags)).slice(0, 200),
     uses,
     silver: parseSilver(row.silver),
   };

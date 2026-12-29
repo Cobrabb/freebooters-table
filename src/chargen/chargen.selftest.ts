@@ -3,7 +3,6 @@ import { classLoadBase } from "../characters/document.js";
 import {
   armorFromGear,
   catalogArmorTags,
-  tagsHaveArmorStat,
 } from "../gear/armor.js";
 import {
   buildCharacterDocument,
@@ -190,7 +189,7 @@ assert.equal(armorFromGear(doc.gear.map(g => ({ ...g, tags: "99 armor" }))), doc
     const catalog = catalogArmorTags(g.description);
     if (!catalog) continue;
     assert.ok(
-      tagsHaveArmorStat(g.tags),
+      /\+\d+ armor\b/.test(g.tags),
       `armor tags for ${g.description}: ${g.tags}`,
     );
     assert.equal(g.tags, catalog);

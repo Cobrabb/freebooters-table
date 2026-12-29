@@ -1,9 +1,5 @@
 import assert from "node:assert/strict";
 import {
-  armorBonusFromTags,
-  armorFromGear,
-} from "../gear/armor.js";
-import {
   abilityMod,
   classLoadBase,
   emptyDocument,
@@ -124,22 +120,10 @@ const loweredMax = mergeDocument(raisedMax, { hp_max: 5 });
 assert.equal(loweredMax.hp_max, 5);
 assert.equal(loweredMax.hp, 5); // clamped down with max
 
-assert.equal(armorBonusFromTags("1 armor"), 1);
-assert.equal(armorBonusFromTags("awkward, 3 armor"), 3);
-assert.equal(armorBonusFromTags("small, +1 armor"), 1);
-assert.equal(armorBonusFromTags("armor"), 0);
-assert.equal(
-  armorFromGear([
-    { tags: "1 armor" },
-    { tags: "+1 armor" },
-  ]),
-  2,
-);
-
 const armored = mergeDocument(emptyDocument("Armored"), {
   gear: [
-    { description: "Leather armor", weight: 1, tags: "1 armor", uses: null },
-    { description: "Shield", weight: 2, tags: "+1 armor", uses: null },
+    { description: "Leather armor", equipment: { slot: "armor", value: 1 }, weight: 1, tags: "1 armor", uses: null },
+    { description: "Shield", equipment: { slot: "shield", value: 1 }, weight: 2, tags: "+1 armor", uses: null },
   ],
   armor: 99,
 });
@@ -147,10 +131,10 @@ assert.equal(armored.armor, 2);
 
 // A client cannot stack slots by sending multiple equipped flags.
 const duplicates = mergeDocument(armored, { gear: [
-  { description: "Leather armor", tags: "+1 armor", equipped: true },
-  { description: "Plate", tags: "4 armor", equipped: true },
-  { description: "Shield", tags: "1 armor", equipped: true },
-  { description: "Buckler", tags: "+1 armor", equipped: true },
+  { description: "Leather armor", equipment: { slot: "armor", value: 1 }, tags: "+1 armor", equipped: true },
+  { description: "Plate", equipment: { slot: "armor", value: 4 }, tags: "4 armor", equipped: true },
+  { description: "Shield", equipment: { slot: "shield", value: 1 }, tags: "1 armor", equipped: true },
+  { description: "Buckler", equipment: { slot: "shield", value: 1 }, tags: "+1 armor", equipped: true },
   { description: "Rope", equipped: true },
 ] });
 assert.equal(duplicates.armor, 2);
@@ -162,9 +146,9 @@ const custom = mergeDocument(armored, { gear: [
   { description: "Ward", tags: "3 armor", equipment: { slot: "shield" } },
   { description: "Broken shield", tags: "+1 armor", equipment: { slot: "none" } },
 ] });
-assert.equal(custom.armor, 5);
+assert.equal(custom.armor, 2);
 assert.equal(custom.gear[2]?.equipped, undefined);
-assert.equal(mergeDocument(custom, {}).armor, 5);
+assert.equal(mergeDocument(custom, {}).armor, 2);
 assert.equal(mergeDocument(spares, { armor: 99 }).armor, 0);
 
 // Prod Charles Disciple gear → class feature fields (not a possession).

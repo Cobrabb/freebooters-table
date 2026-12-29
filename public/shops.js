@@ -1,5 +1,5 @@
 import { normalizeWeight, readWeightInput } from "./load.js";
-import { editEquipment } from "./gear-settings.js";
+import { editEquipment, equipmentSummary } from "./gear-settings.js";
 /**
  * Shop surface — judge edit catalog; players buy listed (priced) items.
  */
@@ -205,10 +205,9 @@ export function renderShopSheet({
         item.silver == null ? "—" : `${item.silver} sp`;
 
       const rowChildren = [
-        el("input", {
+        readOnly || !isJudge ? el("strong", { className: "ft-shop-desc", text: item.description }) : el("input", {
           className: "ft-input ft-shop-desc",
           value: item.description,
-          disabled: readOnly ? "disabled" : undefined,
           onInput: (e) => patchItem(index, "description", e.target),
         }),
       ];
@@ -258,11 +257,12 @@ export function renderShopSheet({
           }),
         );
       } else {
+        const tags = item.equipment.slot === "armor" || item.equipment.slot === "shield"
+          ? item.tags.split(/,\s*/).filter(tag => !/^[+-]?\d+\s+armor$/i.test(tag)).join(", ")
+          : item.tags;
         rowChildren.push(
-          el("span", {
-            className: "ft-shop-meta",
-            text: [`wt ${item.weight ?? 0}`, item.equipment.slot === "none" ? "" :
-              `${item.equipment.slot} (${item.equipment.value})`, item.tags].filter(Boolean).join(" \u00b7 "),
+          el("span", { className: "ft-shop-meta",
+            text: [equipmentSummary(item), "wt " + item.weight, tags].filter(Boolean).join(" \u00b7 "),
           }),
           el("span", { className: "ft-shop-price", text: priceLabel }),
         );
