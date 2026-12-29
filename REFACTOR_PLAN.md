@@ -4,7 +4,7 @@ Keep the modular monolith, SQLite, vanilla JS and one deployment. Work on one ap
 
 ## Before the next live session
 
-Keep player behavior stable. For Judge mobile, characterize tool switching, recent results, overlay dismissal and downloads at phone width. Extract one mobile-only UI responsibility at a time. Leave shared renderers, Markdown, Death Log, realtime and server behavior unchanged.
+Keep player behavior stable. For further Judge mobile work, extract one mobile-only UI responsibility at a time and keep the phone-width tests passing. Leave shared renderers, Markdown, Death Log, realtime and server behavior unchanged.
 
 Other low-risk work is test-only. Reproduce concurrent edits in isolated browser contexts or exercise database upgrades on disposable SQLite fixtures.
 
