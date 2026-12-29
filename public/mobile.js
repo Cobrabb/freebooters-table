@@ -1,20 +1,6 @@
 import { connectTableSocket } from "./realtime.js";
-import {
-  creatureMarkdownFilename,
-  downloadTreasureMarkdown,
-  dungeonMarkdownFilename,
-  formatCreatureMarkdown,
-  formatDungeonMarkdown,
-  formatTreasureMarkdown,
-} from "./treasure-md.js";
-import {
-  ORIGINS,
-  collapsedResultSummary,
-  renderCreatureDetail,
-  renderDiceDetail,
-  renderDungeonDetail,
-  renderTreasureLines,
-} from "./judge-results.js";
+import { ORIGINS } from "./judge-results.js";
+import { createMobileResults } from "./mobile-results.js";
 import { createDeathLog } from "./death-log.js";
 
 const TREASURE_ERRORS = {
@@ -82,12 +68,7 @@ const treasureError = document.getElementById("treasure-error");
 const treasureToggleButtons = [
   ...document.querySelectorAll(".mobile-treasure__toggle button"),
 ];
-const recentResults = document.getElementById("recent-results");
-const resultOverlay = document.getElementById("result-overlay");
-const resultMdBtn = document.getElementById("result-md");
-const resultCloseBtn = document.getElementById("result-close");
-const resultDetail = document.getElementById("result-detail");
-const resultError = document.getElementById("result-error");
+const mobileResults = createMobileResults();
 
 /** @type {ReturnType<typeof connectTableSocket> | null} */
 let socketClient = null;
@@ -95,11 +76,6 @@ let dungeonBusy = false;
 let treasureColumn = "inherent";
 let treasureBusy = false;
 let creatureBusy = false;
-let resultSeq = 0;
-let activeResultId = null;
-/** @type {Array<{ id: string, type: "treasure" | "dungeon" | "creature" | "dice", damage?: string, amount?: number, wealthy?: boolean, column?: string, lines?: object[], origin?: string, uniqueAreas?: number, dungeon?: object, nameChoice?: string, category?: string, size?: string, wild?: boolean, creature?: object, roll?: object }>} */
-let results = [];
-
 function isMobileUserAgent(userAgent) {
   return MOBILE_UA.test(String(userAgent || ""));
 }
@@ -132,21 +108,6 @@ function fillDungeonOrigins() {
   }
 }
 
-function setResultError(message) {
-  if (!resultError) return;
-  resultError.textContent = message || "";
-  resultError.hidden = !message;
-}
-
-function closeResultOverlay() {
-  activeResultId = null;
-  if (resultOverlay) resultOverlay.hidden = true;
-  resultDetail?.replaceChildren();
-  if (resultDetail) resultDetail.scrollTop = 0;
-  if (resultMdBtn) resultMdBtn.hidden = true;
-  setResultError("");
-}
-
 function resetTools() {
   dungeonBusy = false;
   treasureBusy = false;
@@ -167,9 +128,7 @@ function resetTools() {
   setDungeonError("");
   setTreasureError("");
   setCreatureError("");
-  results = [];
-  recentResults?.replaceChildren();
-  closeResultOverlay();
+  mobileResults.reset();
   if (toolSelect instanceof HTMLSelectElement) toolSelect.value = "dice";
   setActiveTool("dice");
 }
@@ -182,85 +141,6 @@ function setActiveTool(next) {
   if (toolTreasure) toolTreasure.hidden = tool !== "treasure";
   if (toolDungeon) toolDungeon.hidden = tool !== "dungeon";
   if (toolCreature) toolCreature.hidden = tool !== "creature";
-}
-
-function resultById(id) {
-  return results.find((item) => item.id === id) ?? null;
-}
-
-function renderResults() {
-  if (!recentResults) return;
-  recentResults.replaceChildren();
-  for (const result of results) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "mobile-result";
-    button.dataset.resultId = result.id;
-    const carrot = document.createElement("span");
-    carrot.className = "carrot";
-    carrot.setAttribute("aria-hidden", "true");
-    const summary = document.createElement("span");
-    summary.className = "mobile-result__summary";
-    summary.textContent = collapsedResultSummary(result);
-    button.append(carrot, summary);
-    button.addEventListener("click", () => openResult(result.id));
-    recentResults.append(button);
-  }
-}
-
-function addResult(result) {
-  resultSeq += 1;
-  results.unshift({ id: `result-${resultSeq}`, ...result });
-  renderResults();
-}
-
-function addDiceRoll(roll) {
-  if (!roll) return;
-  if (roll.id && results.some((item) => item.type === "dice" && item.roll?.id === roll.id)) {
-    return;
-  }
-  addResult({ type: "dice", roll });
-}
-
-function openResult(id) {
-  const result = resultById(id);
-  if (!result || !resultOverlay || !resultDetail) return;
-  activeResultId = result.id;
-  resultDetail.replaceChildren();
-  if (result.type === "dice") {
-    resultDetail.append(renderDiceDetail(result.roll, "mobile-dice-parts"));
-    if (resultMdBtn) resultMdBtn.hidden = true;
-  } else if (result.type === "treasure") {
-    resultDetail.append(
-      renderTreasureLines(result.lines, {
-        batch: "mobile-treasure__batch",
-        item: "mobile-treasure__item",
-        value: "mobile-treasure__value",
-      }),
-    );
-    if (resultMdBtn) resultMdBtn.hidden = false;
-  } else if (result.type === "creature") {
-    resultDetail.append(
-      renderCreatureDetail(result.creature, {
-        wrap: "dungeon-results",
-        overview: "dungeon-overview",
-        notation: "creature-notation",
-      }),
-    );
-    if (resultMdBtn) resultMdBtn.hidden = false;
-  } else {
-    resultDetail.append(
-      renderDungeonDetail(result.dungeon, {
-        wrap: "dungeon-results",
-        overview: "dungeon-overview",
-        room: "dungeon-room",
-      }),
-    );
-    if (resultMdBtn) resultMdBtn.hidden = false;
-  }
-  setResultError("");
-  resultOverlay.hidden = false;
-  resultDetail.scrollTop = 0;
 }
 
 async function generateCreature() {
@@ -303,7 +183,7 @@ async function generateCreature() {
       return;
     }
     setCreatureError("");
-    addResult({
+    mobileResults.addResult({
       type: "creature",
       nameChoice: name,
       category,
@@ -355,7 +235,7 @@ async function generateDungeon() {
       return;
     }
     setDungeonError("");
-    addResult({
+    mobileResults.addResult({
       type: "dungeon",
       origin,
       uniqueAreas,
@@ -480,7 +360,7 @@ async function rollTreasure() {
       return;
     }
     const lines = Array.isArray(data.lines) ? data.lines : [];
-    addResult({
+    mobileResults.addResult({
       type: "treasure",
       damage,
       amount,
@@ -496,37 +376,12 @@ async function rollTreasure() {
   }
 }
 
-async function downloadActiveResult() {
-  const result = resultById(activeResultId);
-  if (!result) return;
-  try {
-    if (result.type === "treasure") {
-      await downloadTreasureMarkdown(formatTreasureMarkdown([result]));
-    } else if (result.type === "dungeon") {
-      await downloadTreasureMarkdown(
-        formatDungeonMarkdown(result),
-        dungeonMarkdownFilename(),
-      );
-    } else if (result.type === "creature") {
-      await downloadTreasureMarkdown(
-        formatCreatureMarkdown(result),
-        creatureMarkdownFilename(),
-      );
-    } else {
-      return;
-    }
-    setResultError("");
-  } catch (err) {
-    setResultError(err instanceof Error ? err.message : "Download failed");
-  }
-}
-
 function startRealtime() {
   socketClient?.close();
   socketClient = connectTableSocket({
     displayName: () => JUDGE_NAME,
     onRoll(roll) {
-      addDiceRoll(roll);
+      mobileResults.addDiceRoll(roll);
     },
     onDeathLog() {
       deathLog.refresh();
@@ -573,18 +428,6 @@ treasureRollBtn?.addEventListener("click", () => {
 toolSelect?.addEventListener("change", () => {
   setActiveTool(toolSelect instanceof HTMLSelectElement ? toolSelect.value : "dice");
 });
-resultMdBtn?.addEventListener("click", () => {
-  downloadActiveResult().catch((err) => {
-    setResultError(err instanceof Error ? err.message : "Download failed");
-  });
-});
-resultCloseBtn?.addEventListener("click", () => {
-  closeResultOverlay();
-});
-resultOverlay?.addEventListener("click", (event) => {
-  if (event.target === resultOverlay) closeResultOverlay();
-});
-
 async function boot() {
   if (!isMobileUserAgent(navigator.userAgent)) {
     location.replace("/");
