@@ -36,14 +36,11 @@ numeric location IDs to browsers. Put public text under
 as plain text. Setting `publish: false` removes the target and hides its notes on the next sync.
 Reuse the same ID to restore them. Shared notes refresh every five seconds while the map is open.
 
-## Status
-
-**Done:** `scaffold-local`, `pin-session`, `table-shell`, `realtime-presence-dice`, `sheet-adapt`, `chargen-flow`, `feedback-cards`
+## Table features
 
 - Node/TS app with SQLite under `./data/app.db` (gitignored)
 - 6-digit PIN auth: scrypt-hashed **player** + **judge** PINs, rate limits, HttpOnly session cookie
 - REST under `/api/*` and WebSocket `/ws` require a valid session
-- Post-auth game table shell (blank surface, tabs, presence chrome)
 - Live WebSocket presence + server-authoritative polyhedral dice + roll feed
 - **Custom dice expressions** (e.g. `3d6+1`): any face size 2–1000, numeric modifiers; polyhedral shapes for standard dice, square for weird faces
 - **Character sheets** adapted from the Roll20 Freebooters template: SQLite JSON, owner edit / others read-only, treasure/gear/stash persist, peep opens on *your* table only
@@ -56,7 +53,6 @@ Reuse the same ID to restore them. Shared notes refresh every five seconds while
 - One-command local run via `npm` or Docker Compose
 - One-off ring puzzle at `/ring-puzzle` (same site PIN; live moves; first Inward locks control; judge reset). Not a reusable puzzle framework.
 
-Not yet: local multi-browser acceptance gate (prod host already live for game night).
 
 ## Quick start (npm)
 
@@ -142,7 +138,7 @@ Every `/api/*` and `/auth/*` call prints one stdout line (`fly logs -a freeboote
 
 WebSocket actions log as `[ws] hello|rename|roll …` with the same identity fields. The client IP is `Fly-Client-IP` on Fly, else `req.ip`. Request bodies, query strings, PINs and cookie values are never logged. Skipped: pages, static assets, `/health`, and the 2-second polls (`GET /api/characters`, `GET /api/ring-puzzle`) unless they fail.
 
-### Feedback / suggestions tables (for Slice B alignment)
+### Feedback / suggestions tables
 
 Schema shipped here so judge moderation works even before the feedback UI:
 
@@ -165,14 +161,14 @@ npm run feedback:complete -- <issue#>                     # close + DELETE every
 
 `JUDGE_PIN` (default `787878`) for auth; `gh` auth for Issues. Loose ideas get `[Needs definition]` + `needs-definition`; borderline leans loose. Re-pulls skip ids already on an open `from-feedback` Issue.
 
-### Shops (schema_version 9 on mondo; product PR uses v8)
+### Shops
 
 - `shops` — `id`, `name`, `active`, `document_json` (items with optional `silver` sell price), `revision`, timestamps
 - Blank/`null` silver = not listed for sale. Only **active** shops are open to players.
 - Fresh DB seeds FotF Marketplace catalogs (one shop per item type) from Basic Rules (3-13-2019).
 - Routes: `GET/POST /api/shops`, `GET/PATCH/DELETE /api/shops/:id`, `POST /api/shops/:id/buy`
 
-### Whiteboards (schema_version 10 on mondo; product PR uses v9)
+### Whiteboards
 
 - `whiteboards` — same visibility/archive lifecycle as notes (`private` / `public` / `open`)
 - `open` = anyone can edit (sequential revision, save on stroke-end; not live multi-cursor)
@@ -214,6 +210,10 @@ npm run feedback:complete -- <issue#>                     # close + DELETE every
 
 See `.env.example`. Do not commit `.env` or `*.db`.
 
+## Project references
+
+See [table rulings](docs/RULE_RULINGS.md), [sheet provenance](assets/template/SOURCE.md) and the [refactor backlog](REFACTOR_PLAN.md).
+
 ## Layout
 
 ```
@@ -234,7 +234,6 @@ src/
 public/              # PIN gate + table shell + sheets + notes + shops + whiteboards + judge mobile dice
 src/dice/roll.ts     # Server-authoritative polyhedral rolls
 src/ws/tableRealtime.ts  # Presence + dice + sheet/note/shop/whiteboard events
-assets/template/     # Roll20 sheet for later sheet-adapt
 vendor/              # FotF2e Basic Rules PDF
 data/                # SQLite (gitignored contents)
 ```
@@ -252,8 +251,7 @@ test uses installed Microsoft Edge on Windows. On other platforms run
 - `npm run check` runs both in sequence. The commit rollback test deliberately
   triggers a SQLite error named `forced failure` and verifies a clean retry.
 
-The browser test covers fighter creation and duplicate submission. It does
-not replace the two-browser multiplayer checks above.
+Run the two-browser checks above for multiplayer changes alongside the automated scenarios.
 
 ## Scripts
 
@@ -277,7 +275,9 @@ not replace the two-browser multiplayer checks above.
 
 ### DB backup / migrate
 
-Agents and humans: pull prod anytime you need live sheet data.
+Keep historical snapshot sets in data/backups/archive/ under a dated or schema-specific folder. Keep SQLite sidecars together with their database. Review after 30 days and retire only with approval and verified recovery coverage.
+
+Use `npm run db:backup` for local snapshots. When a permanent copy is due, the helper reuses the latest standalone local snapshot if it matches byte for byte. Use `--always-permanent` for a distinct checkpoint. Production backups keep their existing cadence.
 
 ```bash
 npm run db:backup:prod                       # inspect: 24h permanent cadence
@@ -296,8 +296,6 @@ npm run db:migrate -- --list
 ## Production (Fly.io)
 
 App name and config: `fly.toml` (`freebooters-table`). Volume `freebooters_data` → `/app/data`.
-
-**Pull requests.** Start a feature branch from the latest `origin/main`, push it to GitHub, and open a pull request targeting `main`. Review the diff and checks before merging on GitHub. After the merge, verify the Deploy Fly run for the merged commit and delete the local and remote feature branches.
 
 **CI:** pushes to `main` run `.github/workflows/deploy-fly.yml` on free public GitHub Actions runners (`flyctl deploy --remote-only`). Jacob must set repo secret **`FLY_API_TOKEN`** (Settings → Secrets → Actions; `fly tokens create deploy -a freebooters-table`). Manual / rollback deploys: Actions → Deploy Fly → Run workflow → optional `ref`.
 

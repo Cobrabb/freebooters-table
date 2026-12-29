@@ -133,12 +133,12 @@ function chooseDestination(label, opts = {}) {
   };
 }
 
-function writeViaSqliteBackup(srcPath, destPath) {
+async function writeViaSqliteBackup(srcPath, destPath) {
   fs.mkdirSync(path.dirname(destPath), { recursive: true });
   if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
   const db = new Database(srcPath, { readonly: true, fileMustExist: true });
   try {
-    db.backup(destPath);
+    await db.backup(destPath);
   } finally {
     db.close();
   }
@@ -152,12 +152,30 @@ function reportSaved(destPath, kind, reason) {
   return destPath;
 }
 
-function backupLocal(srcPath, label, opts = {}) {
+async function backupLocal(srcPath, label, opts = {}) {
   if (!fs.existsSync(srcPath)) {
     throw new Error(`database not found: ${srcPath}`);
   }
   const { kind, destPath, reason } = chooseDestination(label, opts);
-  writeViaSqliteBackup(srcPath, destPath);
+  await writeViaSqliteBackup(srcPath, destPath);
+  // Only reuse a complete, standalone local snapshot. Explicit checkpoints
+  // must always get their own dated file, even when nothing changed.
+  if (kind === "permanent" && !opts.permanent) {
+    const previous = listDbFiles(PERMANENT_DIR).find(
+      ({ name, full }) => name.startsWith(label + "-") && full !== destPath,
+    );
+    const standalone = (file) =>
+      ["-wal", "-shm", "-journal"].every((ext) => !fs.existsSync(file + ext));
+    if (
+      previous && previous.size === fs.statSync(destPath).size &&
+      standalone(previous.full) && standalone(destPath) &&
+      fs.readFileSync(previous.full).equals(fs.readFileSync(destPath))
+    ) {
+      fs.unlinkSync(destPath);
+      console.log("Reusing identical local backup:", previous.full);
+      return previous.full;
+    }
+  }
   return reportSaved(destPath, kind, reason);
 }
 
@@ -300,7 +318,7 @@ try {
   if (args.prod) {
     await backupProd(args);
   } else {
-    backupLocal(localDbPath(args.db), "local", args);
+    await backupLocal(localDbPath(args.db), "local", args);
   }
 } catch (err) {
   console.error(String(err instanceof Error ? err.message : err));

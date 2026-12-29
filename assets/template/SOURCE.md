@@ -1,9 +1,3 @@
-# Sheet template (Roll20 origin)
+# Character sheet provenance
 
-Copied from the project uploads for later adaptation:
-
-- `Freebooters.html` — character sheet markup
-- `Freebooters.css` — sheet styles
-- `README.md` — original sheet readme
-
-These files are **not served** by the scaffold. The `sheet-adapt` plan slice will bind them into the app UI.
+The original Roll20 character sheet for **Freebooters on the Frontier** by Jason Lutes used the [second edition playtest](https://goo.gl/MhWaoi). The maintainer supplied the markup, CSS and readme. Git commit ce74601 preserves those originals under assets/template/. The live sheet is maintained in public/.
