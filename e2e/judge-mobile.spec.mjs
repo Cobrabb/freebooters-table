@@ -81,4 +81,3 @@ test("recent results reopen newest first and download the selected generator out
     await expect(page.locator("#result-detail")).toBeEmpty();
   }
 });
-
