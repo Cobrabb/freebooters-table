@@ -87,6 +87,10 @@
 #world-map .tags { display: flex; gap: 6px; flex-wrap: wrap; }
 #world-map .tags span { background: #e1e8d8; border-radius: 20px; padding: 4px 11px; font-size: 14px; }
 #world-map .description { white-space: pre-wrap; line-height: 1.5; border-bottom: 1px solid #19342c33; padding-bottom: 18px; }
+#world-map .fallen { margin: 0 0 16px; border-bottom: 1px solid #19342c33; padding-bottom: 12px; }
+#world-map .fallen h3 { margin: 0 0 6px; font: bold 18px Georgia, serif; }
+#world-map .fallen ul { margin: 0; padding: 0; list-style: none; line-height: 1.55; }
+#world-map .fallen small { font-style: italic; }
 #world-map label { font-weight: bold; }
 #world-map textarea { display: block; width: 100%; margin: 10px 0; resize: vertical; padding: 10px; font: inherit; }
 #world-map button:disabled { opacity: .55; cursor: default; }

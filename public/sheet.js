@@ -244,7 +244,9 @@ function askDeathDetails() {
       className: "ft-input ft-dead-where",
       autocomplete: "off",
     });
-    suggestPlaces(location);
+    const picker = el("select", { className: "ft-input", "aria-label": "Map location" });
+    picker.hidden = true;
+    const selectedLocation = suggestPlaces(location, picker);
     const cause = el("textarea", {
       maxlength: "200",
       rows: "2",
@@ -252,6 +254,7 @@ function askDeathDetails() {
     });
     const form = el("form", { className: "ft-modal ft-dead-modal" }, [
       el("h2", { className: "ft-modal-title", text: "Are you sure?" }),
+      picker,
       field("Where", location),
       field("How", cause),
       el("div", { className: "ft-dead-modal-actions" }, [
@@ -270,7 +273,7 @@ function askDeathDetails() {
     ]);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      finish({ location: location.value.trim(), cause: cause.value.trim() });
+      finish({ location: location.value.trim(), locationId: selectedLocation(), cause: cause.value.trim() });
     });
     overlay.append(form);
     overlay.addEventListener("click", (event) => {
@@ -2352,6 +2355,7 @@ export function renderCharacterSheet({
         body: JSON.stringify({
           expectedRevision: currentRevision(),
           location: details.location,
+          locationId: details.locationId,
           cause: details.cause,
         }),
       });

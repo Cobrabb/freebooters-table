@@ -46,6 +46,17 @@ syncs by `poi_id`. Clear it to restore the published label. To adopt a name perm
 copy it into `common_name` and sync. The death form and death log editor suggest current
 map names and accept free text. Saved entries retain their wording after renames.
 
+**Fallen here** lists the newest deaths at a location using the name, class and level
+recorded at death. Up to five appear. For six or more, the first four appear with a
+count of the rest. Map selections link by stable location ID, even across renames.
+The Judge can move a death by choosing another location in the log. Restoring a PC
+removes the latest death. Deleting a sheet leaves its history intact.
+
+The first startup with this feature creates `death_places` and links existing records
+by unique published name or shared name, ignoring case and extra whitespace.
+Jacob identified historical “Ancient Temple” entries as Dark Pyramid. Original text
+is preserved. Unmatched or ambiguous text remains in the death log for Judge review.
+
 ## Table features
 
 - Create characters with guided rolls (no rerolls) or choices, manage gear and treasure, and browse other players' Roll20-adapted sheets read-only.

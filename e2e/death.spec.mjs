@@ -9,7 +9,9 @@ test("Judge can replace existing death text from the full map list and still typ
   await api.post("/api/characters/" + character.id + "/dead", {
     data: { location: "Down a well" },
   });
-  await page.route("**/api/map/places", route => route.fulfill({ json: ["Salted Tombs", "Old Ferry"] }));
+  await page.route("**/api/map/locations", route => route.fulfill({
+    json: [{ id: 7, name: "Salted Tombs" }, { id: 8, name: "Old Ferry" }],
+  }));
   await page.goto("/");
   await page.locator("#open-death-log").click();
   const row = page.locator(".death-log-row").filter({ hasText: "Test Cartographer" });
@@ -18,7 +20,9 @@ test("Judge can replace existing death text from the full map list and still typ
   await expect(picker).toBeVisible();
   await picker.selectOption({ label: "Salted Tombs" });
   await expect(row.locator(".death-log-where")).toHaveValue("Salted Tombs");
+  const patch = page.waitForRequest(r => r.method() === "PATCH" && r.url().includes("/api/death-log/"));
   await row.getByText("Save").click();
+  expect((await patch).postDataJSON().locationId).toBe(7);
   await expect(row.getByText("Salted Tombs", { exact: true })).toBeVisible();
   await row.getByText("Edit").click();
   await row.locator(".death-log-where").fill("In a barrel");

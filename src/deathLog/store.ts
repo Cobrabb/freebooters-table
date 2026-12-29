@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { linkDeath } from "../map/deaths.js";
 import type { AppDatabase } from "../db/client.js";
 import type { CharacterRow } from "../characters/store.js";
 
@@ -78,7 +79,7 @@ export function getDeathLogEntry(
 export function recordDeath(
   db: AppDatabase,
   character: CharacterRow,
-  details: { location?: unknown; cause?: unknown } = {},
+  details: { location?: unknown; locationId?: unknown; cause?: unknown } = {},
 ): DeathLogEntry {
   const id = randomUUID();
   const doc = character.document as { class?: unknown; level?: unknown };
@@ -100,6 +101,7 @@ export function recordDeath(
     now,
     now,
   );
+  linkDeath(db, id, cleanDeathText(details.location), details.locationId);
   return getDeathLogEntry(db, id)!;
 }
 
@@ -116,7 +118,7 @@ export function removeLatestDeath(db: AppDatabase, characterId: string): void {
 export function updateDeathLogEntry(
   db: AppDatabase,
   id: string,
-  patch: { location?: unknown; cause?: unknown },
+  patch: { location?: unknown; locationId?: unknown; cause?: unknown },
 ): DeathLogEntry | null {
   const existing = getDeathLogEntry(db, id);
   if (!existing) return null;
@@ -126,8 +128,13 @@ export function updateDeathLogEntry(
       : cleanDeathText(patch.location);
   const cause =
     patch.cause === undefined ? existing.cause : cleanDeathText(patch.cause);
-  db.prepare(
-    `UPDATE death_log SET location = ?, cause = ?, updated_at = ? WHERE id = ?`,
-  ).run(location, cause, new Date().toISOString(), id);
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE death_log SET location = ?, cause = ?, updated_at = ? WHERE id = ?`,
+    ).run(location, cause, new Date().toISOString(), id);
+    if (location !== existing.location || patch.locationId !== undefined) {
+      linkDeath(db, id, location, patch.locationId);
+    }
+  })();
   return getDeathLogEntry(db, id);
 }
