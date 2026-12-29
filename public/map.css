@@ -61,6 +61,16 @@
 }
 #world-map .navigation button:nth-child(-n+2) { font-size: 22px; }
 #world-map aside { overflow: auto; padding: 22px; overflow-wrap: anywhere; }
+#world-map h2:has(.name-editor:not([hidden])) { display: flex; align-items: center; gap: 4px; }
+#world-map .name-editor { display: inline-flex; flex: 1; min-width: 0; gap: 4px; }
+#world-map .name-editor input {
+  flex: 1; min-width: 0; padding: 4px 6px; font: inherit; color: inherit;
+  background: white; border: 1px solid #496453; border-radius: 5px;
+}
+#world-map .name-editor button { padding: 0; font-size: 20px; }
+#world-map .name-editor button:last-child { background: #e1e8d8; color: inherit; }
+#world-map #name-help { display: block; margin-bottom: 10px; }
+#world-map #name-help[hidden] { display: none; }
 #world-map aside .rename {
   display: inline-flex;
   vertical-align: middle;

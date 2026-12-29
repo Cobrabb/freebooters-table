@@ -21,7 +21,12 @@ dialog.innerHTML = `
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4"/>
             </svg>
-          </button><span class="place-type"></span></h2>
+          </button><span class="place-type"></span><span class="name-editor" hidden>
+            <input aria-label="Location name" maxlength="60" aria-describedby="name-help">
+            <button type="button" aria-label="Save location name" title="Save (Enter)">✓</button>
+            <button type="button" aria-label="Cancel rename" title="Cancel (Esc)">×</button>
+          </span></h2>
+        <small id="name-help" role="alert" hidden></small>
         <small class="common" hidden></small>
         <div class="tags"></div>
         <p class="description"></p>
@@ -52,6 +57,7 @@ async function request(path, options) {
 }
 
 function canLeave() {
+  if (nameInput.disabled) return false;
   return !selected || (!notes.readOnly && (notes.value === saved ||
     confirm("Discard your unsaved map notes?")));
 }
@@ -83,6 +89,7 @@ export function closeMap() {
 }
 
 function resetMap() {
+  endRename();
   opened = false;
   generation++;
   clearInterval(polling);
@@ -143,6 +150,16 @@ save.onclick = async () => {
 reload.onclick = () => select(selected, true);
 
 const rename = find(".rename");
+const editor = find(".name-editor");
+const nameInput = find(".name-editor input");
+const nameHelp = find("#name-help");
+const [saveName, cancelName] = editor.querySelectorAll("button");
+let previousName;
+
+function endRename() {
+  editor.hidden = nameHelp.hidden = true;
+  find("h2 span").hidden = rename.hidden = find(".place-type").hidden = false;
+}
 function displayName(place, alias) {
   for (const { place: p, button } of markers) {
     if (p.id !== place.id) continue;
@@ -157,28 +174,60 @@ function displayName(place, alias) {
   find(".common").hidden = !alias || place.name === place.type || alias === place.name;
   find(".common").textContent = "Also known as " + place.name;
 }
-rename.onclick = async () => {
+rename.onclick = () => {
+  previousName = selected.alias;
+  nameInput.value = previousName || selected.name;
+  find("h2 span").hidden = rename.hidden = find(".place-type").hidden = true;
+  editor.hidden = nameHelp.hidden = false;
+  nameHelp.textContent = "Up to 60 characters. Clear to restore “" + selected.name + "”.";
+  nameInput.focus();
+  nameInput.select();
+};
+cancelName.onclick = () => {
+  endRename();
+  rename.focus();
+};
+editor.onkeydown = event => {
+  if (event.isComposing) return;
+  if (event.key === "Escape" || (event.key === "Enter" && event.target === nameInput)) {
+    event.preventDefault();
+    event.stopPropagation();
+    (event.key === "Escape" ? cancelName : saveName).click();
+  }
+};
+saveName.onclick = async () => {
   const place = selected;
-  const alias = prompt("Shared name (up to 60 characters). Leave blank to restore “" + place.name + "”.", place.alias || "");
-  if (alias === null || (alias.trim() || null) === place.alias) return;
-  if (alias.trim().length > 60) return alert("Use 60 characters or fewer.");
-  rename.disabled = true;
+  const alias = nameInput.value.trim();
+  if (alias === (previousName || place.name) || (!alias && !previousName)) return cancelName.click();
+  if (alias.length > 60) {
+    nameHelp.textContent = "Use 60 characters or fewer.";
+    return;
+  }
+  nameInput.disabled = saveName.disabled = cancelName.disabled = rename.disabled = true;
   try {
     const result = await request("/name", {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: place.id, alias, previous: place.alias }),
+      body: JSON.stringify({ id: place.id, alias, previous: previousName }),
     });
     displayName(place, result.alias);
+    endRename();
   } catch (error) {
-    alert(error.message === "409" ? "Someone renamed this place. Check the latest name and retry." : "Could not save the name.");
-    refresh();
+    nameHelp.textContent = error.message === "409"
+      ? "Someone renamed this place. Cancel to see the latest name."
+      : "Could not save the name. Try again.";
   } finally {
-    rename.disabled = false;
+    nameInput.disabled = saveName.disabled = cancelName.disabled = rename.disabled = false;
+    if (editor.hidden) rename.focus();
+    else {
+      nameInput.focus();
+      refresh();
+    }
   }
 };
 
 function select(p, force = false) {
   if ((!force && selected === p) || !canLeave()) return;
+  endRename();
   generation++;
   selected = p;
   for (const marker of markers) marker.button.setAttribute("aria-pressed", String(marker.place === p));
