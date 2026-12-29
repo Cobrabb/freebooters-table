@@ -95,7 +95,7 @@ async function refresh() {
   const token = generation;
   if (!selected || notes.readOnly) return;
   try {
-    const note = await request("/notes?id=" + encodeURIComponent(selected.poi_id));
+    const note = await request("/notes?id=" + selected.id);
     if (token !== generation || notes.readOnly || note.revision < revision) return;
     if (note.revision !== revision && notes.value !== saved) {
       message.textContent = "Another player saved changes. Copy your edits before reloading.";
@@ -119,7 +119,7 @@ save.onclick = async () => {
   try {
     accept(await request("/notes", {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: selected.poi_id, body: notes.value, revision }),
+      body: JSON.stringify({ id: selected.id, body: notes.value, revision }),
     }));
     message.textContent = "Saved";
   } catch (error) {
@@ -228,7 +228,7 @@ async function loadMap() {
       return { place, button };
     });
     status.textContent = markers.length ? "" : "No published locations.";
-    select(map.places.find(p => p.poi_id === "home-base-trefhalen") ?? map.places[0]);
+    select(map.places.find(p => p.id === map.initialId) ?? map.places[0]);
     recenter();
     polling = setInterval(() => { if (dialog.isConnected) refresh(); }, 5000);
   } catch {

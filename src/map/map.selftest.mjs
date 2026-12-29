@@ -14,14 +14,14 @@ const element = {
   type: "rectangle", x: 10, y: 20, width: 50, height: 50, angle: 0,
   strokeColor: "transparent", backgroundColor: "transparent", strokeWidth: 1,
   seed: 1, roughness: 1, opacity: 100, fillStyle: "solid",
-  link: "[[Places/Map/Descriptions/Trefhalen]]", customData: "private",
+  link: "[[Places/Map/Descriptions/private-file.md]]", customData: "private",
 };
 const drawing = "```json\n" + JSON.stringify({
   appState: { viewBackgroundColor: "#ffffff" },
   elements: [element, { ...element, isDeleted: true }],
 }) + "\n```";
 const source = [
-  "```", "---", "publish: true", "poi_id: town", "name: Trefhalen", "type: Town",
+  "```", "---", "publish: true", "poi_id: home-base-trefhalen", "name: Trefhalen", "type: Town",
   "status: visited", "tags: [market, inn]", "secret: private", "---", "```",
   "## Description:", "A town.", "## GM Notes:", "private",
 ].join("\r\n");
@@ -29,6 +29,8 @@ const map = compile(drawing, () => source);
 assert.equal(map.elements.length, 1);
 assert.equal(map.places[0].description, "A town.");
 assert.doesNotMatch(JSON.stringify(map), /private|Places\//);
+const untagged = compile(drawing, () => source.replace("tags: [market, inn]\r\n", ""));
+assert.deepEqual(untagged.places[0].tags, []);
 const hidden = compile(drawing, () => source.replace("true", "false"));
 assert.deepEqual(hidden.places, []);
 
@@ -61,14 +63,22 @@ try {
   assert.equal((await call("/api/map", judge, map)).status, 401);
   assert.equal((await upload(map, "a".repeat(64))).status, 401);
   await publish(map);
-  const edit = { id: "town", revision: 0, body: "Rumours" };
+  const view = await (await call("/api/map", player)).json();
+  assert.doesNotMatch(JSON.stringify(view), /poi_id|home-base-trefhalen|private-file/);
+  assert.doesNotMatch(await (await call("/map.js", player)).text(), /poi_id|home-base-trefhalen/);
+  const { id } = view.places[0];
+  assert.ok(Number.isSafeInteger(id));
+  assert.equal(view.initialId, id);
+  const edit = { id, revision: 0, body: "Rumours" };
+  assert.equal((await call("/api/map/notes?id=home-base-trefhalen", player)).status, 404);
+  assert.equal((await call("/api/map/notes", player, { ...edit, id: "home-base-trefhalen" })).status, 400);
   assert.equal((await upload(edit, token, "/api/map/notes")).status, 401);
   assert.equal((await fetch(base + "/api/map/notes?id=town", {
     headers: { Authorization: "Bearer " + token },
   })).status, 401);
   assert.equal((await call("/api/map/notes", player, edit)).status, 200);
   assert.equal((await call("/api/map/notes", judge, edit)).status, 409);
-  const read = () => call("/api/map/notes?id=town", judge);
+  const read = () => call("/api/map/notes?id=" + id, judge);
   await publish(hidden);
   assert.equal((await read()).status, 404);
   map.places[0].x += 100;

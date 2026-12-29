@@ -29,7 +29,9 @@ Save the drawing in Obsidian before syncing. Reopen Map to see the latest drawin
 All visible drawing content, including drawn text, is public to players. For a clickable location,
 link a transparent rectangle to `[[Places/Map/Descriptions/Trefhalen]]` or another note in
 `Descriptions`. Use plain or fenced YAML front matter with `publish: true`, a stable string
-`poi_id`, `name`, `type`, optional `status: visited` and a `tags` list. Put public text under
+`poi_id`, `name` and `type`. Both `status: visited` and the `tags` list are optional.
+Omit `tags` for a location with no tags. The server keeps `poi_id` private and sends
+numeric location IDs to browsers. Put public text under
 `## Description:` and private material under `## GM Notes:`. The panel displays the description
 as plain text. Setting `publish: false` removes the target and hides its notes on the next sync.
 Reuse the same ID to restore them. Shared notes refresh every five seconds while the map is open.

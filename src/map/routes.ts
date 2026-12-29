@@ -14,9 +14,16 @@ export function mapRouter(env: AppEnv, db: AppDatabase) {
       poi_id TEXT PRIMARY KEY, body TEXT NOT NULL DEFAULT '', revision INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS map_published (poi_id TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS map_locations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, poi_id TEXT UNIQUE NOT NULL
+    );
+    INSERT INTO map_locations (poi_id)
+      SELECT poi_id FROM map_notes EXCEPT SELECT poi_id FROM map_locations;
   `);
   const current = db.prepare("SELECT document FROM world_map WHERE id=1");
-  const readNotes = db.prepare("SELECT body, revision FROM map_notes JOIN map_published USING(poi_id) WHERE poi_id=?");
+  const published = db.prepare("SELECT id, poi_id FROM map_locations JOIN map_published USING(poi_id)");
+  const readNotes = db.prepare(`SELECT body, revision FROM map_notes
+    JOIN map_published USING(poi_id) JOIN map_locations USING(poi_id) WHERE id=?`);
   router.put("/", (req, res, next) => {
     const token = req.get("Authorization")?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
     const hash = env.mapSyncHash;
@@ -32,10 +39,12 @@ export function mapRouter(env: AppEnv, db: AppDatabase) {
     db.transaction(() => {
       db.prepare("INSERT OR REPLACE INTO world_map VALUES (1, ?)").run(JSON.stringify(map));
       const ensure = db.prepare("INSERT OR IGNORE INTO map_notes (poi_id) VALUES (?)");
+      const identify = db.prepare("INSERT OR IGNORE INTO map_locations (poi_id) VALUES (?)");
       db.exec("DELETE FROM map_published");
       const publish = db.prepare("INSERT OR IGNORE INTO map_published VALUES (?)");
       for (const poi of map.places) {
         ensure.run(poi.poi_id);
+        identify.run(poi.poi_id);
         publish.run(poi.poi_id);
       }
     })();
@@ -45,20 +54,29 @@ export function mapRouter(env: AppEnv, db: AppDatabase) {
   router.use(requireSession(env, db), json({ limit: "512kb" }));
   router.get("/", (_, res) => {
     const row = current.get() as { document: string } | undefined;
-    res.set("Cache-Control", "no-store").type("json").send(row?.document ?? "null");
+    res.set("Cache-Control", "no-store");
+    if (!row) return res.json(null);
+    const map = worldMap.parse(JSON.parse(row.document));
+    const locations = published.all() as { id: number; poi_id: string }[];
+    const ids = new Map(locations.map(location => [location.poi_id, location.id]));
+    const places = map.places.map(({ poi_id, ...fields }) => ({ ...fields, id: ids.get(poi_id) }));
+    res.json({ background: map.background, elements: map.elements, places,
+      initialId: ids.get("home-base-trefhalen") });
   });
   router.get("/notes", (req, res) => {
-    const note = typeof req.query.id === "string" && readNotes.get(req.query.id);
+    const id = typeof req.query.id === "string" && /^[1-9]\d*$/.test(req.query.id) ? Number(req.query.id) : NaN;
+    const note = Number.isSafeInteger(id) && readNotes.get(id);
     if (!note) return res.sendStatus(404);
     res.set("Cache-Control", "no-store").json(note);
   });
-  const edit = z.object({ id: z.string(), body: z.string().max(20000), revision: z.int().nonnegative() });
+  const edit = z.object({ id: z.int().positive(), body: z.string().max(20000), revision: z.int().nonnegative() });
   router.put("/notes", (req, res) => {
     const parsed = edit.safeParse(req.body);
     if (!parsed.success) return res.sendStatus(400);
     const { id, body, revision } = parsed.data;
     const updated = db.prepare(`UPDATE map_notes SET body=?, revision=revision+1
-      WHERE poi_id=? AND revision=? AND poi_id IN (SELECT poi_id FROM map_published)
+      WHERE poi_id=(SELECT poi_id FROM map_locations JOIN map_published USING(poi_id) WHERE id=?)
+        AND revision=?
       RETURNING body, revision`).get(body, id, revision);
     if (!updated) return res.sendStatus(409);
     res.json(updated);
