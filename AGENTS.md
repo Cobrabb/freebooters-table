@@ -7,10 +7,9 @@
 
 ## Session cleanup
 
-- Keep temporary checkouts, test databases, screenshots and diagnostic logs in a unique OS temp directory. Capture output in memory when practical. Never copy a review checkout into data/.
-- Record the PIDs, paths and ports you create. In finally blocks stop only your own verified test processes, close database handles and remove only your own temporary files. Check for leftovers before handoff. Report anything still running. Preserve the shared watcher and launcher logs.
-- Use the README backup commands. Keep disposable pulls in data/backups/scratch and recovery snapshots under data/backups. Never create root backup folders. Check for an identical local snapshot before keeping another. Always honor mandatory pre-merge backups.
-- Review archived snapshots after 30 days. Expire only with maintainer approval and verified recovery coverage. Keep SQLite files and their sidecars together. Never prune production snapshots automatically.
+- Use a unique OS temp directory for checkouts, test databases, screenshots and diagnostics. Prefer in-memory output. Never put review checkouts in data/.
+- Track PIDs, ports and paths. In finally blocks close databases, stop only your verified test processes and remove only your temporary files. Check leftovers and report running processes. Preserve the shared watcher and launcher logs.
+- Follow [README backup and retention rules](README.md#backups-and-migrations), including mandatory pre-merge snapshots. Never prune production backups automatically.
 - Report results in chat. Create audit files, handoffs or session logs only on request. Keep the backlog limited to unfinished work. Update existing docs when facts change and preserve attribution and table rulings.
 
 ## Pull requests and merge approval
