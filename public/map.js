@@ -27,7 +27,6 @@ dialog.innerHTML = `
             <button type="button" aria-label="Cancel rename" title="Cancel (Esc)">×</button>
           </span></h2>
         <small id="name-help" role="alert" hidden></small>
-        <small class="common" hidden></small>
         <div class="tags"></div>
         <p class="description"></p>
         <label for="map-notes">Shared notes</label>
@@ -171,15 +170,13 @@ function displayName(place, alias) {
   const label = alias || place.name;
   find("h2 span").textContent = label;
   find(".place-type").textContent = label === place.type ? "" : " (" + place.type + ")";
-  find(".common").hidden = !alias || place.name === place.type || alias === place.name;
-  find(".common").textContent = "Also known as " + place.name;
 }
 rename.onclick = () => {
   previousName = selected.alias;
   nameInput.value = previousName || selected.name;
   find("h2 span").hidden = rename.hidden = find(".place-type").hidden = true;
   editor.hidden = nameHelp.hidden = false;
-  nameHelp.textContent = "Up to 60 characters. Clear to restore “" + selected.name + "”.";
+  nameHelp.textContent = "Up to 60 characters. Clear to restore the published name.";
   nameInput.focus();
   nameInput.select();
 };

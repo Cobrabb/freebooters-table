@@ -22,6 +22,7 @@ test("pencil edits the current name inline, supports cancel and restores the pub
   await input.fill("Haven");
   await input.press("Enter");
   await expect(page.locator("#world-map h2")).toContainText("Haven");
+  await expect(page.locator("#world-map aside")).not.toContainText("Trefhalen");
   await pencil.click();
   await expect(input).toHaveValue("Haven");
   await input.fill("Discard");
