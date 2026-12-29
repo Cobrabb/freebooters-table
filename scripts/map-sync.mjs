@@ -17,7 +17,8 @@ export function description(source) {
   const body = match[2].split(/^\s*#{1,6}\s+Description\s*:?\s*$/im)[1];
   if (body == null) throw Error("Missing Description heading");
   const { poi_id, name, type, status, tags } = data;
-  return { poi_id, name, type, status, tags,
+  const publicName = Object.hasOwn(data, "common_name") ? data.common_name || type : name;
+  return { poi_id, name: publicName, type, status, tags,
     description: body.split(/^[ \t]*(?:#{1,6}\s|(?:\*\*)?GM Notes\b|%%|```)/im)[0].trim() };
 }
 

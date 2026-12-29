@@ -36,6 +36,16 @@ numeric location IDs to browsers. Put public text under
 as plain text. Setting `publish: false` removes the target and hides its notes on the next sync.
 Reuse the same ID to restore them. Shared notes refresh every five seconds while the map is open.
 
+By default, sync publishes `name`. For a private name, add `common_name: Salted Tombs`
+to publish only the common name or leave `common_name:` blank to publish just the type.
+Sync again after editing. Keep secrets out of drawn text, tags and descriptions.
+Anyone at the table can select a location and click the pencil beside its name
+to edit the current name in place (up to 60 characters). Press Enter or click ✓ to save,
+or press Escape or click × to cancel. The shared name survives
+syncs by `poi_id`. Clear it to restore the published label. To adopt a name permanently,
+copy it into `common_name` and sync. The death form and death log editor suggest current
+map names and accept free text. Saved entries retain their wording after renames.
+
 ## Table features
 
 - Create characters with guided rolls (no rerolls) or choices, manage gear and treasure, and browse other players' Roll20-adapted sheets read-only.

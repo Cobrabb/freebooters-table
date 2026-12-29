@@ -1,3 +1,4 @@
+import { suggestPlaces } from "./death-places.js";
 import { applyCarryCapacity, carriedWeight, normalizeWeight, readWeightInput } from "./load.js";
 import { editEquipment, equipmentSummary } from "./gear-settings.js";
 import { armorFromGear, armorSlot, normalizeEquipment } from "./armor.js";
@@ -243,6 +244,7 @@ function askDeathDetails() {
       className: "ft-input ft-dead-where",
       autocomplete: "off",
     });
+    suggestPlaces(location);
     const cause = el("textarea", {
       maxlength: "200",
       rows: "2",

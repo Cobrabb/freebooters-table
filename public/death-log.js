@@ -1,3 +1,4 @@
+import { suggestPlaces } from "./death-places.js";
 /**
  * Death Log modal: every freebooter who died, newest first.
  * Anyone can read; judges edit where/how inline (explicit Save / Cancel).
@@ -75,7 +76,7 @@ export function createDeathLog() {
   }
 
   async function save(id, location, cause, row) {
-    row.querySelectorAll("input, textarea, button").forEach((n) => {
+    row.querySelectorAll("input, select, textarea, button").forEach((n) => {
       n.disabled = true;
     });
     try {
@@ -92,7 +93,7 @@ export function createDeathLog() {
       render();
     } catch (err) {
       console.error("death log save failed", err);
-      row.querySelectorAll("input, textarea, button").forEach((n) => {
+      row.querySelectorAll("input, select, textarea, button").forEach((n) => {
         n.disabled = false;
       });
     }
@@ -121,6 +122,9 @@ export function createDeathLog() {
         "aria-label": "Where",
       });
       where.value = entry.location || "";
+      const picker = el("select", { className: "death-log-input", "aria-label": "Map location" });
+      picker.hidden = true;
+      suggestPlaces(where, picker);
       const how = el("textarea", {
         maxlength: "200",
         rows: "2",
@@ -130,7 +134,7 @@ export function createDeathLog() {
       how.value = entry.cause || "";
       row.classList.add("editing");
       row.append(
-        cell("Where", where),
+        cell("Where", el("div", {}, [picker, where])),
         cell("How", how),
         cell("When", formatWhen(entry.diedAt)),
         cell(

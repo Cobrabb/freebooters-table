@@ -26,6 +26,11 @@ const source = [
   "## Description:", "A town.", "## GM Notes:", "private",
 ].join("\r\n");
 const map = compile(drawing, () => source);
+for (const [common, expected] of [["", "Town"], ["Salted Tombs", "Salted Tombs"]]) {
+  const safe = compile(drawing, () => source.replace("name: Trefhalen", "name: Secret\ncommon_name: " + common));
+  assert.equal(safe.places[0].name, expected);
+  assert.doesNotMatch(JSON.stringify(safe), /Secret/);
+}
 assert.equal(map.elements.length, 1);
 assert.equal(map.places[0].description, "A town.");
 assert.doesNotMatch(JSON.stringify(map), /private|Places\//);
@@ -79,11 +84,23 @@ try {
   assert.equal((await call("/api/map/notes", player, edit)).status, 200);
   assert.equal((await call("/api/map/notes", judge, edit)).status, 409);
   const read = () => call("/api/map/notes?id=" + id, judge);
+  const rename = { id, previous: null, alias: " The Hollow " };
+  assert.equal((await call("/api/map/name", player, { ...rename, alias: "x".repeat(61) })).status, 400);
+  const names = async () => (await call("/api/map/places", player)).json();
+  assert.equal((await call("/api/map/name", player, rename)).status, 200);
+  assert.equal((await call("/api/map/name", judge, rename)).status, 409);
+  assert.deepEqual(await names(), ["The Hollow"]);
+  assert.equal((await (await read()).json()).alias, "The Hollow");
   await publish(hidden);
+  assert.deepEqual(await names(), []);
+  assert.equal((await call("/api/map/name", player, rename)).status, 404);
   assert.equal((await read()).status, 404);
   map.places[0].x += 100;
   await publish(map);
   assert.equal((await (await read()).json()).body, "Rumours");
+  assert.deepEqual(await names(), ["The Hollow"]);
+  assert.equal((await call("/api/map/name", player, { id, previous: "The Hollow", alias: "" })).status, 200);
+  assert.deepEqual(await names(), ["Trefhalen"]);
 } finally {
   server.close();
   db.close();
