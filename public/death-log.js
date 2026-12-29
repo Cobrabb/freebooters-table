@@ -75,7 +75,7 @@ export function createDeathLog() {
     }
   }
 
-  async function save(id, location, cause, row) {
+  async function save(id, location, cause, row, locationId) {
     row.querySelectorAll("input, select, textarea, button").forEach((n) => {
       n.disabled = true;
     });
@@ -84,7 +84,7 @@ export function createDeathLog() {
         method: "PATCH",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ location, cause }),
+        body: JSON.stringify({ location, cause, locationId }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -124,7 +124,7 @@ export function createDeathLog() {
       where.value = entry.location || "";
       const picker = el("select", { className: "death-log-input", "aria-label": "Map location" });
       picker.hidden = true;
-      suggestPlaces(where, picker);
+      const selectedLocation = suggestPlaces(where, picker);
       const how = el("textarea", {
         maxlength: "200",
         rows: "2",
@@ -144,7 +144,7 @@ export function createDeathLog() {
               type: "button",
               className: "ghost-btn death-log-save",
               text: "Save",
-              onClick: () => void save(entry.id, where.value.trim(), how.value.trim(), row),
+              onClick: () => void save(entry.id, where.value.trim(), how.value.trim(), row, selectedLocation()),
             }),
             el("button", {
               type: "button",

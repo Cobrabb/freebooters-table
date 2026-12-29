@@ -1,23 +1,25 @@
 export function suggestPlaces(input, picker) {
-  input.placeholder = picker ? "Or type a location" : "Choose a map location or type anywhere";
-  const list = picker || document.createElement("datalist");
-  if (picker) {
-    picker.append(new Option("Map location…", ""));
-    picker.onchange = () => {
-      if (picker.value) input.value = picker.value;
-      picker.value = "";
-    };
-  } else {
-    list.id = "places-" + Math.random().toString(36).slice(2);
-    input.setAttribute("list", list.id);
-  }
-  fetch("/api/map/places").then(response => response.ok ? response.json() : null)
-    .then(names => {
-      if (!names?.length || !input.isConnected) return;
-      for (const name of [...new Set(names)].sort((a, b) => a.localeCompare(b))) {
-        list.append(new Option(name, name));
+  input.placeholder = "Type a location";
+  let id;
+  input.addEventListener("input", () => { id = undefined; });
+  picker.append(new Option("Map location…", ""));
+  picker.onchange = () => {
+    if (!picker.value) return;
+    id = Number(picker.value);
+    input.value = picker.selectedOptions[0].dataset.name;
+    picker.value = "";
+  };
+  fetch("/api/map/locations").then(response => response.ok ? response.json() : null)
+    .then(places => {
+      if (!places?.length || !input.isConnected) return;
+      const counts = new Map();
+      for (const { name } of places) counts.set(name, (counts.get(name) || 0) + 1);
+      for (const { name, id } of places.sort((a, b) => a.name.localeCompare(b.name))) {
+        const option = new Option(counts.get(name) > 1 ? name + " (#" + id + ")" : name, String(id));
+        option.dataset.name = name;
+        picker.append(option);
       }
-      if (picker) picker.hidden = false;
-      else input.after(list);
+      picker.hidden = false;
     }).catch(() => {}); // Free text still works offline.
+  return () => id;
 }

@@ -655,7 +655,7 @@ export function markCharacterDead(
   db: AppDatabase,
   id: string,
   ownerId: string,
-  opts: CharacterWriteOpts & { location?: unknown; cause?: unknown } = {},
+  opts: CharacterWriteOpts & { location?: unknown; locationId?: unknown; cause?: unknown } = {},
 ) {
   return tracked(db, "character", id, "dead", () => {
     const result = markCharacterDeadUntracked(db, id, ownerId, opts);

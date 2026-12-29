@@ -51,6 +51,7 @@ export function createDeathLogRouter(
     const body = (req.body ?? {}) as Record<string, unknown>;
     const entry = updateDeathLogEntry(db, String(req.params.id), {
       location: body.location,
+      locationId: body.locationId,
       cause: body.cause,
     });
     if (!entry) {

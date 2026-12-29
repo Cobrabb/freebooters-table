@@ -29,6 +29,11 @@ dialog.innerHTML = `
         <small id="name-help" role="alert" hidden></small>
         <div class="tags"></div>
         <p class="description"></p>
+        <div class="fallen" hidden>
+          <h3>Fallen here</h3>
+          <ul></ul>
+          <small></small>
+        </div>
         <label for="map-notes">Shared notes</label>
         <textarea id="map-notes" maxlength="20000" rows="6"></textarea>
         <button class="save">Save notes</button>
@@ -102,12 +107,27 @@ function accept(note) {
   notes.disabled = false;
   reload.hidden = save.disabled = true;
 }
+function showFallen(fallen) {
+  const panel = find(".fallen");
+  panel.hidden = !fallen?.entries.length;
+  if (panel.hidden) return;
+  panel.querySelector("ul").replaceChildren(...fallen.entries.map(pc => {
+    const item = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = pc.name || "Unnamed Freebooter";
+    const details = [pc.class, pc.level != null ? "Lv " + pc.level : ""].filter(Boolean).join(" · ");
+    item.append(name, details ? " — " + details : "");
+    return item;
+  }));
+  panel.querySelector("small").textContent = fallen.more ? "And " + fallen.more + " more..." : "";
+}
 async function refresh() {
   const token = generation;
   if (!selected || notes.readOnly) return;
   try {
     const note = await request("/notes?id=" + selected.id);
     if (token !== generation || notes.readOnly || note.revision < revision) return;
+    showFallen(note.fallen);
     if (selected.alias !== note.alias && !rename.disabled) displayName(selected, note.alias);
     if (note.revision !== revision && notes.value !== saved) {
       message.textContent = "Another player saved changes. Copy your edits before reloading.";
@@ -238,6 +258,7 @@ function select(p, force = false) {
     return span;
   }));
   find(".description").textContent = p.description;
+  showFallen(null);
   notes.disabled = save.disabled = reload.hidden = true;
   notes.value = saved = "";
   revision = -1;

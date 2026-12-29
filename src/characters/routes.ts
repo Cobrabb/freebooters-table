@@ -434,6 +434,7 @@ export function createCharacterRouter(
       asJudge,
       expectedRevision: readExpectedRevision(body),
       location: body.location,
+      locationId: body.locationId,
       cause: body.cause,
     });
     if (!result.ok) {

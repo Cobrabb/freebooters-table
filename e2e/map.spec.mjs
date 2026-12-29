@@ -6,7 +6,10 @@ test("pencil edits the current name inline, supports cancel and restores the pub
     x: 0, y: 0, width: 80, height: 80, alias: null };
   await page.route("**/api/map", route => route.fulfill({ json: { places: [place], elements: [] } }));
   await page.route("**/api/map/notes?*", route => route.fulfill({
-    json: { revision: 0, body: "", alias: place.alias },
+    json: { revision: 0, body: "", alias: place.alias, fallen: {
+      entries: ["Bran", "Tess", "Pip", "Holt"].map(name => ({ name, class: "Thief", level: 2 })),
+      more: 2,
+    } },
   }));
   await page.route("**/api/map/name", route => {
     place.alias = route.request().postDataJSON().alias || null;
@@ -14,6 +17,10 @@ test("pencil edits the current name inline, supports cancel and restores the pub
   });
   await page.goto("/");
   await page.locator("#open-map").click();
+  const fallen = page.locator("#world-map .fallen");
+  await expect(fallen.locator("li")).toHaveCount(4);
+  await expect(fallen.locator("li").first()).toHaveText("Bran — Thief · Lv 2");
+  await expect(fallen.getByText("And 2 more...", { exact: true })).toBeVisible();
   const pencil = page.getByRole("button", { name: "Rename location" });
   const input = page.getByRole("textbox", { name: "Location name" });
   await pencil.click();

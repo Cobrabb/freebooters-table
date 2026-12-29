@@ -9,6 +9,8 @@ import { createApp } from "../app.ts";
 import { env } from "../config/env.ts";
 import { hashPin } from "../auth/pin.ts";
 import { openDatabase } from "../db/client.ts";
+import { recordDeath, removeLatestDeath, updateDeathLogEntry } from "../deathLog/store.ts";
+import { initializeDeathPlaces } from "./deaths.ts";
 
 const element = {
   type: "rectangle", x: 10, y: 20, width: 50, height: 50, angle: 0,
@@ -84,12 +86,36 @@ try {
   assert.equal((await call("/api/map/notes", player, edit)).status, 200);
   assert.equal((await call("/api/map/notes", judge, edit)).status, 409);
   const read = () => call("/api/map/notes?id=" + id, judge);
+  const fallen = async () => (await (await read()).json()).fallen;
+  assert.deepEqual(await fallen(), { entries: [], more: 0 });
+  assert.deepEqual(await (await call("/api/map/locations", player)).json(), [{ id, name: "Trefhalen" }]);
+  const deaths = [];
+  for (let i = 1; i <= 5; i++) {
+    const entry = recordDeath(db, { id: "pc" + i, name: "Hero " + i, ownerId: null,
+      document: { class: "Fighter", level: i } }, { location: "Trefhalen", locationId: id });
+    deaths.push(entry);
+  }
+  assert.deepEqual((await fallen()).entries.map(e => e.level), [5, 4, 3, 2, 1]);
+  assert.equal((await fallen()).more, 0);
+  recordDeath(db, { id: "pc6", name: "Six", ownerId: null, document: { class: "Thief", level: 3 } },
+    { location: "trefhalen" });
+  const six = await fallen();
+  assert.deepEqual(six.entries[0], { name: "Six", class: "Thief", level: 3 });
+  assert.deepEqual(six.entries.slice(1).map(e => e.level), [5, 4, 3]);
+  assert.equal(six.more, 2);
   const rename = { id, previous: null, alias: " The Hollow " };
   assert.equal((await call("/api/map/name", player, { ...rename, alias: "x".repeat(61) })).status, 400);
   const names = async () => (await call("/api/map/places", player)).json();
   assert.equal((await call("/api/map/name", player, rename)).status, 200);
   assert.equal((await call("/api/map/name", judge, rename)).status, 409);
   assert.deepEqual(await names(), ["The Hollow"]);
+  assert.deepEqual(await fallen(), six);
+  updateDeathLogEntry(db, deaths[0].id, { location: "Trefhalen", cause: "Changed only" });
+  assert.deepEqual(await fallen(), six);
+  updateDeathLogEntry(db, deaths[0].id, { location: "Elsewhere" });
+  assert.equal((await fallen()).more, 0);
+  removeLatestDeath(db, "pc6");
+  assert.equal((await fallen()).entries.length, 4);
   assert.equal((await (await read()).json()).alias, "The Hollow");
   await publish(hidden);
   assert.deepEqual(await names(), []);
@@ -101,6 +127,15 @@ try {
   assert.deepEqual(await names(), ["The Hollow"]);
   assert.equal((await call("/api/map/name", player, { id, previous: "The Hollow", alias: "" })).status, 200);
   assert.deepEqual(await names(), ["Trefhalen"]);
+  // Recreate the pre-feature state with an old log and an already published map.
+  db.exec("DROP TABLE death_places");
+  db.prepare("UPDATE death_log SET location=? WHERE id=?").run("Ancient Temple", deaths[0].id);
+  map.places[0].name = "Dark Pyramid";
+  await publish(map);
+  initializeDeathPlaces(db);
+  initializeDeathPlaces(db);
+  assert.deepEqual((await fallen()).entries.map(e => e.name), ["Hero 1"]);
+  assert.equal(db.prepare("SELECT location FROM death_log WHERE id=?").get(deaths[0].id).location, "Ancient Temple");
 } finally {
   server.close();
   db.close();
