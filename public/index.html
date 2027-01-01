@@ -66,7 +66,7 @@
           </label>
           <p id="ws-status" class="ws-status" aria-live="polite"></p>
           <button type="button" id="logout" class="ghost-btn">Leave</button>
-          <button type="button" id="invite-player" class="ghost-btn" hidden>Invite Player</button>
+          <button type="button" id="invite-player" class="ghost-btn" hidden>Guest List</button>
           <button type="button" id="open-tables" class="ghost-btn" hidden>
             Judge Tools
           </button>
@@ -174,17 +174,24 @@
 
     <script type="module" src="/app.js"></script>
     <dialog id="invite-dialog" class="ft-gear-dialog" aria-labelledby="invite-title">
-      <form id="invite-form" style="padding:1.25rem;display:grid;gap:0.8rem">
-        <strong id="invite-title">Invite a player</strong>
+      <header><strong id="invite-title">Guest List</strong>
+        <button type="button" id="invite-close" autofocus>Close</button>
+      </header>
+      <small>Revoking Google access leaves shared PIN access unchanged.</small>
+      <div id="guest-status" role="status"></div>
+      <ul id="guest-emails"></ul>
+      <details id="invite-panel">
+        <summary>Invite Player</summary>
+        <form id="invite-form">
         <label for="invite-email">Gmail or Google Workspace address</label>
-        <input id="invite-email" type="email" maxlength="254" required autofocus autocomplete="off">
+        <input id="invite-email" type="email" maxlength="254" required autocomplete="off">
         <small>Save the address, then send the invitation yourself. No email is sent automatically.</small>
         <button type="submit">Save player access</button>
         <div id="invite-status" role="status"></div>
         <textarea id="invite-message" aria-label="Invitation" rows="5" readonly hidden></textarea>
         <button type="button" id="invite-copy" hidden>Copy invitation</button>
-        <button type="button" id="invite-close">Close</button>
-      </form>
+        </form>
+      </details>
     </dialog>
   </body>
 </html>

@@ -76,7 +76,9 @@ npm run dev
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Enter player PIN `665544` (default) or judge PIN `787878` to reach the table. Health (public): [http://127.0.0.1:3000/health](http://127.0.0.1:3000/health).
 
-With `GOOGLE_CLIENT_ID` and `GOOGLE_JUDGE_EMAIL` configured, a Judge can select **Invite Player** on the desktop table. Save the player's Gmail or Google Workspace address, then copy and send the invitation privately. The link points to the current server. Only the saved account gains Google access. SQLite additions supplement `GOOGLE_PLAYER_EMAILS` immediately and persist across restarts. Treat database backups as containing private addresses. The dialog only adds access.
+With `GOOGLE_CLIENT_ID` and `GOOGLE_JUDGE_EMAIL` configured, select **Guest List** on the desktop table as Judge. The list shows allowed Google players, including `GOOGLE_PLAYER_EMAILS`, and excludes the Judge. Expand **Invite Player**, save a Gmail or Google Workspace address, then copy and send the invitation privately. The link points to the current server.
+
+**Revoke** blocks Google login and ends the player's Google sessions and live connections. The first removal also signs out older Google player sessions that lack an email. PIN access and saved documents are unaffected. Changes persist in SQLite across restarts and override configured player addresses until you invite them again. Treat backups as containing private addresses and review access after restoring an older database.
 
 PIN access remains independent. Before disabling it, check character and document ownership under each Google login, which has a separate player ID. Review existing sessions as well.
 

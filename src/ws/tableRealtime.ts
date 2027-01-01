@@ -82,6 +82,7 @@ function cleanName(raw: unknown): string | null {
 
 export type TableRealtimeHub = {
   wss: WebSocketServer;
+  disconnectSessions: (ids: Set<string>) => void;
   broadcastCharacter: (payload: unknown) => void;
   broadcastSuggestion: (payload: unknown) => void;
   broadcastNote: (payload: unknown) => void;
@@ -270,6 +271,7 @@ export function attachTableRealtime(
     );
 
     socket.on("message", (data) => {
+      if (socket.readyState !== socket.OPEN) return;
       let msg: unknown;
       try {
         msg = JSON.parse(String(data));
@@ -401,6 +403,11 @@ export function attachTableRealtime(
 
   return {
     wss,
+    disconnectSessions(ids) {
+      for (const client of clients.values()) {
+        if (ids.has(client.sessionId)) client.socket.terminate();
+      }
+    },
     broadcastCharacter(payload: unknown) {
       broadcastFiltered(payload, "character", "characterId", true);
     },
