@@ -113,7 +113,7 @@ export function createSession(
   db: AppDatabase,
   env: AppEnv,
   role: SessionRole = "player",
-  client: { playerId?: string | null } = {},
+  client: { playerId?: string | null; googleEmail?: string } = {},
 ): { token: string; record: SessionRecord } {
   const token = randomBytes(32).toString("base64url");
   const id = hashToken(token);
@@ -125,9 +125,9 @@ export function createSession(
   const playerId = normalizeOptionalText(client.playerId);
 
   db.prepare(
-    `INSERT INTO sessions (id, created_at, expires_at, last_seen_at, role, player_id)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-  ).run(id, createdAt, expiresAt, createdAt, sessionRole, playerId);
+    `INSERT INTO sessions (id, created_at, expires_at, last_seen_at, role, player_id, google_email)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, createdAt, expiresAt, createdAt, sessionRole, playerId, client.googleEmail ?? null);
 
   return {
     token: signToken(token, env.sessionSecret),

@@ -1046,6 +1046,8 @@ const table = createTableShell({
   onUpvoteSuggestion: upvoteSuggestion,
   onJudgeMode(next) {
     if (tablesBtn) tablesBtn.hidden = !next;
+    document.getElementById("invite-player").hidden = !next;
+    if (!next) document.getElementById("invite-dialog").close();
     if (!next) tablesPane?.clearAndClose();
   },
   onCreateShop: createShop,
@@ -1074,6 +1076,118 @@ tablesPane = createTablesPane({
     else setWsStatus("Connected to table", "ok");
   },
 });
+
+const inviteDialog = document.getElementById("invite-dialog");
+const inviteForm = document.getElementById("invite-form");
+const inviteEmail = document.getElementById("invite-email");
+const inviteStatus = document.getElementById("invite-status");
+const inviteMessage = document.getElementById("invite-message");
+const inviteCopy = document.getElementById("invite-copy");
+
+function resetInvitation() {
+  inviteStatus.textContent = inviteMessage.value = "";
+  inviteCopy.hidden = inviteMessage.hidden = true;
+}
+
+const guestEmails = document.getElementById("guest-emails");
+const guestStatus = document.getElementById("guest-status");
+let listVersion = 0;
+
+async function loadGuests(message = "") {
+  const version = ++listVersion;
+  guestStatus.textContent = "Loading guests…";
+  guestEmails.replaceChildren();
+  try {
+    const response = await fetch("/auth/invites");
+    if (!response.ok) throw new Error(String(response.status));
+    const { emails } = await response.json();
+    if (version !== listVersion) return;
+    guestStatus.textContent = message || (emails.length ? "" : "No Google guests yet.");
+    for (const email of emails) {
+      const row = document.createElement("li");
+      const address = document.createElement("span");
+      address.textContent = email;
+      const revoke = document.createElement("button");
+      revoke.textContent = "Revoke";
+      revoke.setAttribute("aria-label", "Revoke access for " + email);
+      revoke.onclick = async () => {
+        if (!confirm(`Revoke Google access for ${email} and end their Google sessions? Older Google sessions without an email will also be signed out.`)) return;
+        revoke.disabled = true;
+        try {
+          const result = await fetch("/auth/invites", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json", "X-Table-Invite": "player" },
+            body: JSON.stringify({ email }),
+          });
+          if (!result.ok && result.status !== 404) throw new Error();
+          if (!inviteDialog.open) return;
+          resetInvitation();
+          loadGuests(`Google access removed for ${email}.`);
+        } catch {
+          revoke.disabled = false;
+          guestStatus.textContent = "Could not confirm removal. Reopen the list to check access.";
+        }
+      };
+      row.append(address, revoke);
+      guestEmails.append(row);
+    }
+  } catch (error) {
+    if (version !== listVersion) return;
+    guestStatus.textContent = error.message === "503" ? "Google sign-in isn't configured on this server."
+      : "Could not load guests. Check your Judge session and reopen the list.";
+  }
+}
+
+inviteDialog.onclose = () => {
+  ++listVersion;
+  guestEmails.replaceChildren();
+  guestStatus.textContent = "";
+  inviteForm.reset();
+  resetInvitation();
+};
+document.getElementById("invite-player").onclick = () => {
+  document.getElementById("invite-panel").open = false;
+  inviteForm.reset();
+  resetInvitation();
+  inviteDialog.showModal();
+  loadGuests();
+};
+document.getElementById("invite-close").onclick = () => inviteDialog.close();
+inviteEmail.oninput = resetInvitation;
+inviteForm.onsubmit = async (event) => {
+  event.preventDefault();
+  const email = inviteEmail.value;
+  resetInvitation();
+  inviteStatus.textContent = "Saving…";
+  try {
+    const response = await fetch("/auth/invites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Table-Invite": "player" },
+      body: JSON.stringify({ email }),
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    const saved = await response.json();
+    if (inviteDialog.open) loadGuests();
+    if (!inviteDialog.open || inviteEmail.value !== email) return;
+    inviteStatus.textContent = "Access saved. Send this message to the player.";
+    inviteMessage.value = `Join my Freebooters table at ${location.origin}/ and sign in with Google using ${saved.email}.`;
+    inviteCopy.hidden = inviteMessage.hidden = false;
+  } catch (error) {
+    if (inviteEmail.value !== email) return;
+    inviteStatus.textContent = error.message === "503" ? "Google sign-in isn't configured on this server."
+      : error.message === "400" ? "Enter a valid player address different from the Judge account."
+      : "Could not save access. Check your Judge session and try again.";
+  }
+};
+inviteCopy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(inviteMessage.value);
+    inviteStatus.textContent = "Invitation copied.";
+  } catch {
+    inviteMessage.select();
+    inviteStatus.textContent = "Copy the selected invitation manually.";
+  }
+};
 
 tablesBtn?.addEventListener("click", () => {
   if (!isJudge) return;

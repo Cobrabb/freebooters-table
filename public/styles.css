@@ -1124,6 +1124,25 @@ a.ghost-btn {
 
 .ft-gear-dialog [hidden] { display: none; }
 
+#invite-dialog {
+  width: min(28rem, 92vw);
+  padding: 1.25rem;
+}
+#invite-dialog header, #guest-emails li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .5rem 0;
+}
+#guest-emails { list-style: none; padding: 0; max-height: 35vh; overflow: auto; }
+#guest-emails li { border-bottom: 1px solid #0002; }
+#guest-emails button { color: #84291d; background: white; border: 1px solid currentColor; }
+#invite-panel summary { cursor: pointer; font-weight: bold; }
+#invite-form { display: grid; gap: .65rem; margin-top: 1rem; }
+#invite-form > * { min-width: 0; }
+#guest-status:not(:empty) { margin-top: .75rem; }
+
 .ft-equipment-controls {
   grid-column: 1 / -1;
   display: flex;

@@ -54,6 +54,13 @@ function applyDataMigrations(databasePath: string): void {
 
 function migrate(db: AppDatabase): void {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS google_invites (
+      email TEXT PRIMARY KEY
+    );
+    CREATE TABLE IF NOT EXISTS google_revocations (
+      email TEXT PRIMARY KEY
+    );
+
     CREATE TABLE IF NOT EXISTS meta (
       key TEXT PRIMARY KEY NOT NULL,
       value TEXT NOT NULL
@@ -142,6 +149,9 @@ function migrate(db: AppDatabase): void {
     .prepare(`PRAGMA table_info(sessions)`)
     .all() as Array<{ name: string }>;
   const sessionColNames = new Set(sessionCols.map((c) => c.name));
+  if (!sessionColNames.has("google_email")) {
+    db.exec("ALTER TABLE sessions ADD COLUMN google_email TEXT");
+  }
   if (!sessionColNames.has("role")) {
     db.exec(
       `ALTER TABLE sessions ADD COLUMN role TEXT NOT NULL DEFAULT 'player'`,

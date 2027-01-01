@@ -66,6 +66,7 @@ export function createApp(
     WhiteboardEventSink &
     RingPuzzleEventSink & {
       broadcastOffer?: (payload: unknown) => void;
+      disconnectSessions?: (ids: Set<string>) => void;
     } = {},
 ) {
   const app = express();
@@ -111,7 +112,7 @@ export function createApp(
 
   app.use(
     "/auth",
-    createAuthRouter(env, db, env.sitePinHash, limiter, env.judgePinHash),
+    createAuthRouter(env, db, env.sitePinHash, limiter, env.judgePinHash, ids => events.disconnectSessions?.(ids)),
   );
 
   const api = express.Router();

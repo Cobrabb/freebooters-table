@@ -5,7 +5,7 @@ import type { AppDatabase } from "../db/client.js";
 import type { AppEnv } from "../config/env.js";
 import { isSixDigitPin, verifyPin } from "./pin.js";
 import { PinRateLimiter } from "./rateLimit.js";
-import { requireSession, type AuthedRequest } from "./middleware.js";
+import { requireJudge, requireSession, type AuthedRequest } from "./middleware.js";
 import {
   clearSessionCookie,
   clientIp,
@@ -24,6 +24,7 @@ export function createAuthRouter(
   pinHash: string,
   limiter: PinRateLimiter,
   judgePinHash: string = env.judgePinHash,
+  disconnectSessions?: (ids: Set<string>) => void,
 ): Router {
   const router = Router();
 
@@ -36,6 +37,51 @@ export function createAuthRouter(
 
   router.get("/config", (_req, res) => {
     res.set("Cache-Control", "no-store").json({ clientId: google ? clientId : null, pinEnabled });
+  });
+
+  const invited = db.prepare("SELECT 1 FROM google_invites WHERE email = ?");
+  const revoked = db.prepare("SELECT 1 FROM google_revocations WHERE email = ?");
+  function allowed(email: string) {
+    return (players.has(email) || !!invited.get(email)) && !revoked.get(email);
+  }
+  router.use("/invites", requireJudge(env, db), (_req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    if (!google) return res.sendStatus(503);
+    next();
+  });
+  router.get("/invites", (_req, res) => {
+    const emails = new Set(players);
+    for (const row of db.prepare("SELECT email FROM google_invites").all() as {email:string}[]) {
+      emails.add(row.email);
+    }
+    res.json({ emails: [...emails].filter(email => email && email !== judge && allowed(email)).sort() });
+  });
+  router.all("/invites", (req, res) => {
+    if (req.method !== "POST" && req.method !== "DELETE") return res.sendStatus(405);
+    if (!req.is("application/json") || req.get("X-Table-Invite") !== "player") return res.sendStatus(403);
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    if (email === judge || email.length > 254 || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email)) {
+      return res.sendStatus(400);
+    }
+    if (req.method === "DELETE") {
+      if (!allowed(email)) return res.sendStatus(404);
+      const removed = db.transaction(() => {
+        db.prepare("DELETE FROM google_invites WHERE email = ?").run(email);
+        // Override configured addresses without requiring a redeploy.
+        db.prepare("INSERT OR IGNORE INTO google_revocations (email) VALUES (?)").run(email);
+        // Older Google sessions cannot be attributed to a specific address.
+        return db.prepare(`DELETE FROM sessions WHERE role = 'player' AND
+          (google_email = ? OR (google_email IS NULL AND player_id GLOB 'google_*'))
+          RETURNING id`).all(email) as {id:string}[];
+      })();
+      disconnectSessions?.(new Set(removed.map(row => row.id)));
+      return res.sendStatus(204);
+    }
+    db.transaction(() => {
+      db.prepare("DELETE FROM google_revocations WHERE email = ?").run(email);
+      if (!players.has(email)) db.prepare("INSERT OR IGNORE INTO google_invites (email) VALUES (?)").run(email);
+    })();
+    res.set("Cache-Control", "no-store").json({ email });
   });
 
   router.post("/google", async (req, res) => {
@@ -53,9 +99,9 @@ export function createAuthRouter(
     const email = payload?.email?.toLowerCase();
     if (!payload?.sub || !payload.email_verified || !email ||
         (!email.endsWith("@gmail.com") && !payload.hd) ||
-        (email !== judge && !players.has(email))) return res.sendStatus(403);
+        (email !== judge && !allowed(email))) return res.sendStatus(403);
     const playerId = "google_" + createHash("sha256").update(payload.sub).digest("base64url");
-    login(req, res, email === judge ? "judge" : "player", playerId);
+    login(req, res, email === judge ? "judge" : "player", playerId, email);
   });
 
   router.post("/pin", (req, res) => {
@@ -112,9 +158,9 @@ export function createAuthRouter(
     login(req, res, role, playerId);
   });
 
-  function login(req: AuthedRequest, res: Response, role: SessionRole, playerId: string) {
+  function login(req: AuthedRequest, res: Response, role: SessionRole, playerId: string, googleEmail?: string) {
     const { token, record } = createSession(db, env, role, {
-      playerId,
+      playerId, googleEmail,
     });
     if (role === "judge") rememberJudgeOwner(db, playerId);
     (req as AuthedRequest).session = record;

@@ -22,11 +22,13 @@ const events: CharacterEventSink &
   WhiteboardEventSink &
   RingPuzzleEventSink & {
     broadcastOffer?: (payload: unknown) => void;
+    disconnectSessions?: (ids: Set<string>) => void;
   } = {};
 const app = createApp(env, db, events);
 const server = createServer(app);
 
 const hub = attachTableRealtime(server, env, db);
+events.disconnectSessions = hub.disconnectSessions;
 events.broadcastCharacter = (payload) => hub.broadcastCharacter(payload);
 events.broadcastSuggestion = (payload) => hub.broadcastSuggestion(payload);
 events.broadcastNote = (payload) => hub.broadcastNote(payload);
