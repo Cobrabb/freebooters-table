@@ -51,6 +51,21 @@ try {
     assert.equal(pin.role,"player");
     assert.notEqual(pin.playerId,playerId);
   }
+  const invite = (cookie, email) => fetch(base+"/on/invites", {
+    method:"POST", headers:{"Content-Type":"application/json","X-Table-Invite":"player",cookie},
+    body:JSON.stringify({email}),
+  });
+  const session = async role => (await post("/on/google",role)).headers.get("set-cookie").split(";")[0];
+  assert.equal((await invite("", "guest@gmail.com")).status,401);
+  assert.equal((await invite(await session("player"), "guest@gmail.com")).status,403);
+  const judge = await session("judge");
+  assert.equal((await invite(judge, "bad")).status,400);
+  assert.equal((await invite(judge, "judge@gmail.com")).status,400);
+  for (const address of [" Guest@Gmail.com ", "guest@gmail.com"]) {
+    assert.deepEqual(await (await invite(judge,address)).json(), {email:"guest@gmail.com"});
+  }
+  assert.equal((await (await post("/off/google","guest")).json()).role,"player");
+  assert.equal((await post("/on/google","stranger")).status,403);
   console.log("Google and PIN routes passed");
 } finally {
   server.close();

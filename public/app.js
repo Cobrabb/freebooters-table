@@ -1046,6 +1046,8 @@ const table = createTableShell({
   onUpvoteSuggestion: upvoteSuggestion,
   onJudgeMode(next) {
     if (tablesBtn) tablesBtn.hidden = !next;
+    document.getElementById("invite-player").hidden = !next;
+    if (!next) document.getElementById("invite-dialog").close();
     if (!next) tablesPane?.clearAndClose();
   },
   onCreateShop: createShop,
@@ -1074,6 +1076,59 @@ tablesPane = createTablesPane({
     else setWsStatus("Connected to table", "ok");
   },
 });
+
+const inviteDialog = document.getElementById("invite-dialog");
+const inviteForm = document.getElementById("invite-form");
+const inviteEmail = document.getElementById("invite-email");
+const inviteStatus = document.getElementById("invite-status");
+const inviteMessage = document.getElementById("invite-message");
+const inviteCopy = document.getElementById("invite-copy");
+
+function resetInvitation() {
+  inviteStatus.textContent = inviteMessage.value = "";
+  inviteCopy.hidden = inviteMessage.hidden = true;
+}
+
+document.getElementById("invite-player").onclick = () => {
+  inviteForm.reset();
+  resetInvitation();
+  inviteDialog.showModal();
+};
+document.getElementById("invite-close").onclick = () => inviteDialog.close();
+inviteEmail.oninput = resetInvitation;
+inviteForm.onsubmit = async (event) => {
+  event.preventDefault();
+  const email = inviteEmail.value;
+  resetInvitation();
+  inviteStatus.textContent = "Saving…";
+  try {
+    const response = await fetch("/auth/invites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Table-Invite": "player" },
+      body: JSON.stringify({ email }),
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    const saved = await response.json();
+    if (!inviteDialog.open || inviteEmail.value !== email) return;
+    inviteStatus.textContent = "Access saved. Send this message to the player.";
+    inviteMessage.value = `Join my Freebooters table at ${location.origin}/ and sign in with Google using ${saved.email}.`;
+    inviteCopy.hidden = inviteMessage.hidden = false;
+  } catch (error) {
+    if (inviteEmail.value !== email) return;
+    inviteStatus.textContent = error.message === "503" ? "Google sign-in isn't configured on this server."
+      : error.message === "400" ? "Enter a valid player address different from the Judge account."
+      : "Could not save access. Check your Judge session and try again.";
+  }
+};
+inviteCopy.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(inviteMessage.value);
+    inviteStatus.textContent = "Invitation copied.";
+  } catch {
+    inviteMessage.select();
+    inviteStatus.textContent = "Copy the selected invitation manually.";
+  }
+};
 
 tablesBtn?.addEventListener("click", () => {
   if (!isJudge) return;

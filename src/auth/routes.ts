@@ -5,7 +5,7 @@ import type { AppDatabase } from "../db/client.js";
 import type { AppEnv } from "../config/env.js";
 import { isSixDigitPin, verifyPin } from "./pin.js";
 import { PinRateLimiter } from "./rateLimit.js";
-import { requireSession, type AuthedRequest } from "./middleware.js";
+import { requireJudge, requireSession, type AuthedRequest } from "./middleware.js";
 import {
   clearSessionCookie,
   clientIp,
@@ -38,6 +38,20 @@ export function createAuthRouter(
     res.set("Cache-Control", "no-store").json({ clientId: google ? clientId : null, pinEnabled });
   });
 
+  const invited = db.prepare("SELECT 1 FROM google_invites WHERE email = ?");
+  router.post("/invites", requireJudge(env, db), (req, res) => {
+    if (!google) return res.sendStatus(503);
+    if (!req.is("application/json") || req.get("X-Table-Invite") !== "player") return res.sendStatus(403);
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    if (email === judge || email.length > 254 || !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email)) {
+      return res.sendStatus(400);
+    }
+    if (!players.has(email)) {
+      db.prepare("INSERT OR IGNORE INTO google_invites (email) VALUES (?)").run(email);
+    }
+    res.set("Cache-Control", "no-store").json({ email });
+  });
+
   router.post("/google", async (req, res) => {
     if (!google || !clientId) return res.sendStatus(404);
     // Require a same-origin fetch, never a cross-site form POST.
@@ -53,7 +67,7 @@ export function createAuthRouter(
     const email = payload?.email?.toLowerCase();
     if (!payload?.sub || !payload.email_verified || !email ||
         (!email.endsWith("@gmail.com") && !payload.hd) ||
-        (email !== judge && !players.has(email))) return res.sendStatus(403);
+        (email !== judge && !players.has(email) && !invited.get(email))) return res.sendStatus(403);
     const playerId = "google_" + createHash("sha256").update(payload.sub).digest("base64url");
     login(req, res, email === judge ? "judge" : "player", playerId);
   });
